@@ -39,10 +39,11 @@ Le backend met les cours en cache environ 90 secondes et le taux USD/MGA environ
 
 Le backend peut utiliser une clé Demo CoinGecko pour réduire les refus liés aux quotas publics. Dans Vercel → Project → Settings → Environment Variables, ajouter :
 
-- Nom : `COINGECKO_DEMO_API_KEY`
-- Valeur : ta clé CoinGecko Demo
+- Nom prioritaire : `COINGECKO_DEMO_API_KEY`
+- Ancien nom également reconnu : `COIN_GECKO_DEMO_API`
+- Valeur : la clé CoinGecko Demo
 
-La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
+Le code accepte les deux noms pour assurer la compatibilité avec la variable Vercel déjà créée dans le projet. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
 
 Sources :
 - CoinGecko API : https://www.coingecko.com/en/api
