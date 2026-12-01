@@ -1,63 +1,82 @@
 # OMNIA EXCHANGE
 
-**Prototype d'interface — portail de marché crypto pensé pour Madagascar.**
+**Portail de consultation des marchés numériques conçu avec une identité malagasy.**
 
-Identité : noir profond, rouge incandescent, braises et fumée. Devise d'affichage principale : ariary (MGA).
+Identité visuelle : noir profond, rouge incandescent, braises et fumée. Devise d'affichage principale : ariary (MGA).
 
-> **Démonstration uniquement.** Les cours, variations et graphiques sont fictifs. Ce prototype ne permet ni inscription réelle, ni achat/vente, ni dépôt/retrait, ni conservation de cryptomonnaies. N'envoyez aucun fonds à cette application.
+> **Prototype informatif uniquement.** OMNIA ne propose actuellement aucun compte réel, ordre d'achat ou de vente, dépôt, retrait ou service de conservation. Les cours publics affichés sont des références indicatives, pas des prix d'exécution. Les actualités de la page restent des contenus éditoriaux d'exemple.
 
-## Démarrer sans Python
+## Ouvrir le site sans installer Python
 
-**Aucune installation n'est nécessaire.**
+**Aucune installation n'est nécessaire pour consulter l'interface.**
 
-1. Ouvrir le dépôt GitHub.
-2. Cliquer sur le bouton **Code**, puis **Download ZIP**.
-3. Extraire le dossier sur l'ordinateur.
-4. Ouvrir le dossier `frontend`.
-5. Double-cliquer sur `index.html`.
+1. Télécharger le dépôt avec **Code → Download ZIP**.
+2. Décompresser le fichier ZIP.
+3. Ouvrir le dossier `frontend`.
+4. Double-cliquer sur `index.html`.
 
-La page s'ouvre dans le navigateur. Le tableau des actifs, le graphique, le convertisseur, la navigation mobile et la fenêtre de connexion de démonstration fonctionnent directement en local.
+La page s'ouvre directement dans un navigateur moderne. Une connexion Internet est nécessaire pour récupérer les cours publics. Si une source de données est indisponible, le site revient automatiquement à des valeurs fictives clairement identifiées.
 
-## Technologies utilisées
+## Fonctionnalités actuelles
 
-- **HTML5** : structure des pages.
-- **CSS3** : mise en page responsive, ambiance rouge, animations et braises.
-- **JavaScript** : données d'exemple, affichage des marchés, graphiques et convertisseur.
-- **Python / FastAPI** : backend facultatif conservé pour les essais futurs. Il n'est pas nécessaire pour ouvrir le prototype.
+- Page d'accueil responsive avec une illustration malagasy.
+- Bandeau des cryptomonnaies et tableau de marché, affichés en MGA.
+- Graphique de prix illustratif pour la présentation de l'interface.
+- Convertisseur indicatif MGA / crypto.
+- Recherche dans le tableau des actifs.
+- Actualités d'exemple, à remplacer par un flux éditorial documenté.
+- Fenêtres de connexion et d'inscription de démonstration uniquement.
+
+## Données publiques des marchés
+
+Le frontend charge les valeurs en lecture seule :
+
+- **Prix crypto en USD :** CoinGecko API, endpoint de marché.
+- **Taux de référence USD/MGA :** Frankfurter API.
+
+Le prix affiché en ariary est calculé à titre indicatif par la formule :
+
+`prix crypto USD × taux de référence USD/MGA = équivalence en MGA`
+
+Ce calcul rapproche un cours crypto en USD d'un taux de change de référence. Le taux Frankfurter est publié à partir de taux de référence et n'est pas une cotation forex instantanée ou un taux auquel une conversion peut être exécutée.
+
+Le navigateur conserve temporairement les valeurs reçues pour limiter les requêtes : environ 90 secondes pour les marchés crypto et 6 heures pour le taux de change. Les dates et heures transmises par les sources sont présentées dans l'interface. Les sources peuvent appliquer des limites de débit ou faire évoluer leurs conditions d'accès.
+
+- API CoinGecko : https://www.coingecko.com/en/api
+- API Frankfurter : https://frankfurter.dev/
+
+Les actualités affichées sont encore des exemples. Elles ne doivent pas être considérées comme un fil de presse en direct.
+
+## Technologies
+
+- **HTML5** : structure accessible.
+- **CSS3** : thème graphique, responsive design, animations et effets de braise.
+- **JavaScript** : interface, graphique, convertisseur et chargement des données publiques.
+- **Python / FastAPI** : backend facultatif pour les expérimentations futures. Il n'est pas nécessaire pour ouvrir la page actuelle.
 
 ## Arborescence
 
 ~~~text
 omnia-exchange/
 ├── backend/
-│   └── main.py          # API facultative (Python)
+│   └── main.py
 ├── frontend/
-│   ├── app.js            # logique d'interface
-│   ├── index.html        # page à ouvrir
-│   └── styles.css        # design et animations
-├── requirements.txt      # utile uniquement pour le backend facultatif
+│   ├── assets/
+│   │   └── omnia-malagasy-bitcoin-hero.webp
+│   ├── app.js
+│   ├── index.html
+│   ├── market-data.js
+│   └── styles.css
+├── requirements.txt
 └── README.md
 ~~~
 
-## Backend Python facultatif
+## Backend facultatif
 
-Cette partie ne sert qu'aux tests de développement. Elle n'est pas requise pour consulter la page.
+Le backend Python n'est requis ni pour ouvrir ni pour consulter l'interface publique. Il pourra être utilisé ultérieurement comme serveur intermédiaire pour centraliser le cache, protéger les clés d'API et superviser les sources.
 
-Avec Python 3.10+ :
+## Avant toute évolution vers des services financiers réels
 
-~~~bash
-pip install -r requirements.txt
-uvicorn backend.main:app --reload
-~~~
+Un service custodial est une activité financière sensible et réglementée. Avant toute collecte de fonds ou conservation d'actifs, il faudra faire examiner le cadre juridique malgache, les obligations LBC/FT, la protection des données et les autorisations applicables, puis faire concevoir et auditer une architecture de garde professionnelle.
 
-Puis ouvrir http://127.0.0.1:8000.
-
-## Prochaines intégrations — non activées
-
-- Cours de marché authentiques avec source, horodatage et gestion des indisponibilités.
-- Conversion USD/MGA fondée sur une source de change documentée.
-- Actualités financières avec source éditoriale, date et heure de publication.
-- Authentification, KYC et contrôles de sécurité.
-- Infrastructure custodiale professionnelle et registre comptable.
-
-Ces fonctions ne seront pas simulées comme si elles étaient déjà opérationnelles. Avant tout service financier réel, il faudra faire valider le cadre juridique applicable à Madagascar, les obligations LBC/FT et la protection des données, puis faire auditer l'architecture de conservation. Les clés privées et documents d'identité ne doivent jamais être placés dans le frontend.
+Aucune clé privée, donnée biométrique, pièce d'identité ou donnée bancaire ne doit être ajoutée au frontend de ce prototype.

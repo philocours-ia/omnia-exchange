@@ -8,6 +8,7 @@ const FALLBACK_ASSETS = [
 ];
 
 let marketAssets = FALLBACK_ASSETS;
+let marketIsLive = false;
 let toastTimer;
 
 const formatMGA = (value, compact = false) => {
@@ -63,31 +64,42 @@ function renderTable(assets) {
   const query = (document.getElementById("assetSearch").value || "").trim().toLowerCase();
   const filtered = assets.filter((asset) => (asset.symbol + " " + asset.name).toLowerCase().includes(query));
   if (!filtered.length) {
-    rows.innerHTML = '<tr><td colspan="6" class="empty-state">Aucun actif ne correspond à cette recherche.</td></tr>';
+    rows.innerHTML = '<tr><td colspan="7" class="empty-state">Aucun actif ne correspond à cette recherche.</td></tr>';
     return;
   }
-  rows.innerHTML = filtered.map((asset) =>
-    '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + asset.color + '">' + asset.icon +
-    '</span><span class="asset-title"><strong>' + asset.name + '</strong><small>' + asset.symbol + '</small></span></div></td>' +
-    '<td><strong>' + formatMGA(asset.price_mga) + '</strong></td>' +
-    '<td class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</td>' +
-    '<td>' + formatMGA(asset.high_24h) + '</td><td>' + formatMGA(asset.low_24h) + '</td>' +
-    '<td>' + Number(asset.volume_24h).toLocaleString("fr-FR") + ' <span class="muted">' + asset.symbol + '</span></td></tr>'
-  ).join("");
+  rows.innerHTML = filtered.map((asset) => {
+    const volume = marketIsLive && Number(asset.volume_24h_mga) > 0
+      ? formatMGA(asset.volume_24h_mga, true)
+      : "—";
+    const cap = marketIsLive && Number(asset.market_cap_mga) > 0
+      ? formatMGA(asset.market_cap_mga, true)
+      : "—";
+    return '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + asset.color + '">' + asset.icon +
+      '</span><span class="asset-title"><strong>' + asset.name + '</strong><small>' + asset.symbol + '</small></span></div></td>' +
+      '<td><strong>' + formatMGA(asset.price_mga) + '</strong></td>' +
+      '<td class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</td>' +
+      '<td>' + formatMGA(asset.high_24h) + '</td><td>' + formatMGA(asset.low_24h) + '</td>' +
+      '<td>' + volume + '</td><td>' + cap + '</td></tr>';
+  }).join("");
 }
 
 function renderHeroPrice(assets) {
   const btc = assets.find((asset) => asset.symbol === "BTC");
   if (!btc) return;
-  document.getElementById("heroBtcPrice").innerHTML =
-    new Intl.NumberFormat("fr-FR").format(btc.price_mga) + ' <small>Ar</small>';
-  const change = document.getElementById("heroBtcChange");
-  change.textContent = (Number(btc.change_24h) >= 0 ? "↗ " : "↘ ") + signedPercent(btc.change_24h);
-  change.className = priceClass(btc.change_24h);
-  document.getElementById("chartAssetPrice").textContent = formatMGA(btc.price_mga);
+  const heroPrice = document.getElementById("heroBtcPrice");
+  if (heroPrice) heroPrice.innerHTML = new Intl.NumberFormat("fr-FR").format(btc.price_mga) + ' <small>Ar</small>';
+  const heroChange = document.getElementById("heroBtcChange");
+  if (heroChange) {
+    heroChange.textContent = (Number(btc.change_24h) >= 0 ? "↗ " : "↘ ") + signedPercent(btc.change_24h);
+    heroChange.className = priceClass(btc.change_24h);
+  }
+  const chartPrice = document.getElementById("chartAssetPrice");
+  if (chartPrice) chartPrice.textContent = formatMGA(btc.price_mga);
   const chartChange = document.getElementById("chartAssetChange");
-  chartChange.textContent = signedPercent(btc.change_24h);
-  chartChange.className = priceClass(btc.change_24h);
+  if (chartChange) {
+    chartChange.textContent = signedPercent(btc.change_24h);
+    chartChange.className = priceClass(btc.change_24h);
+  }
 }
 
 function drawLineChart(canvas, points, options = {}) {
@@ -159,7 +171,7 @@ function updateConverter() {
     return;
   }
   output.textContent = (amount / Number(asset.price_mga)).toLocaleString("fr-FR", { maximumFractionDigits: 8 });
-  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(asset.price_mga) + " · valeur fictive de démonstration";
+  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(asset.price_mga) + (marketIsLive ? " · équivalence indicative" : " · valeur fictive de démonstration");
 }
 
 function showToast(message) {
@@ -257,11 +269,51 @@ function renderNews(articles) {
   ).join("");
 }
 
-function loadDemoData() {
-  // Le prototype fonctionne directement depuis le dossier frontend :
-  // aucune installation Python, aucun serveur et aucune API ne sont requis.
-  // Les valeurs ci-dessous sont uniquement des données fictives de démonstration.
-  document.getElementById("marketUpdated").textContent = "Valeurs fictives · aperçu local";
+function setMarketStatus(isLive, payload) {
+  const status = document.getElementById("marketStatus");
+  const updated = document.getElementById("marketUpdated");
+  const indicator = document.getElementById("marketIndicator");
+  const ribbon = document.querySelector(".demo-ribbon");
+  const tickerMode = document.getElementById("tickerMode");
+  const footnote = document.getElementById("marketFootnote");
+
+  indicator.classList.toggle("demo", !isLive);
+  if (isLive && payload) {
+    status.textContent = "Cours indicatifs · sources publiques";
+    const cryptoTime = payload.cryptoUpdatedAt
+      ? new Date(payload.cryptoUpdatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+      : "heure indisponible";
+    updated.textContent = "Crypto " + cryptoTime + " · USD/MGA " + (payload.fxDate || "date source inconnue");
+    ribbon.textContent = "COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION";
+    tickerMode.textContent = "SOURCES PUBLIQUES";
+    footnote.innerHTML = 'Cours crypto fournis par <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a> et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + (payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
+  } else {
+    status.textContent = "Données fictives de démonstration";
+    updated.textContent = "Flux public indisponible · mode aperçu";
+    ribbon.textContent = "MODE APERÇU · VALEURS FICTIVES · AUCUNE TRANSACTION RÉELLE";
+    tickerMode.textContent = "EXEMPLE";
+    footnote.textContent = "Les valeurs affichées sont fictives. Les sources publiques ne sont pas disponibles pour le moment. Aucun cours d’achat ou de vente n’est proposé.";
+  }
+}
+
+async function loadDemoData() {
+  try {
+    if (!window.OmniaPublicMarket || typeof window.OmniaPublicMarket.load !== "function") {
+      throw new Error("Module de données de marché indisponible.");
+    }
+    const payload = await window.OmniaPublicMarket.load();
+    if (!payload || payload.demo !== false || !Array.isArray(payload.assets) || !payload.assets.length) {
+      throw new Error("Réponse de marché invalide.");
+    }
+    marketAssets = payload.assets;
+    marketIsLive = true;
+    setMarketStatus(true, payload);
+  } catch (error) {
+    marketAssets = FALLBACK_ASSETS;
+    marketIsLive = false;
+    setMarketStatus(false, null);
+  }
+
   renderTicker(marketAssets);
   renderHighlights(marketAssets);
   renderWatchlist(marketAssets);
