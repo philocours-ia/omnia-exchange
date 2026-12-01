@@ -257,30 +257,11 @@ function renderNews(articles) {
   ).join("");
 }
 
-async function loadDemoData() {
-  try {
-    const responses = await Promise.all([
-      fetch("/api/market", { headers: { Accept: "application/json" } }),
-      fetch("/api/news", { headers: { Accept: "application/json" } })
-    ]);
-    const marketResponse = responses[0];
-    const newsResponse = responses[1];
-
-    if (marketResponse.ok) {
-      const payload = await marketResponse.json();
-      if (payload.demo === true && Array.isArray(payload.assets)) marketAssets = payload.assets;
-      const updated = payload.updated_at ? new Date(payload.updated_at) : new Date();
-      document.getElementById("marketUpdated").textContent =
-        "Exemple mis à jour : " + updated.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    }
-    if (newsResponse.ok) {
-      const payload = await newsResponse.json();
-      if (payload.demo === true && Array.isArray(payload.articles)) renderNews(payload.articles);
-    }
-  } catch (error) {
-    document.getElementById("marketUpdated").textContent = "Données locales de démonstration";
-  }
-
+function loadDemoData() {
+  // Le prototype fonctionne directement depuis le dossier frontend :
+  // aucune installation Python, aucun serveur et aucune API ne sont requis.
+  // Les valeurs ci-dessous sont uniquement des données fictives de démonstration.
+  document.getElementById("marketUpdated").textContent = "Valeurs fictives · aperçu local";
   renderTicker(marketAssets);
   renderHighlights(marketAssets);
   renderWatchlist(marketAssets);

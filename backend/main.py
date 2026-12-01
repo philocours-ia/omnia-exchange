@@ -22,8 +22,6 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
-
 DEMO_ASSETS: list[dict[str, Any]] = [
     {
         "symbol": "BTC", "name": "Bitcoin", "price_mga": 421_500_000,
@@ -90,12 +88,6 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-@app.get("/", include_in_schema=False)
-def homepage() -> FileResponse:
-    """Serve the public demo interface."""
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
 @app.get("/api/health")
 def health() -> dict[str, str | bool]:
     return {
@@ -128,3 +120,7 @@ def news() -> dict[str, Any]:
         "updated_at": utc_now(),
         "articles": DEMO_NEWS,
     }
+
+# Mount static frontend assets last so the /api routes take precedence.
+# Relative asset paths also work when opening frontend/index.html directly.
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
