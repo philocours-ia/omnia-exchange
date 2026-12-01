@@ -104,6 +104,22 @@
       return Object.assign({}, cached, { fromCache: true });
     }
 
+    // Sur le site hébergé, le proxy serveur garde la clé CoinGecko hors du navigateur.
+    // En ouverture locale (file://), aucun proxy n'existe : on essaie l'accès public,
+    // puis l'interface revient aux valeurs fictives si le fournisseur refuse la requête.
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+      try {
+        const serverPayload = await fetchJson("/api/market");
+        if (serverPayload && serverPayload.demo === false &&
+            Array.isArray(serverPayload.assets) && serverPayload.assets.length) {
+          writeCache(MARKET_CACHE_KEY, serverPayload);
+          return serverPayload;
+        }
+      } catch (_) {
+        // Le mode public direct peut encore fonctionner selon les conditions du fournisseur.
+      }
+    }
+
     const results = await Promise.all([getCoinMarkets(), getUsdMgaReference()]);
     const rows = results[0];
     const fx = results[1];
@@ -143,10 +159,7 @@
       fxDate: fx.date || null,
       cryptoUpdatedAt: timestamps.length ? new Date(Math.max.apply(null, timestamps)).toISOString() : null,
       fetchedAt: new Date().toISOString(),
-      sources: {
-        crypto: "CoinGecko",
-        fx: "Frankfurter"
-      }
+      sources: { crypto: "CoinGecko", fx: "Frankfurter" }
     };
 
     writeCache(MARKET_CACHE_KEY, payload);
