@@ -1,0 +1,12 @@
+[project]
+name = "omnia-exchange-api"
+version = "0.2.0"
+description = "Read-only market information API for OMNIA EXCHANGE"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "httpx>=0.27,<1.0",
+]
+
+[tool.vercel]
+entrypoint = "backend.main:app"
