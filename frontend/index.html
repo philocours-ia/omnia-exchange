@@ -7,6 +7,7 @@
   <meta name="description" content="OMNIA EXCHANGE — aperçu d'un portail de marchés numériques pensé pour Madagascar.">
   <title>OMNIA EXCHANGE — Le marché numérique, en Ariary</title>
   <link rel="stylesheet" href="./styles.css">
+  <script src="./market-data.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -16,7 +17,7 @@
 
   <div class="demo-ribbon" role="status">
     <span class="status-dot"></span>
-    APERÇU INTERACTIF · COURS ET ACTUALITÉS FICTIFS · AUCUNE OPÉRATION RÉELLE
+    COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION
   </div>
 
   <header class="site-header">
@@ -75,7 +76,7 @@
     </section>
 
     <section class="ticker-section" aria-label="Cours de démonstration">
-      <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong>APERÇU</strong></div>
+      <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong id="tickerMode">CHARGEMENT</strong></div>
       <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des valeurs de démonstration…</span></div>
     </section>
 
@@ -86,7 +87,7 @@
           <h2>Les actifs <span class="text-red">à suivre.</span></h2>
           <p class="section-subtitle">Une vue synthétique des principaux actifs, avec une cotation d'exemple en ariary.</p>
         </div>
-        <div class="market-meta"><span class="live-indicator"></span><span>Données de démonstration</span><small id="marketUpdated">Horodatage en attente</small></div>
+        <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
       </div>
 
       <div class="market-overview-grid" id="marketHighlights">
@@ -126,11 +127,11 @@
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Actif</th><th>Prix indicatif</th><th>Variation 24 h</th><th>Plus haut 24 h</th><th>Plus bas 24 h</th><th>Volume 24 h</th></tr></thead>
+            <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
             <tbody id="assetRows"><tr><td colspan="6" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
           </table>
         </div>
-        <div class="table-footnote"><span>ⓘ</span> Les valeurs ci-dessus sont fictives et servent uniquement à illustrer l'interface.</div>
+        <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
       </div>
     </section>
 

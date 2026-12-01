@@ -364,3 +364,14 @@ select.currency-select { cursor: pointer; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .ember-canvas { display: none; }
 }
+
+/* États des sources publiques du marché */
+.live-indicator.demo {
+  background: var(--ember);
+  box-shadow: 0 0 10px rgba(255,123,57,.55);
+}
+.table-footnote a {
+  color: #e9857c;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
