@@ -15,49 +15,40 @@ Identité visuelle : noir profond, rouge incandescent, braises et fumée. Devise
 3. Ouvrir le dossier `frontend`.
 4. Double-cliquer sur `index.html`.
 
-La page s'ouvre directement dans un navigateur moderne. Une connexion Internet est nécessaire pour récupérer les cours publics. Si une source de données est indisponible, le site revient automatiquement à des valeurs fictives clairement identifiées.
-
-## Fonctionnalités actuelles
-
-- Page d'accueil responsive avec une illustration malagasy.
-- Bandeau des cryptomonnaies et tableau de marché, affichés en MGA.
-- Graphique de prix illustratif pour la présentation de l'interface.
-- Convertisseur indicatif MGA / crypto.
-- Recherche dans le tableau des actifs.
-- Actualités d'exemple, à remplacer par un flux éditorial documenté.
-- Fenêtres de connexion et d'inscription de démonstration uniquement.
+La page s'ouvre directement dans un navigateur moderne. Une connexion Internet est nécessaire pour les cours publics. Si une source est indisponible, le site revient aux valeurs fictives et le signale.
 
 ## Données publiques des marchés
 
-Le frontend charge les valeurs en lecture seule :
-
-- **Prix crypto en USD :** CoinGecko API, endpoint de marché.
+- **Prix crypto :** CoinGecko API, endpoint de marché `/coins/markets`.
 - **Taux de référence USD/MGA :** Frankfurter API.
 
-Le prix affiché en ariary est calculé à titre indicatif par la formule :
+Le prix indicatif en ariary est obtenu par : prix crypto USD × taux de référence USD/MGA. Le taux Frankfurter est un taux de référence, actualisé selon les publications des sources, et non une cotation forex instantanée ou un cours auquel une opération peut être exécutée.
 
-`prix crypto USD × taux de référence USD/MGA = équivalence en MGA`
+Sur le site hébergé par Vercel, le fichier `api/market.js` sert de proxy de lecture seule. Il garde la clé CoinGecko côté serveur, jamais dans le JavaScript du navigateur. Pour activer ce proxy, il faudra définir une variable d'environnement Vercel nommée `COINGECKO_DEMO_API_KEY`. Ne jamais mettre cette clé dans le dépôt, dans un fichier frontend, ni dans un message public.
 
-Ce calcul rapproche un cours crypto en USD d'un taux de change de référence. Le taux Frankfurter est publié à partir de taux de référence et n'est pas une cotation forex instantanée ou un taux auquel une conversion peut être exécutée.
+En ouverture locale directe (`file://`), le navigateur tente le flux public sans clé si le fournisseur l'accepte. Cela peut être limité par les règles et quotas de l'API. En cas d'échec, le prototype conserve son mode de démonstration.
 
-Le navigateur conserve temporairement les valeurs reçues pour limiter les requêtes : environ 90 secondes pour les marchés crypto et 6 heures pour le taux de change. Les dates et heures transmises par les sources sont présentées dans l'interface. Les sources peuvent appliquer des limites de débit ou faire évoluer leurs conditions d'accès.
+Les données sont mises en cache temporairement dans le navigateur. Les valeurs de prix ne sont pas des cotations de transaction. Les actualités restent des exemples, pas un fil de presse en direct.
 
-- API CoinGecko : https://www.coingecko.com/en/api
-- API Frankfurter : https://frankfurter.dev/
-
-Les actualités affichées sont encore des exemples. Elles ne doivent pas être considérées comme un fil de presse en direct.
+Sources :
+- https://www.coingecko.com/en/api
+- https://support.coingecko.com/articles/9471335603-user-guide-to-sign-up-for-coingecko-demo-api-and-generate-an-api-key
+- https://frankfurter.dev/
 
 ## Technologies
 
 - **HTML5** : structure accessible.
 - **CSS3** : thème graphique, responsive design, animations et effets de braise.
 - **JavaScript** : interface, graphique, convertisseur et chargement des données publiques.
+- **JavaScript côté serveur (Vercel Function)** : proxy de marché et protection de la clé API.
 - **Python / FastAPI** : backend facultatif pour les expérimentations futures. Il n'est pas nécessaire pour ouvrir la page actuelle.
 
 ## Arborescence
 
 ~~~text
 omnia-exchange/
+├── api/
+│   └── market.js
 ├── backend/
 │   └── main.py
 ├── frontend/
@@ -71,12 +62,8 @@ omnia-exchange/
 └── README.md
 ~~~
 
-## Backend facultatif
-
-Le backend Python n'est requis ni pour ouvrir ni pour consulter l'interface publique. Il pourra être utilisé ultérieurement comme serveur intermédiaire pour centraliser le cache, protéger les clés d'API et superviser les sources.
-
 ## Avant toute évolution vers des services financiers réels
 
-Un service custodial est une activité financière sensible et réglementée. Avant toute collecte de fonds ou conservation d'actifs, il faudra faire examiner le cadre juridique malgache, les obligations LBC/FT, la protection des données et les autorisations applicables, puis faire concevoir et auditer une architecture de garde professionnelle.
+Un service custodial est une activité financière sensible et réglementée. Avant toute collecte de fonds ou conservation d'actifs, il faudra faire examiner le cadre juridique malgache, les obligations de vigilance et de lutte contre le blanchiment, et la protection des données. La conception de tout service réel devra être revue par des professionnels indépendants.
 
 Aucune clé privée, donnée biométrique, pièce d'identité ou donnée bancaire ne doit être ajoutée au frontend de ce prototype.
