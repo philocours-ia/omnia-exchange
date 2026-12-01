@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="OMNIA EXCHANGE — aperçu d'un portail de marchés numériques pensé pour Madagascar.">
+  <title>OMNIA EXCHANGE — Le marché numérique, en Ariary</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <div class="demo-ribbon" role="status">
+    <span class="status-dot"></span>
+    APERÇU INTERACTIF · COURS ET ACTUALITÉS FICTIFS · AUCUNE OPÉRATION RÉELLE
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="OMNIA EXCHANGE, accueil">
+      <span class="brand-mark"><span>O</span><i></i></span>
+      <span class="brand-name">OMNIA<span>EXCHANGE</span></span>
+    </a>
+
+    <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+
+    <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
+      <a class="active" href="#markets">Marchés</a>
+      <a href="#converter">Convertisseur</a>
+      <a href="#news">Actualités</a>
+      <a href="#about">À propos</a>
+    </nav>
+
+    <div class="header-actions">
+      <span class="currency-pill"><span class="flag-mg">▰</span> MGA <span class="chevron">⌄</span></span>
+      <button class="button button-quiet" data-open-auth="login" type="button">Connexion</button>
+      <button class="button button-primary button-small" data-open-auth="signup" type="button">Créer un compte <span>↗</span></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero shell" id="top">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> L'EXCHANGE PENSÉ POUR MADAGASCAR</div>
+        <h1>Le marché numérique.<br><span class="headline-accent">L'âme de Madagascar.</span></h1>
+        <p class="hero-description">Explorez les actifs numériques, suivez les mouvements du marché et gardez un œil sur l'économie — avec l'ariary au premier plan.</p>
+        <div class="hero-actions">
+          <a class="button button-primary button-large" href="#markets">Explorer les marchés <span>↗</span></a>
+          <a class="button button-outline button-large" href="#about">Découvrir OMNIA</a>
+        </div>
+        <div class="hero-trust">
+          <span class="trust-icon">✦</span>
+          <span>Une expérience locale, une vision ouverte sur le monde.</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Aperçu des marchés en démonstration">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="hero-glow"></div>
+        <div class="hero-price-card glass-panel">
+          <div class="price-card-top">
+            <div class="asset-identity">
+              <span class="coin coin-btc">₿</span>
+              <span><strong>Bitcoin</strong><small>BTC / MGA</small></span>
+            </div>
+            <span class="demo-chip">APERÇU</span>
+          </div>
+          <div class="hero-price" id="heroBtcPrice">421 500 000 <small>Ar</small></div>
+          <div class="price-card-bottom">
+            <span class="positive" id="heroBtcChange">↗ +2,84 %</span>
+            <span class="muted">Variation fictive · 24 h</span>
+          </div>
+          <div class="sparkline-wrap">
+            <canvas id="heroSparkline" aria-label="Courbe illustrative du Bitcoin"></canvas>
+          </div>
+        </div>
+        <div class="floating-note note-top"><span class="note-icon">↗</span><span><strong>Prix en MGA</strong><small>Devise locale</small></span></div>
+        <div class="floating-note note-bottom"><span class="note-icon note-icon-red">◈</span><span><strong>Marchés ouverts</strong><small>Vue publique</small></span></div>
+        <div class="hero-caption">LES MARCHÉS, À VOTRE RYTHME <span>✦</span></div>
+      </div>
+    </section>
+
+    <section class="ticker-section" aria-label="Cours de démonstration">
+      <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong>APERÇU</strong></div>
+      <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des valeurs de démonstration…</span></div>
+    </section>
+
+    <section class="section shell" id="markets">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
+          <h2>Les actifs <span class="text-red">à suivre.</span></h2>
+          <p class="section-subtitle">Une vue synthétique des principaux actifs, avec une cotation d'exemple en ariary.</p>
+        </div>
+        <div class="market-meta"><span class="live-indicator"></span><span>Données de démonstration</span><small id="marketUpdated">Horodatage en attente</small></div>
+      </div>
+
+      <div class="market-overview-grid" id="marketHighlights">
+        <article class="stat-card"><span class="skeleton"></span></article>
+        <article class="stat-card"><span class="skeleton"></span></article>
+        <article class="stat-card"><span class="skeleton"></span></article>
+      </div>
+
+      <div class="market-workspace">
+        <div class="panel chart-panel">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">TENDANCE ILLUSTRATIVE</span><h3>Vue du marché</h3></div>
+            <span class="period-selector">24H <span>⌄</span></span>
+          </div>
+          <div class="chart-summary">
+            <div><strong id="chartAssetPrice">421 500 000 Ar</strong><span class="positive" id="chartAssetChange">+2,84 %</span></div>
+            <span class="chart-demo-label">COURBE FICTIVE</span>
+          </div>
+          <div class="chart-container"><canvas id="marketChart" role="img" aria-label="Graphique de prix fictif en ariary"></canvas></div>
+          <div class="chart-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>Maintenant</span></div>
+        </div>
+
+        <aside class="panel watchlist-panel">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">SÉLECTION OMNIA</span><h3>À surveiller</h3></div>
+            <span class="watchlist-icon">◈</span>
+          </div>
+          <div class="watchlist-items" id="watchlistItems"><div class="empty-state">Préparation des actifs…</div></div>
+          <a href="#assetTable" class="text-link">Voir tous les actifs <span>→</span></a>
+        </aside>
+      </div>
+
+      <div class="panel table-panel" id="assetTable">
+        <div class="table-toolbar">
+          <div><span class="panel-kicker">COTATIONS EN ARIARY</span><h3>Marché des cryptomonnaies</h3></div>
+          <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher un actif…" aria-label="Rechercher un actif"></label>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Actif</th><th>Prix indicatif</th><th>Variation 24 h</th><th>Plus haut 24 h</th><th>Plus bas 24 h</th><th>Volume 24 h</th></tr></thead>
+            <tbody id="assetRows"><tr><td colspan="6" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="table-footnote"><span>ⓘ</span> Les valeurs ci-dessus sont fictives et servent uniquement à illustrer l'interface.</div>
+      </div>
+    </section>
+
+    <section class="converter-section" id="converter">
+      <div class="shell converter-layout">
+        <div class="converter-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> CONVERTISSEUR INDICATIF</div>
+          <h2>L'ariary comme<br><span class="text-red">point de repère.</span></h2>
+          <p>Visualisez une équivalence entre MGA et quelques actifs numériques. Ce calcul utilise exclusivement les prix fictifs de cette démonstration.</p>
+          <div class="converter-note"><span>✦</span> Aucun ordre d'achat ou de vente n'est transmis.</div>
+        </div>
+        <div class="panel converter-card">
+          <div class="converter-topline"><span>CONVERTIR</span><span class="demo-chip">SIMULATION</span></div>
+          <label class="field-label" for="mgaAmount">Vous donnez</label>
+          <div class="converter-input-wrap">
+            <input id="mgaAmount" type="number" min="0" step="any" value="100000" inputmode="decimal">
+            <span class="currency-select"><span class="flag-mg">▰</span> MGA <span>⌄</span></span>
+          </div>
+          <div class="conversion-divider"><span>↓</span></div>
+          <label class="field-label" for="cryptoSelect">Vous recevez (équivalence)</label>
+          <div class="converter-input-wrap">
+            <output id="cryptoAmount" class="conversion-output">21,645</output>
+            <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie">
+              <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="USDT" selected>USDT</option><option value="SOL">SOL</option><option value="BNB">BNB</option><option value="ADA">ADA</option>
+            </select>
+          </div>
+          <div class="conversion-rate" id="conversionRate">Équivalence basée sur les valeurs d'exemple.</div>
+          <button class="button button-primary conversion-button" data-open-auth="signup" type="button">Découvrir OMNIA EXCHANGE <span>↗</span></button>
+          <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section shell news-section" id="news">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> LE FIL DE L'ÉCONOMIE</div>
+          <h2>Les idées en <span class="text-red">mouvement.</span></h2>
+          <p class="section-subtitle">À terme : actualités financières internationales et économiques malgaches, avec sources et horodatage.</p>
+        </div>
+        <span class="news-demo-badge">CONTENUS D'EXEMPLE</span>
+      </div>
+      <div class="news-grid" id="newsGrid">
+        <article class="news-card"><div class="news-art art-one"><span>01 / REPÈRES</span><b>◈</b></div><div class="news-content"><span class="news-category">PÉDAGOGIE</span><h3>Comprendre les marchés numériques</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
+        <article class="news-card"><div class="news-art art-two"><span>02 / MADAGASCAR</span><b>✦</b></div><div class="news-content"><span class="news-category">ÉCONOMIE MALGACHE</span><h3>Lire le taux de change avec prudence</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
+        <article class="news-card"><div class="news-art art-three"><span>03 / PROTECTION</span><b>⌁</b></div><div class="news-content"><span class="news-category">SÉCURITÉ</span><h3>Les réflexes de sécurité essentiels</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
+      </div>
+    </section>
+
+    <section class="closing-section shell" id="about">
+      <div class="closing-content">
+        <span class="eyebrow"><span class="eyebrow-line"></span> CONÇU POUR MADAGASCAR</span>
+        <h2>Un nouvel horizon.<br><span class="text-red">Une signature malagasy.</span></h2>
+        <p>OMNIA EXCHANGE ambitionne de rendre l'information sur les actifs numériques plus lisible, accessible et ancrée dans la réalité économique malgache.</p>
+        <a class="button button-primary button-large" href="#top">Revenir en haut <span>↑</span></a>
+      </div>
+      <div class="closing-emblem" aria-hidden="true"><span>O</span><i></i></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-main">
+      <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
+      <p>Les marchés numériques, avec l'ariary au premier plan.</p>
+      <div class="footer-links"><a href="#markets">Marchés</a><a href="#news">Actualités</a><a href="#about">À propos</a></div>
+    </div>
+    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
+  </footer>
+
+  <dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
+    <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Fermer" type="submit">×</button></form>
+    <div class="dialog-brand"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></div>
+    <span class="panel-kicker">APERÇU DE L'ESPACE MEMBRE</span>
+    <h2 id="authTitle">L'expérience OMNIA<br><span class="text-red">se prépare.</span></h2>
+    <p>La connexion et l'inscription ne sont pas activées dans ce prototype. Aucun compte ni aucune donnée personnelle ne seront créés ici.</p>
+    <div class="dialog-notice"><span>ⓘ</span> Version de démonstration uniquement.</div>
+    <button class="button button-primary dialog-ok" id="dialogOk" type="button">J'ai compris</button>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
