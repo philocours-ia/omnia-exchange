@@ -5,7 +5,7 @@
 const ASSETS = [
   { id: "bitcoin", symbol: "BTC", name: "Bitcoin", color: "#f7931a", icon: "₿" },
   { id: "ethereum", symbol: "ETH", name: "Ethereum", color: "#a9a9ff", icon: "◆" },
-  { id: "tether", symbol: "tether", name: "Tether", color: "#26a17b", icon: "₮" },
+  { id: "tether", symbol: "USDT", name: "Tether", color: "#26a17b", icon: "₮" },
   { id: "solana", symbol: "SOL", name: "Solana", color: "#9b82ff", icon: "◎" },
   { id: "binancecoin", symbol: "BNB", name: "BNB", color: "#f3ba2f", icon: "◆" },
   { id: "cardano", symbol: "ADA", name: "Cardano", color: "#3b82f6", icon: "₳" }
