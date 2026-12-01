@@ -2,83 +2,62 @@
 
 **Prototype d'interface — portail de marché crypto pensé pour Madagascar.**
 
-OMNIA EXCHANGE explore une expérience d'exchange centralisé (CEX) avec une identité visuelle noire, rouge incandescent et braise. L'ariary (MGA) est la devise d'affichage par défaut.
+Identité : noir profond, rouge incandescent, braises et fumée. Devise d'affichage principale : ariary (MGA).
 
-> **Important : démonstration uniquement.** Les cours, variations, graphiques et contenus éditoriaux sont des exemples fictifs. Ce dépôt ne permet pas d'ouvrir un vrai compte, d'effectuer un achat ou une vente, de déposer ou retirer des actifs, ni de conserver des cryptomonnaies. N'envoyez aucun fonds à cette application.
+> **Démonstration uniquement.** Les cours, variations et graphiques sont fictifs. Ce prototype ne permet ni inscription réelle, ni achat/vente, ni dépôt/retrait, ni conservation de cryptomonnaies. N'envoyez aucun fonds à cette application.
 
-## Aperçu fonctionnel
+## Démarrer sans Python
 
-- Page d'accueil responsive et navigation publique.
-- Bandeau des marchés et tableau d'actifs, tous affichés en MGA.
-- Graphique de démonstration dessiné en JavaScript.
-- Convertisseur indicatif MGA / crypto basé sur les valeurs fictives du prototype.
-- Rubrique éditoriale avec contenus explicitement marqués comme exemples.
-- Fenêtre de connexion/inscription de démonstration, sans création de compte.
-- API Python/FastAPI servant les données d'exemple.
+**Aucune installation n'est nécessaire.**
 
-## Technologies
+1. Ouvrir le dépôt GitHub.
+2. Cliquer sur le bouton **Code**, puis **Download ZIP**.
+3. Extraire le dossier sur l'ordinateur.
+4. Ouvrir le dossier `frontend`.
+5. Double-cliquer sur `index.html`.
 
-- **HTML5** : structure sémantique et accessible.
-- **CSS3** : interface responsive, fumée rouge, braises et animations.
-- **JavaScript** : navigation, tableau des marchés, graphique et convertisseur.
-- **Python + FastAPI** : API de démonstration pour le marché et les actualités.
+La page s'ouvre dans le navigateur. Le tableau des actifs, le graphique, le convertisseur, la navigation mobile et la fenêtre de connexion de démonstration fonctionnent directement en local.
+
+## Technologies utilisées
+
+- **HTML5** : structure des pages.
+- **CSS3** : mise en page responsive, ambiance rouge, animations et braises.
+- **JavaScript** : données d'exemple, affichage des marchés, graphiques et convertisseur.
+- **Python / FastAPI** : backend facultatif conservé pour les essais futurs. Il n'est pas nécessaire pour ouvrir le prototype.
 
 ## Arborescence
 
 ~~~text
 omnia-exchange/
 ├── backend/
-│   └── main.py
+│   └── main.py          # API facultative (Python)
 ├── frontend/
-│   ├── app.js
-│   ├── index.html
-│   └── styles.css
-├── .gitignore
-├── README.md
-└── requirements.txt
+│   ├── app.js            # logique d'interface
+│   ├── index.html        # page à ouvrir
+│   └── styles.css        # design et animations
+├── requirements.txt      # utile uniquement pour le backend facultatif
+└── README.md
 ~~~
 
-## Lancer le prototype en local
+## Backend Python facultatif
 
-Python 3.10 ou supérieur est recommandé.
+Cette partie ne sert qu'aux tests de développement. Elle n'est pas requise pour consulter la page.
 
-~~~bash
-python -m venv .venv
-~~~
-
-Activer l'environnement virtuel :
-
-- Windows PowerShell : .venv/Scripts/Activate.ps1
-- macOS / Linux : source .venv/bin/activate
-
-Installer les dépendances :
+Avec Python 3.10+ :
 
 ~~~bash
 pip install -r requirements.txt
-~~~
-
-Démarrer le serveur :
-
-~~~bash
 uvicorn backend.main:app --reload
 ~~~
 
 Puis ouvrir http://127.0.0.1:8000.
 
-## API de démonstration
+## Prochaines intégrations — non activées
 
-- GET /api/health — état du service.
-- GET /api/market — actifs et prix fictifs exprimés en MGA.
-- GET /api/news — exemples de contenus éditoriaux.
+- Cours de marché authentiques avec source, horodatage et gestion des indisponibilités.
+- Conversion USD/MGA fondée sur une source de change documentée.
+- Actualités financières avec source éditoriale, date et heure de publication.
+- Authentification, KYC et contrôles de sécurité.
+- Infrastructure custodiale professionnelle et registre comptable.
 
-Toutes les réponses financières de cette version indiquent demo: true.
-
-## Avant toute évolution vers un service réel
-
-La mise en production d'un service custodial est un projet financier et réglementé, pas une simple activation technique. Il faudra notamment faire valider le cadre juridique applicable à Madagascar, la protection des données personnelles, les conditions d'exploitation, les contrôles LBC/FT et les éventuelles autorisations requises.
-
-L'architecture de production devra être conçue et auditée séparément : prestataire professionnel de conservation, gestion des clés hors du frontend, rapprochement des réserves et des engagements clients, registre comptable à double entrée, contrôles de retraits, surveillance, journal d'audit, gestion des incidents et tests de sécurité indépendants.
-
-Les futures connexions à des fournisseurs de cours, de change ou d'actualités devront être documentées, mises en cache, surveillées et accompagnées de l'heure de dernière actualisation. Aucun cours indicatif ne devra être présenté comme un prix exécutable.
-
-**Aucune clé privée, donnée biométrique, pièce d'identité ou information bancaire ne doit être ajoutée à ce prototype.**
+Ces fonctions ne seront pas simulées comme si elles étaient déjà opérationnelles. Avant tout service financier réel, il faudra faire valider le cadre juridique applicable à Madagascar, les obligations LBC/FT et la protection des données, puis faire auditer l'architecture de conservation. Les clés privées et documents d'identité ne doivent jamais être placés dans le frontend.
