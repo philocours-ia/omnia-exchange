@@ -1,61 +1,48 @@
-"""API de démonstration OMNIA EXCHANGE.
+"""OMNIA EXCHANGE — FastAPI backend.
 
-Les valeurs retournées sont fictives. Aucun endpoint de trading, de dépôt,
-de retrait, d'authentification ou de conservation d'actifs n'est exposé.
+This API is intentionally read-only in this stage:
+- health diagnostics
+- public market quotes (CoinGecko + USD/MGA reference rate)
+- sample editorial cards
+
+It does not provide accounts, orders, deposits, withdrawals, wallets, or custody.
 """
 from __future__ import annotations
 
+import asyncio
+import logging
+import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+import httpx
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
+
+logger = logging.getLogger("omnia.api")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = ROOT_DIR / "frontend"
 
-app = FastAPI(
-    title="OMNIA EXCHANGE — Demo API",
-    description="API publique de démonstration, sans opérations financières réelles.",
-    version="0.1.0",
-)
+COINGECKO_API = "https://api.coingecko.com/api/v3/coins/markets"
+FRANKFURTER_RATE_API = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 
-DEMO_ASSETS: list[dict[str, Any]] = [
-    {
-        "symbol": "BTC", "name": "Bitcoin", "price_mga": 421_500_000,
-        "change_24h": 2.84, "high_24h": 426_100_000, "low_24h": 409_800_000,
-        "volume_24h": 18_420, "color": "#f7931a", "icon": "₿",
-    },
-    {
-        "symbol": "ETH", "name": "Ethereum", "price_mga": 14_280_000,
-        "change_24h": 1.26, "high_24h": 14_610_000, "low_24h": 13_970_000,
-        "volume_24h": 9_840, "color": "#a9a9ff", "icon": "◆",
-    },
-    {
-        "symbol": "USDT", "name": "Tether", "price_mga": 4_620,
-        "change_24h": -0.18, "high_24h": 4_650, "low_24h": 4_590,
-        "volume_24h": 32_500, "color": "#26a17b", "icon": "₮",
-    },
-    {
-        "symbol": "SOL", "name": "Solana", "price_mga": 965_000,
-        "change_24h": 4.12, "high_24h": 988_000, "low_24h": 921_000,
-        "volume_24h": 7_210, "color": "#9b82ff", "icon": "◎",
-    },
-    {
-        "symbol": "BNB", "name": "BNB", "price_mga": 2_840_000,
-        "change_24h": -0.74, "high_24h": 2_910_000, "low_24h": 2_805_000,
-        "volume_24h": 2_960, "color": "#f3ba2f", "icon": "◆",
-    },
-    {
-        "symbol": "ADA", "name": "Cardano", "price_mga": 2_180,
-        "change_24h": 0.92, "high_24h": 2_240, "low_24h": 2_120,
-        "volume_24h": 1_180, "color": "#3b82f6", "icon": "₳",
-    },
+MARKET_CACHE_TTL_SECONDS = max(30, int(os.getenv("MARKET_CACHE_TTL_SECONDS", "90")))
+FX_CACHE_TTL_SECONDS = max(300, int(os.getenv("FX_CACHE_TTL_SECONDS", "21600")))
+HTTP_TIMEOUT_SECONDS = 12.0
+
+ASSETS: list[dict[str, str]] = [
+    {"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "color": "#f7931a", "icon": "₿"},
+    {"id": "ethereum", "symbol": "ETH", "name": "Ethereum", "color": "#a9a9ff", "icon": "◆"},
+    {"id": "tether", "symbol": "USDT", "name": "Tether", "color": "#26a17b", "icon": "₮"},
+    {"id": "solana", "symbol": "SOL", "name": "Solana", "color": "#9b82ff", "icon": "◎"},
+    {"id": "binancecoin", "symbol": "BNB", "name": "BNB", "color": "#f3ba2f", "icon": "◆"},
+    {"id": "cardano", "symbol": "ADA", "name": "Cardano", "color": "#3b82f6", "icon": "₳"},
 ]
 
-DEMO_NEWS: list[dict[str, str]] = [
+NEWS_EXAMPLES: list[dict[str, str]] = [
     {
         "category": "PÉDAGOGIE",
         "title": "Comprendre la volatilité avant de lire un graphique",
@@ -82,45 +69,221 @@ DEMO_NEWS: list[dict[str, str]] = [
     },
 ]
 
+app = FastAPI(
+    title="OMNIA EXCHANGE API",
+    description=(
+        "API de consultation en lecture seule pour les données publiques de marché. "
+        "Aucune opération financière ou conservation d'actifs n'est exposée."
+    ),
+    version="0.2.0",
+    docs_url="/docs",
+    redoc_url=None,
+    openapi_url="/openapi.json",
+)
+
+_market_cache: dict[str, Any] | None = None
+_market_cache_expires_at = 0.0
+_market_cache_lock = asyncio.Lock()
+
+_fx_cache: dict[str, Any] | None = None
+_fx_cache_expires_at = 0.0
+_fx_cache_lock = asyncio.Lock()
+
 
 def utc_now() -> str:
-    """Return an ISO-8601 UTC timestamp."""
+    """Return an ISO-8601 timestamp in UTC."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-@app.get("/api/health")
-def health() -> dict[str, str | bool]:
+async def request_json(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    params: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+) -> Any:
+    """Fetch JSON from a trusted upstream provider with bounded timeouts."""
+    response = await client.get(url, params=params, headers=headers)
+    response.raise_for_status()
+    return response.json()
+
+
+async def get_usd_mga_reference(client: httpx.AsyncClient) -> dict[str, Any]:
+    """Get the official BFM reference when available, otherwise Frankfurter's blend."""
+    global _fx_cache, _fx_cache_expires_at
+
+    if _fx_cache and time.monotonic() < _fx_cache_expires_at:
+        return _fx_cache
+
+    async with _fx_cache_lock:
+        if _fx_cache and time.monotonic() < _fx_cache_expires_at:
+            return _fx_cache
+
+        provider_name = "BFM"
+        try:
+            payload = await request_json(
+                client,
+                FRANKFURTER_RATE_API,
+                params={"providers": "BFM"},
+            )
+            rate = float(payload["rate"])
+            rate_date = payload.get("date")
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            # Keep the public market view available if the BFM-specific pair
+            # is temporarily unavailable. The response records this fallback.
+            payload = await request_json(client, FRANKFURTER_RATE_API)
+            rate = float(payload["rate"])
+            rate_date = payload.get("date")
+            provider_name = "Frankfurter blend"
+
+        if rate <= 0:
+            raise ValueError("The USD/MGA reference rate must be positive.")
+
+        _fx_cache = {
+            "rate": rate,
+            "date": rate_date,
+            "provider": provider_name,
+            "source": "Frankfurter",
+        }
+        _fx_cache_expires_at = time.monotonic() + FX_CACHE_TTL_SECONDS
+        return _fx_cache
+
+
+async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
+    """Fetch crypto prices and convert them into MGA using a sourced FX rate."""
+    api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
+    headers: dict[str, str] = {}
+    if api_key:
+        headers["x-cg-demo-api-key"] = api_key
+
+    params = {
+        "vs_currency": "usd",
+        "ids": ",".join(asset["id"] for asset in ASSETS),
+        "order": "market_cap_desc",
+        "per_page": "100",
+        "page": "1",
+        "sparkline": "false",
+        "price_change_percentage": "24h",
+    }
+
+    crypto_rows, fx = await asyncio.gather(
+        request_json(client, COINGECKO_API, params=params, headers=headers),
+        get_usd_mga_reference(client),
+    )
+
+    if not isinstance(crypto_rows, list) or not crypto_rows:
+        raise ValueError("CoinGecko returned an empty market response.")
+
+    rows_by_id = {row.get("id"): row for row in crypto_rows if isinstance(row, dict)}
+    fx_rate = float(fx["rate"])
+    converted_assets: list[dict[str, Any]] = []
+
+    for asset in ASSETS:
+        row = rows_by_id.get(asset["id"])
+        if not row:
+            raise ValueError("Market data is missing for " + asset["symbol"])
+
+        current_usd = float(row["current_price"])
+        if current_usd <= 0:
+            raise ValueError("Invalid market price for " + asset["symbol"])
+
+        high_usd = float(row.get("high_24h") or current_usd)
+        low_usd = float(row.get("low_24h") or current_usd)
+        volume_usd = float(row.get("total_volume") or 0)
+        market_cap_usd = float(row.get("market_cap") or 0)
+
+        converted_assets.append(
+            {
+                **asset,
+                "price_mga": current_usd * fx_rate,
+                "price_usd": current_usd,
+                "change_24h": float(row.get("price_change_percentage_24h") or 0),
+                "high_24h": high_usd * fx_rate,
+                "low_24h": low_usd * fx_rate,
+                "volume_24h_mga": volume_usd * fx_rate,
+                "market_cap_mga": market_cap_usd * fx_rate,
+                "last_updated": row.get("last_updated"),
+            }
+        )
+
+    timestamps = [
+        row.get("last_updated")
+        for row in crypto_rows
+        if isinstance(row, dict) and row.get("last_updated")
+    ]
+
     return {
-        "service": "omnia-exchange-demo",
+        "demo": False,
+        "quote_currency": "MGA",
+        "quote_label": "Ariary",
+        "assets": converted_assets,
+        "usdMgaRate": fx_rate,
+        "fxDate": fx.get("date"),
+        "fxProvider": fx.get("provider"),
+        "cryptoUpdatedAt": max(timestamps) if timestamps else None,
+        "fetchedAt": utc_now(),
+        "sources": {
+            "crypto": "CoinGecko",
+            "fx": fx.get("source", "Frankfurter"),
+        },
+    }
+
+
+@app.get("/api/health")
+async def health() -> dict[str, Any]:
+    """Lightweight health endpoint for deployment checks."""
+    return {
+        "service": "omnia-exchange-api",
         "status": "ok",
-        "demo": True,
+        "version": app.version,
         "timestamp": utc_now(),
     }
 
 
 @app.get("/api/market")
-def market() -> dict[str, Any]:
-    """Return fictional asset values for interface testing only."""
-    return {
-        "quote_currency": "MGA",
-        "quote_label": "Ariary",
-        "demo": True,
-        "source": "DONNÉES FICTIVES — PROTOTYPE",
-        "updated_at": utc_now(),
-        "assets": DEMO_ASSETS,
-    }
+async def market(response: Response) -> dict[str, Any]:
+    """Return read-only crypto market information in Malagasy ariary."""
+    global _market_cache, _market_cache_expires_at
+
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+
+    if _market_cache and time.monotonic() < _market_cache_expires_at:
+        return _market_cache
+
+    async with _market_cache_lock:
+        if _market_cache and time.monotonic() < _market_cache_expires_at:
+            return _market_cache
+
+        try:
+            timeout = httpx.Timeout(HTTP_TIMEOUT_SECONDS, connect=5.0)
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+                payload = await fetch_market_payload(client)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            logger.warning("Public market providers unavailable: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "MARKET_DATA_UNAVAILABLE",
+                    "message": "Les cours publics sont temporairement indisponibles.",
+                },
+            ) from None
+
+        _market_cache = payload
+        _market_cache_expires_at = time.monotonic() + MARKET_CACHE_TTL_SECONDS
+        return payload
 
 
 @app.get("/api/news")
-def news() -> dict[str, Any]:
-    """Return sample editorial cards; these are not live news."""
+async def news() -> dict[str, Any]:
+    """Editorial placeholders, explicitly marked as examples until sourced."""
     return {
         "demo": True,
         "source": "CONTENUS ÉDITORIAUX D'EXEMPLE",
         "updated_at": utc_now(),
-        "articles": DEMO_NEWS,
+        "articles": NEWS_EXAMPLES,
     }
 
-# Mount static frontend assets last so the /api routes take precedence.
-# Relative asset paths also work when opening frontend/index.html directly.
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+# The frontend is served by the same FastAPI app. Register the mount last so
+# that /api/* and /docs routes remain available.
+app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

@@ -1,14 +1,13 @@
-/* OMNIA EXCHANGE — public, read-only market data.
- * No wallet, order, deposit, withdrawal or account operation is exposed here.
- * CoinGecko provides crypto market data; Frankfurter provides a reference USD/MGA rate.
+/* OMNIA EXCHANGE — browser-side market data adapter.
+ * Hosted mode: all upstream calls go through the FastAPI endpoint.
+ * Local file:// mode: public, unauthenticated upstream calls are attempted;
+ * if the browser blocks them, the interface falls back to sample values.
  */
 (function () {
   "use strict";
 
-  const MARKET_CACHE_KEY = "omnia.public-market.v1";
-  const FX_CACHE_KEY = "omnia.usd-mga-reference.v1";
+  const MARKET_CACHE_KEY = "omnia.public-market.v2";
   const MARKET_CACHE_TTL = 90 * 1000;
-  const FX_CACHE_TTL = 6 * 60 * 60 * 1000;
 
   const ASSETS = [
     { id: "bitcoin", symbol: "BTC", name: "Bitcoin", color: "#f7931a", icon: "₿" },
@@ -19,23 +18,23 @@
     { id: "cardano", symbol: "ADA", name: "Cardano", color: "#3b82f6", icon: "₳" }
   ];
 
-  function readCache(key, ttl) {
+  function readCache() {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(MARKET_CACHE_KEY);
       if (!raw) return null;
       const entry = JSON.parse(raw);
-      if (!entry || !entry.savedAt || Date.now() - entry.savedAt > ttl) return null;
+      if (!entry || !entry.savedAt || Date.now() - entry.savedAt > MARKET_CACHE_TTL) return null;
       return entry.value || null;
     } catch (_) {
       return null;
     }
   }
 
-  function writeCache(key, value) {
+  function writeCache(value) {
     try {
-      localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), value: value }));
+      localStorage.setItem(MARKET_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), value: value }));
     } catch (_) {
-      // Private browsing or a full storage quota should not break the market page.
+      // Private browsing or storage quotas should not break the public market page.
     }
   }
 
@@ -56,113 +55,89 @@
     }
   }
 
-  async function getUsdMgaReference() {
-    const cached = readCache(FX_CACHE_KEY, FX_CACHE_TTL);
-    if (cached && Number(cached.rate) > 0) {
-      return Object.assign({}, cached, { fromCache: true });
-    }
-
-    const result = await fetchJson("https://api.frankfurter.dev/v2/rate/USD/MGA");
-    if (!result || !Number.isFinite(Number(result.rate)) || Number(result.rate) <= 0) {
-      throw new Error("Taux de référence USD/MGA indisponible.");
-    }
-
-    const value = {
-      rate: Number(result.rate),
-      date: result.date || null,
-      provider: "Frankfurter"
-    };
-    writeCache(FX_CACHE_KEY, value);
-    return value;
-  }
-
-  async function getCoinMarkets() {
-    const cached = readCache(MARKET_CACHE_KEY, MARKET_CACHE_TTL);
-    if (cached && Array.isArray(cached.assets) && cached.assets.length) {
-      return Object.assign({}, cached, { fromCache: true });
-    }
-
+  async function fetchLocalFileMarket() {
+    const ids = ASSETS.map(function (asset) { return asset.id; }).join(",");
     const params = new URLSearchParams({
       vs_currency: "usd",
-      ids: ASSETS.map(function (asset) { return asset.id; }).join(","),
+      ids: ids,
       order: "market_cap_desc",
       per_page: "100",
       page: "1",
       sparkline: "false",
       price_change_percentage: "24h"
     });
-    const result = await fetchJson("https://api.coingecko.com/api/v3/coins/markets?" + params.toString());
-    if (!Array.isArray(result) || !result.length) {
-      throw new Error("Les cours crypto ne sont pas disponibles.");
-    }
-    return result;
-  }
 
-  async function load() {
-    const cached = readCache(MARKET_CACHE_KEY, MARKET_CACHE_TTL);
-    if (cached && Array.isArray(cached.assets) && cached.assets.length) {
-      return Object.assign({}, cached, { fromCache: true });
-    }
+    const coinRows = await fetchJson("https://api.coingecko.com/api/v3/coins/markets?" + params.toString());
+    let fx;
+    let fxProvider = "Frankfurter blend";
 
-    // Sur le site hébergé, le proxy serveur garde la clé CoinGecko hors du navigateur.
-    // En ouverture locale (file://), aucun proxy n'existe : on essaie l'accès public,
-    // puis l'interface revient aux valeurs fictives si le fournisseur refuse la requête.
-    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-      try {
-        const serverPayload = await fetchJson("/api/market");
-        if (serverPayload && serverPayload.demo === false &&
-            Array.isArray(serverPayload.assets) && serverPayload.assets.length) {
-          writeCache(MARKET_CACHE_KEY, serverPayload);
-          return serverPayload;
-        }
-      } catch (_) {
-        // Le mode public direct peut encore fonctionner selon les conditions du fournisseur.
-      }
+    try {
+      fx = await fetchJson("https://api.frankfurter.dev/v2/rate/USD/MGA?providers=BFM");
+      fxProvider = "BFM";
+    } catch (_) {
+      fx = await fetchJson("https://api.frankfurter.dev/v2/rate/USD/MGA");
     }
 
-    const results = await Promise.all([getCoinMarkets(), getUsdMgaReference()]);
-    const rows = results[0];
-    const fx = results[1];
-    const byId = new Map(rows.map(function (row) { return [row.id, row]; }));
     const rate = Number(fx.rate);
+    if (!Array.isArray(coinRows) || !Number.isFinite(rate) || rate <= 0) {
+      throw new Error("Données de marché incomplètes.");
+    }
 
+    const byId = new Map(coinRows.map(function (row) { return [row.id, row]; }));
     const assets = ASSETS.map(function (meta) {
       const row = byId.get(meta.id);
       if (!row || !Number.isFinite(Number(row.current_price))) {
-        throw new Error("Données manquantes pour " + meta.symbol);
+        throw new Error("Cours manquant pour " + meta.symbol);
       }
-
+      const current = Number(row.current_price);
       return {
         symbol: meta.symbol,
         name: meta.name,
         color: meta.color,
         icon: meta.icon,
-        price_mga: Number(row.current_price) * rate,
+        price_mga: current * rate,
+        price_usd: current,
         change_24h: Number(row.price_change_percentage_24h || 0),
-        high_24h: Number(row.high_24h || row.current_price) * rate,
-        low_24h: Number(row.low_24h || row.current_price) * rate,
+        high_24h: Number(row.high_24h || current) * rate,
+        low_24h: Number(row.low_24h || current) * rate,
         volume_24h_mga: Number(row.total_volume || 0) * rate,
         market_cap_mga: Number(row.market_cap || 0) * rate,
-        price_usd: Number(row.current_price),
         last_updated: row.last_updated || null
       };
     });
 
-    const timestamps = rows.map(function (row) {
-      return row.last_updated ? new Date(row.last_updated).getTime() : 0;
-    }).filter(function (value) { return Number.isFinite(value) && value > 0; });
-
-    const payload = {
+    return {
       demo: false,
       assets: assets,
       usdMgaRate: rate,
       fxDate: fx.date || null,
-      cryptoUpdatedAt: timestamps.length ? new Date(Math.max.apply(null, timestamps)).toISOString() : null,
+      fxProvider: fxProvider,
+      cryptoUpdatedAt: null,
       fetchedAt: new Date().toISOString(),
       sources: { crypto: "CoinGecko", fx: "Frankfurter" }
     };
+  }
 
-    writeCache(MARKET_CACHE_KEY, payload);
+  async function load() {
+    const cached = readCache();
+    if (cached && cached.demo === false && Array.isArray(cached.assets) && cached.assets.length) {
+      return Object.assign({}, cached, { fromCache: true });
+    }
+
+    let payload;
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+      // Production and preview always use the server-side FastAPI proxy.
+      payload = await fetchJson("/api/market");
+    } else {
+      // Opening the static HTML file on a PC does not start a server.
+      payload = await fetchLocalFileMarket();
+    }
+
+    if (!payload || payload.demo !== false || !Array.isArray(payload.assets) || !payload.assets.length) {
+      throw new Error("Le flux de marché n'a pas retourné de cours réels.");
+    }
+
+    writeCache(payload);
     return payload;
   }
 

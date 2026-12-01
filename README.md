@@ -1,69 +1,100 @@
 # OMNIA EXCHANGE
 
-**Portail de consultation des marchés numériques conçu avec une identité malagasy.**
+**Portail public de consultation des marchés numériques, avec une identité malagasy.**
 
-Identité visuelle : noir profond, rouge incandescent, braises et fumée. Devise d'affichage principale : ariary (MGA).
+Identité visuelle : noir profond, rouge incandescent, braises et fumée. Devise d'affichage : ariary (MGA).
 
-> **Prototype informatif uniquement.** OMNIA ne propose actuellement aucun compte réel, ordre d'achat ou de vente, dépôt, retrait ou service de conservation. Les cours publics affichés sont des références indicatives, pas des prix d'exécution. Les actualités de la page restent des contenus éditoriaux d'exemple.
+> **Périmètre actuel : consultation en lecture seule.** Cette version ne crée pas de comptes, ne passe aucun ordre, ne prend pas de dépôts ou retraits et ne conserve aucun actif numérique. Les prix affichés sont des références informatives, jamais des cotations exécutables. Les actualités restent des exemples éditoriaux.
 
-## Ouvrir le site sans installer Python
+## FastAPI sur Vercel
 
-**Aucune installation n'est nécessaire pour consulter l'interface.**
+Le backend Python est déployé dans le runtime Python de Vercel. Le projet exporte l'application ASGI avec l'entrée personnalisée suivante :
 
-1. Télécharger le dépôt avec **Code → Download ZIP**.
-2. Décompresser le fichier ZIP.
-3. Ouvrir le dossier `frontend`.
-4. Double-cliquer sur `index.html`.
+~~~toml
+[tool.vercel]
+entrypoint = "backend.main:app"
+~~~
 
-La page s'ouvre directement dans un navigateur moderne. Une connexion Internet est nécessaire pour les cours publics. Si une source est indisponible, le site revient aux valeurs fictives et le signale.
+La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI côté serveur : **les visiteurs et l'ordinateur utilisé pour consulter le site n'ont pas besoin d'installer Python**.
 
-## Données publiques des marchés
+Routes disponibles :
+- `GET /` — page d'accueil.
+- `GET /api/health` — état de l'API.
+- `GET /api/market` — cours publics convertis en MGA.
+- `GET /api/news` — contenus éditoriaux d'exemple.
+- `GET /docs` — documentation interactive de l'API.
 
-- **Prix crypto :** CoinGecko API, endpoint de marché `/coins/markets`.
-- **Taux de référence USD/MGA :** Frankfurter API.
+## Données de marché
 
-Le prix indicatif en ariary est obtenu par : prix crypto USD × taux de référence USD/MGA. Le taux Frankfurter est un taux de référence, actualisé selon les publications des sources, et non une cotation forex instantanée ou un cours auquel une opération peut être exécutée.
+FastAPI récupère les données depuis deux sources publiques :
 
-Sur le site hébergé par Vercel, le fichier `api/market.js` sert de proxy de lecture seule. Il garde la clé CoinGecko côté serveur, jamais dans le JavaScript du navigateur. Pour activer ce proxy, il faudra définir une variable d'environnement Vercel nommée `COINGECKO_DEMO_API_KEY`. Ne jamais mettre cette clé dans le dépôt, dans un fichier frontend, ni dans un message public.
+1. **CoinGecko** : cours crypto en USD, variations, extrêmes et volumes 24 h.
+2. **Frankfurter** : taux de référence USD/MGA, en demandant en priorité le fournisseur BFM (Banky Foiben'i Madagasikara). Si le couple ou la source BFM est momentanément indisponible, l'API utilise le taux agrégé Frankfurter et signale le fournisseur effectivement employé.
 
-En ouverture locale directe (`file://`), le navigateur tente le flux public sans clé si le fournisseur l'accepte. Cela peut être limité par les règles et quotas de l'API. En cas d'échec, le prototype conserve son mode de démonstration.
+La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA = équivalence indicative en MGA. Ce résultat n'est ni un taux de change exécutable ni une offre d'achat ou de vente.
 
-Les données sont mises en cache temporairement dans le navigateur. Les valeurs de prix ne sont pas des cotations de transaction. Les actualités restent des exemples, pas un fil de presse en direct.
+Le backend met les cours en cache environ 90 secondes et le taux USD/MGA environ 6 heures par instance. Le cache Vercel/CDN complète ce cache. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et le frontend affiche son mode démo clairement identifié.
+
+### Clé CoinGecko (facultative)
+
+Le backend peut utiliser une clé Demo CoinGecko pour réduire les refus liés aux quotas publics. Dans Vercel → Project → Settings → Environment Variables, ajouter :
+
+- Nom : `COINGECKO_DEMO_API_KEY`
+- Valeur : ta clé CoinGecko Demo
+
+La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
 
 Sources :
-- https://www.coingecko.com/en/api
-- https://support.coingecko.com/articles/9471335603-user-guide-to-sign-up-for-coingecko-demo-api-and-generate-an-api-key
-- https://frankfurter.dev/
+- CoinGecko API : https://www.coingecko.com/en/api
+- Frankfurter API : https://frankfurter.dev/
+- Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
+
+## Ouvrir le prototype sans Python
+
+Pour consulter le frontend en local :
+1. Télécharger le dépôt avec **Code → Download ZIP**.
+2. Décompresser le dossier.
+3. Ouvrir `frontend/index.html`.
+
+La navigation, le tableau, les graphiques et le convertisseur fonctionnent en mode démo. Les appels directs aux fournisseurs depuis `file://` dépendent des règles CORS et des limites des sources ; le mode démo reste disponible en cas d'échec.
+
+## Développement local du backend (facultatif)
+
+Pour exécuter FastAPI sur un ordinateur de développement avec Python 3.12 :
+
+~~~bash
+python -m venv .venv
+~~~
+
+Windows PowerShell :
+~~~powershell
+.venv\Scripts\Activate.ps1
+~~~
+
+macOS / Linux :
+~~~bash
+source .venv/bin/activate
+~~~
+
+Installer et démarrer :
+~~~bash
+pip install -r requirements.txt
+uvicorn backend.main:app --reload
+~~~
+
+Puis ouvrir http://127.0.0.1:8000.
 
 ## Technologies
 
-- **HTML5** : structure accessible.
-- **CSS3** : thème graphique, responsive design, animations et effets de braise.
-- **JavaScript** : interface, graphique, convertisseur et chargement des données publiques.
-- **JavaScript côté serveur (Vercel Function)** : proxy de marché et protection de la clé API.
-- **Python / FastAPI** : backend facultatif pour les expérimentations futures. Il n'est pas nécessaire pour ouvrir la page actuelle.
+- HTML5 : structure de l'interface.
+- CSS3 : design responsive, animations et effets de braise.
+- JavaScript : interactions, graphiques, convertisseur et adaptateur des cours.
+- Python / FastAPI : API serveur de lecture seule.
+- httpx : appels asynchrones aux fournisseurs publics.
 
-## Arborescence
+## Sécurité et limites
 
-~~~text
-omnia-exchange/
-├── api/
-│   └── market.js
-├── backend/
-│   └── main.py
-├── frontend/
-│   ├── assets/
-│   │   └── omnia-malagasy-bitcoin-hero.webp
-│   ├── app.js
-│   ├── index.html
-│   ├── market-data.js
-│   └── styles.css
-├── requirements.txt
-└── README.md
-~~~
-
-## Avant toute évolution vers des services financiers réels
-
-Un service custodial est une activité financière sensible et réglementée. Avant toute collecte de fonds ou conservation d'actifs, il faudra faire examiner le cadre juridique malgache, les obligations de vigilance et de lutte contre le blanchiment, et la protection des données. La conception de tout service réel devra être revue par des professionnels indépendants.
-
-Aucune clé privée, donnée biométrique, pièce d'identité ou donnée bancaire ne doit être ajoutée au frontend de ce prototype.
+- Aucune fonction d'achat, vente, ordre, dépôt, retrait, wallet ou garde d'actifs n'est exposée.
+- Aucun secret API n'est placé dans le frontend.
+- Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
+- Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
