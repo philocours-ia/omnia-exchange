@@ -145,10 +145,7 @@ def _provider_error_details(payload: Any) -> dict[str, str]:
     return details
 
 
-def _provider_error_message(
-    status_code: int,
-    provider_code: str | None = None,
-) -> tuple[str, str]:
+def _provider_error_message(status_code: int) -> tuple[str, str]:
     """Return a safe, actionable French message without leaking provider payloads."""
     if status_code == 400:
         return (
@@ -195,8 +192,8 @@ def _log_provider_failure(
 ) -> None:
     """Log provider diagnostics only; never log prompts, headers or API keys."""
     message = details.get("message", "")
-    message = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", message)
-    message = re.sub(r"\\bsk-[A-Za-z0-9_-]{12,}\\b", "[redacted-key]", message)
+    message = re.sub(r"(?i)Bearer\s+\S+", "Bearer [redacted]", message)
+    message = re.sub(r"\bsk-[A-Za-z0-9_-]{12,}\b", "[redacted-key]", message)
     message = " ".join(message.split())[:240]
     logger.warning(
         "OpenAI failure stage=%s status=%s type=%s code=%s param=%s request_id=%s message=%s",
@@ -325,10 +322,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                             provider_request_id,
                             status_code=upstream.status_code,
                         )
-                        code, message = _provider_error_message(
-                            upstream.status_code,
-                            details.get("code"),
-                        )
+                        code, message = _provider_error_message(upstream.status_code)
                         yield _sse(
                             "error",
                             {"code": code, "message": message},
