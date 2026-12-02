@@ -4,8 +4,10 @@ from __future__ import annotations
 import math
 import os
 import unittest
+from datetime import date, timedelta
 from unittest.mock import patch
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.assistant import (
@@ -17,6 +19,7 @@ from backend.assistant import (
 )
 from backend.coingecko import get_coingecko_config
 from backend.main import _finite_float, _read_ttl, app
+from backend.history import _validate_snapshot_date
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
@@ -38,10 +41,11 @@ class AssistantDiagnosticsTests(unittest.TestCase):
                 "code": "invalid_value",
                 "param": "tools[0]",
                 "message": "Invalid request",
+                "reason": "max_output_tokens",
                 "secret": "must not be copied",
             }
         })
-        self.assertEqual(set(details), {"type", "code", "param", "message"})
+        self.assertEqual(set(details), {"type", "code", "param", "message", "reason"})
         self.assertNotIn("secret", details)
 
     def test_diagnostic_log_redacts_credentials(self) -> None:
@@ -77,6 +81,28 @@ class AssistantDiagnosticsTests(unittest.TestCase):
                 history=[{"role": "user", "content": "old"} for _ in range(9)],
             )
 
+
+
+    def test_demo_history_accepts_the_365_day_boundary(self) -> None:
+        today = date(2026, 12, 2)
+        _validate_snapshot_date(today - timedelta(days=365), today, "demo")
+
+    def test_demo_history_rejects_dates_older_than_365_days(self) -> None:
+        today = date(2026, 12, 2)
+        with self.assertRaises(HTTPException) as caught:
+            _validate_snapshot_date(today - timedelta(days=366), today, "demo")
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertIn("365 derniers jours", caught.exception.detail)
+
+    def test_paid_plan_is_not_limited_by_demo_window(self) -> None:
+        today = date(2026, 12, 2)
+        _validate_snapshot_date(today - timedelta(days=900), today, "pro")
+
+    def test_current_utc_day_is_rejected(self) -> None:
+        today = date(2026, 12, 2)
+        with self.assertRaises(HTTPException) as caught:
+            _validate_snapshot_date(today, today, "demo")
+        self.assertEqual(caught.exception.status_code, 422)
 
 class BackendConfigurationTests(unittest.TestCase):
     def test_pro_key_takes_precedence_over_demo_key(self) -> None:
