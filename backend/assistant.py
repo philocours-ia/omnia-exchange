@@ -138,7 +138,7 @@ def _provider_error_details(payload: Any) -> dict[str, str]:
     if not isinstance(error, dict):
         return {}
     details: dict[str, str] = {}
-    for field in ("type", "code", "param", "message"):
+    for field in ("type", "code", "param", "message", "reason"):
         value = error.get(field)
         if isinstance(value, str) and value:
             details[field] = value[:500]
