@@ -47,10 +47,7 @@ async def historical_snapshot(
     # Match the public/Demo API request shown in CoinGecko's example.
     # Keep the key on the server; the endpoint can still be tried without
     # a key, subject to CoinGecko's public rate limits and access rules.
-    api_key = (
-        os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
-        or os.getenv("COIN_GECKO_DEMO_API", "").strip()
-    )
+    api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
     timeout = httpx.Timeout(12.0, connect=5.0)
     headers = {"accept": "application/json"}
     if api_key:
