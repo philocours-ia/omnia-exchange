@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -34,8 +35,27 @@ FRONTEND_DIR = ROOT_DIR / "frontend"
 
 FRANKFURTER_RATE_API = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 
-MARKET_CACHE_TTL_SECONDS = max(30, int(os.getenv("MARKET_CACHE_TTL_SECONDS", "90")))
-FX_CACHE_TTL_SECONDS = max(300, int(os.getenv("FX_CACHE_TTL_SECONDS", "21600")))
+def _read_ttl(name: str, default: int, minimum: int) -> int:
+    """Read a cache duration safely so a malformed env value cannot break startup."""
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        logger.warning("Invalid %s value; using default=%s", name, default)
+        value = default
+    return max(minimum, value)
+
+
+def _finite_float(value: Any) -> float | None:
+    """Convert a provider value while rejecting NaN and infinity."""
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
+MARKET_CACHE_TTL_SECONDS = _read_ttl("MARKET_CACHE_TTL_SECONDS", 90, 30)
+FX_CACHE_TTL_SECONDS = _read_ttl("FX_CACHE_TTL_SECONDS", 21600, 300)
 HTTP_TIMEOUT_SECONDS = 12.0
 
 ASSETS: list[dict[str, str]] = [
@@ -131,18 +151,26 @@ async def get_usd_mga_reference(client: httpx.AsyncClient) -> dict[str, Any]:
                 FRANKFURTER_RATE_API,
                 params={"providers": "BFM"},
             )
-            rate = float(payload["rate"])
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid USD/MGA provider response.")
+            rate = _finite_float(payload.get("rate"))
+            if rate is None or rate <= 0:
+                raise ValueError("Invalid USD/MGA reference rate.")
             rate_date = payload.get("date")
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             # Keep the public market view available if the BFM-specific pair
             # is temporarily unavailable. The response records this fallback.
             payload = await request_json(client, FRANKFURTER_RATE_API)
-            rate = float(payload["rate"])
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid USD/MGA provider response.")
+            rate = _finite_float(payload.get("rate"))
+            if rate is None or rate <= 0:
+                raise ValueError("Invalid USD/MGA reference rate.")
             rate_date = payload.get("date")
             provider_name = "Frankfurter blend"
 
-        if rate <= 0:
-            raise ValueError("The USD/MGA reference rate must be positive.")
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError("The USD/MGA reference rate must be positive and finite.")
 
         _fx_cache = {
             "rate": rate,
@@ -179,29 +207,32 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
         raise ValueError("CoinGecko returned an empty market response.")
 
     rows_by_id = {row.get("id"): row for row in crypto_rows if isinstance(row, dict)}
-    fx_rate = float(fx["rate"])
-    converted_assets: list[dict[str, Any]] = []
+    fx_rate = _finite_float(fx.get("rate"))
+    if fx_rate is None or fx_rate <= 0:
+        raise ValueError("The USD/MGA reference rate is invalid.")
+    converted_assets: list[dict[str, Any]] =
 
     for asset in ASSETS:
         row = rows_by_id.get(asset["id"])
         if not row:
             raise ValueError("Market data is missing for " + asset["symbol"])
 
-        current_usd = float(row["current_price"])
-        if current_usd <= 0:
+        current_usd = _finite_float(row.get("current_price"))
+        if current_usd is None or current_usd <= 0:
             raise ValueError("Invalid market price for " + asset["symbol"])
 
-        high_usd = float(row.get("high_24h") or current_usd)
-        low_usd = float(row.get("low_24h") or current_usd)
-        volume_usd = float(row.get("total_volume") or 0)
-        market_cap_usd = float(row.get("market_cap") or 0)
+        high_usd = _finite_float(row.get("high_24h")) or current_usd
+        low_usd = _finite_float(row.get("low_24h")) or current_usd
+        volume_usd = _finite_float(row.get("total_volume")) or 0.0
+        market_cap_usd = _finite_float(row.get("market_cap")) or 0.0
+        change_24h = _finite_float(row.get("price_change_percentage_24h")) or 0.0
 
         converted_assets.append(
             {
                 **asset,
                 "price_mga": current_usd * fx_rate,
                 "price_usd": current_usd,
-                "change_24h": float(row.get("price_change_percentage_24h") or 0),
+                "change_24h": change_24h,
                 "high_24h": high_usd * fx_rate,
                 "low_24h": low_usd * fx_rate,
                 "volume_24h_mga": volume_usd * fx_rate,
@@ -285,7 +316,7 @@ async def market(response: Response) -> dict[str, Any]:
 
         try:
             timeout = httpx.Timeout(HTTP_TIMEOUT_SECONDS, connect=5.0)
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
                 payload = await fetch_market_payload(client)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             logger.warning("Public market providers unavailable: %s", type(exc).__name__)
