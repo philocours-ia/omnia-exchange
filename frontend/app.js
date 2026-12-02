@@ -135,7 +135,7 @@ function updateAssetPagination(payload, query) {
   if (summary) {
     summary.textContent = query
       ? (payload.count || 0) + " résultat(s) · recherche CoinGecko"
-      : (payload.count || 0) + " actifs affichés · classement par capitalisation";
+      : (payload.count || 0) + " actifs affichés sur " + (payload.total || "—") + " · catalogue complet CoinGecko";
   }
   if (pageLabel) pageLabel.textContent = query ? "Recherche" : "Page " + payload.page;
   if (previous) previous.disabled = Boolean(query) || payload.page <= 1;
@@ -180,7 +180,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
     updateAssetPagination(payload, query);
     const footnote = document.getElementById("marketFootnote");
     if (footnote) {
-      footnote.textContent = "Source : CoinGecko · " + (query ? "recherche dans le catalogue" : "catalogue paginé des actifs ayant des données de marché") +
+      footnote.textContent = "Source : CoinGecko · " + (query ? "recherche dans le catalogue" : "répertoire complet des cryptomonnaies actives CoinGecko; cours absents indiqués par —") +
         (payload.fx_date ? " · Taux USD/MGA de référence : " + payload.fx_date + " (" + (payload.fx_provider || "source non précisée") + ")" : " · Conversion MGA temporairement indisponible") +
         ". Les données sont informatives et ne constituent pas des prix d'exécution.";
     }
