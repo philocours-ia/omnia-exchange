@@ -5,7 +5,6 @@ No trading, wallet, account, or custody operations are exposed by this module.
 """
 from __future__ import annotations
 
-import os
 from datetime import date, datetime, timezone
 from typing import Any
 
