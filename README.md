@@ -145,6 +145,6 @@ Puis ouvrir http://127.0.0.1:8000.
 ## Sécurité et limites
 
 - Aucune fonction d'achat, vente, ordre, dépôt, retrait, wallet ou garde d'actifs n'est exposée.
-- Aucun secret API n'est placé dans le frontend. Les routes Pro utilisent les variables serveur \`COINGECKO_PRO_API_KEY\` uniquement.
+- Aucun secret API n'est placé dans le frontend. Tous les appels actuellement activés utilisent la variable serveur Sensitive \`COINGECKO_DEMO_API_KEY\`.
 - Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
 - Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
