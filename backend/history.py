@@ -11,9 +11,9 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
+from backend.coingecko import get_coingecko_config
 
 router = APIRouter(prefix="/api/history", tags=["historical-market-data"])
-COINGECKO_HISTORY_URL = "https://api.coingecko.com/api/v3/coins/{coin_id}/history"
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "cardano"}
 
@@ -44,14 +44,12 @@ async def historical_snapshot(
             detail="Choisissez une date passée : l'instantané du dernier jour UTC complet est publié le lendemain après 00:50 UTC.",
         )
 
-    # Match the public/Demo API request shown in CoinGecko's example.
-    # Keep the key on the server; the endpoint can still be tried without
-    # a key, subject to CoinGecko's public rate limits and access rules.
-    api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
+    # Prefer the paid Pro endpoint only when a Pro key is explicitly configured.
+    # Otherwise retain the current Demo endpoint and its Demo authentication.
+    coingecko = get_coingecko_config()
+    history_url = f"{coingecko.base_url}/coins/{coin_id}/history"
     timeout = httpx.Timeout(12.0, connect=5.0)
-    headers = {"accept": "application/json"}
-    if api_key:
-        headers["x-cg-demo-api-key"] = api_key
+    headers = coingecko.headers
     params = {
         "date": snapshot_date.strftime("%d-%m-%Y"),
         "localization": "false",
@@ -60,7 +58,7 @@ async def historical_snapshot(
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         try:
             response = await client.get(
-                COINGECKO_HISTORY_URL.format(coin_id=coin_id),
+                history_url,
                 params=params,
                 headers=headers,
             )
@@ -71,7 +69,7 @@ async def historical_snapshot(
             if status in (401, 403):
                 raise HTTPException(
                     status_code=503,
-                    detail="Accès CoinGecko refusé : vérifiez la clé Demo côté serveur et les droits du forfait.",
+                    detail="Accès CoinGecko refusé : vérifiez le type de clé, le domaine API correspondant et les droits du forfait.",
                 ) from None
             if status == 404:
                 raise HTTPException(status_code=404, detail="Aucune donnée historique trouvée pour cet actif et cette date.") from None
@@ -128,6 +126,7 @@ async def historical_snapshot(
             "provider": fx_provider,
         },
         "source": "CoinGecko API v3 · endpoint /coins/{id}/history",
+        "coingecko_api_plan": coingecko.plan,
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": "Instantané historique informatif à 00:00 UTC. Les valeurs peuvent être révisées pendant deux jours.",
     }
