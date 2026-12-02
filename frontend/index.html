@@ -79,7 +79,7 @@
       </div>
     </section>
 
-    <section class="ticker-section" aria-label="Cours de démonstration">
+    <section class="ticker-section" aria-label="Cours publics indicatifs">
       <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong id="tickerMode">CHARGEMENT</strong></div>
       <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des valeurs de démonstration…</span></div>
     </section>
@@ -89,7 +89,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
           <h2>Les actifs <span class="text-red">à suivre.</span></h2>
-          <p class="section-subtitle">Une vue synthétique des principaux actifs, avec une cotation d'exemple en ariary.</p>
+          <p class="section-subtitle">Une vue des six actifs suivis par OMNIA. Les cours et volumes présentés sont ceux des marchés mondiaux, convertis en ariary.</p>
         </div>
         <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
       </div>
@@ -165,7 +165,7 @@
           </label>
           <button class="button button-primary history-submit" type="submit">Consulter l'instantané <span>↗</span></button>
         </form>
-        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La clé API historique est conservée uniquement côté serveur.</p>
+        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La consultation dépend des droits d'accès et des quotas du fournisseur CoinGecko.</p>
         <div class="history-results" id="historyResults" hidden>
           <div class="history-result-heading">
             <div class="history-coin-title"><img id="historyImage" alt="" width="34" height="34"><div><strong id="historyName"></strong><small id="historySymbol"></small></div></div>
@@ -207,7 +207,7 @@
           <article><span>STATUT ACTUEL</span><strong id="exchangeStatus">Lecture seule</strong><small>Aucune transaction exécutée</small></article>
           <article><span>ÉVALUATION COINGECKO</span><strong id="exchangeTrust">Non évaluée</strong><small id="exchangeTrustRank">OMNIA n'est pas répertoriée comme exchange coté.</small></article>
           <article><span>ACTIFS SUIVIS</span><strong id="exchangeCoins">6</strong><small>Actifs affichés dans notre veille de marché</small></article>
-          <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>
+          <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>\n          <article><span>VOLUME OMNIA 24 H</span><strong>Non applicable</strong><small>Aucune transaction exécutée par la plateforme</small></article>
         </div>
         <div class="exchange-tickers">
           <div class="exchange-tickers-heading">
@@ -231,7 +231,7 @@
         <div class="converter-copy">
           <div class="eyebrow"><span class="eyebrow-line"></span> CONVERTISSEUR INDICATIF</div>
           <h2>L'ariary comme<br><span class="text-red">point de repère.</span></h2>
-          <p>Visualisez une équivalence entre MGA et quelques actifs numériques. Ce calcul utilise exclusivement les prix fictifs de cette démonstration.</p>
+          <p>Visualisez une équivalence indicative entre l'ariary et les actifs numériques, à partir des cours publics disponibles. Le mode aperçu est signalé lorsque les sources sont indisponibles.</p>
           <div class="converter-note"><span>✦</span> Aucun ordre d'achat ou de vente n'est transmis.</div>
         </div>
         <div class="panel converter-card">
