@@ -20,8 +20,9 @@ from backend.assistant import (
     ConversationMessage,
 )
 from backend.coingecko import get_coingecko_config
+from backend.assets import normalize_market_asset
 from backend.main import _finite_float, _read_ttl, app
-from backend.history import _validate_snapshot_date
+from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
@@ -159,6 +160,56 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             _validate_snapshot_date(today, today, "demo")
         self.assertEqual(caught.exception.status_code, 422)
+
+
+class DynamicAssetCatalogueTests(unittest.TestCase):
+    def test_market_row_is_normalized_and_converted_to_mga(self) -> None:
+        asset = normalize_market_asset(
+            {
+                "id": "sample-coin",
+                "name": "Sample Coin",
+                "symbol": "smp",
+                "current_price": 2.5,
+                "high_24h": 3.0,
+                "low_24h": 2.0,
+                "total_volume": 100,
+                "market_cap": 1000,
+                "price_change_percentage_24h": 4.2,
+            },
+            4500.0,
+        )
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset["id"], "sample-coin")
+        self.assertEqual(asset["symbol"], "SMP")
+        self.assertEqual(asset["price_mga"], 11250.0)
+        self.assertEqual(asset["high_24h"], 13500.0)
+        self.assertEqual(asset["low_24h"], 9000.0)
+        self.assertEqual(asset["volume_24h_mga"], 450000.0)
+        self.assertEqual(asset["market_cap_mga"], 4500000.0)
+        self.assertTrue(asset["price_available"])
+
+    def test_missing_quote_is_not_replaced_with_zero(self) -> None:
+        asset = normalize_market_asset(
+            {"id": "new-coin", "name": "New Coin", "symbol": "new"},
+            None,
+        )
+        self.assertIsNotNone(asset)
+        self.assertIsNone(asset["price_usd"])
+        self.assertIsNone(asset["price_mga"])
+        self.assertFalse(asset["price_available"])
+
+    def test_invalid_provider_rows_are_skipped(self) -> None:
+        self.assertIsNone(normalize_market_asset({"id": "missing-fields"}, 4500.0))
+
+    def test_catalogue_and_search_routes_are_registered(self) -> None:
+        paths = [getattr(route, "path", "") for route in app.routes]
+        self.assertIn("/api/assets", paths)
+
+    def test_coin_ids_are_validated_before_history_requests(self) -> None:
+        self.assertTrue(COIN_ID_PATTERN.fullmatch("bitcoin"))
+        self.assertTrue(COIN_ID_PATTERN.fullmatch("new-token_2"))
+        self.assertFalse(COIN_ID_PATTERN.fullmatch("../admin"))
+        self.assertFalse(COIN_ID_PATTERN.fullmatch("token/name"))
 
 class BackendConfigurationTests(unittest.TestCase):
     def test_pro_key_takes_precedence_over_demo_key(self) -> None:
