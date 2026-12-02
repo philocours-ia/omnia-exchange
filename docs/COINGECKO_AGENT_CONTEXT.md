@@ -50,7 +50,7 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 ## Architecture applicative
 
 - FastAPI conserve les clés et relaie les requêtes côté serveur.
-- OpenAI Responses API est le moteur conversationnel.
+- OpenAI Responses API est le moteur conversationnel ; les réponses sont transmises en streaming et `store: false` est demandé.
 - CoinGecko Docs MCP apporte la référence technique.
 - CoinGecko API MCP apporte des consultations publiques de données, soumis à ses propres quotas.
 - L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
@@ -58,10 +58,11 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 
 ## Modèle API et configuration
 
-Le modèle par défaut est `gpt-6.2-sol`, via l'API Responses. Les variables non secrètes suivantes peuvent être adaptées côté Vercel :
+Le modèle par défaut est `gpt-6-luna`, via l'API Responses. Les variables non secrètes suivantes peuvent être adaptées côté Vercel :
 
-- `OPENAI_MODEL` : identifiant du modèle API, par défaut `gpt-6.2-sol`.
-- `OPENAI_REASONING_EFFORT` : effort de raisonnement, par défaut `low`.
+- `OPENAI_MODEL` : identifiant du modèle API, par défaut `gpt-6-luna`.
+- `OPENAI_REASONING_EFFORT` : effort de raisonnement, par défaut `medium`.
+- `OPENAI_SERVICE_TIER` : niveau de service API, par défaut `default`.
 - `COINGECKO_DOCS_MCP_URL` : URL du serveur Docs MCP.
 - `COINGECKO_API_MCP_URL` : URL du serveur API MCP.
 
