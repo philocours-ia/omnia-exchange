@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./market-data.js" defer></script>
   <script src="./app.js" defer></script>
+  <script src="./history.js" defer></script>
 </head>
 <body>
   <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
@@ -32,6 +33,7 @@
 
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
       <a class="active" href="#markets">Marchés</a>
+      <a href="#history">Historique</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
@@ -132,6 +134,48 @@
           </table>
         </div>
         <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
+      </div>
+    </section>
+
+    <section class="section shell history-section" id="history">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> ARCHIVES DU MARCHÉ</div>
+          <h2>Explorer le <span class="text-red">passé.</span></h2>
+          <p class="section-subtitle">Consultez un instantané historique daté : prix, capitalisation et volume. Lecture informative uniquement.</p>
+        </div>
+        <span class="history-badge">DONNÉES HISTORIQUES · COINGECKO</span>
+      </div>
+      <div class="panel history-panel">
+        <form id="historyForm" class="history-controls">
+          <label class="history-field">Actif
+            <select id="historyCoin">
+              <option value="bitcoin">Bitcoin (BTC)</option>
+              <option value="ethereum">Ethereum (ETH)</option>
+              <option value="tether">Tether (USDT)</option>
+              <option value="solana">Solana (SOL)</option>
+              <option value="binancecoin">BNB</option>
+              <option value="cardano">Cardano (ADA)</option>
+            </select>
+          </label>
+          <label class="history-field">Date historique
+            <input id="historyDate" type="date" required>
+          </label>
+          <button class="button button-primary history-submit" type="submit">Consulter l'instantané <span>↗</span></button>
+        </form>
+        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La clé API historique est conservée uniquement côté serveur.</p>
+        <div class="history-results" id="historyResults" hidden>
+          <div class="history-result-heading">
+            <div class="history-coin-title"><img id="historyImage" alt="" width="34" height="34"><div><strong id="historyName"></strong><small id="historySymbol"></small></div></div>
+            <span id="historySnapshotDate"></span>
+          </div>
+          <div class="history-metrics">
+            <article><span>PRIX À LA DATE</span><strong id="historyPrice"></strong><small id="historyPriceUsd"></small></article>
+            <article><span>CAPITALISATION</span><strong id="historyCap"></strong><small id="historyCapUsd"></small></article>
+            <article><span>VOLUME 24 H</span><strong id="historyVolume"></strong><small id="historyVolumeUsd"></small></article>
+          </div>
+          <p class="history-disclaimer" id="historyDisclaimer"></p>
+        </div>
       </div>
     </section>
 
