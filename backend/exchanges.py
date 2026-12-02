@@ -84,6 +84,7 @@ async def exchange_profile(exchange_id: str) -> dict[str, Any]:
     return {
         "id": exchange_id,
         "name": payload.get("name"),
+        "image": payload.get("image"),
         "year_established": payload.get("year_established"),
         "country": payload.get("country"),
         "centralized": payload.get("centralized"),
