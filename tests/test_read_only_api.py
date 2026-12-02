@@ -202,8 +202,11 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertIsNone(normalize_market_asset({"id": "missing-fields"}, 4500.0))
 
     def test_catalogue_and_search_routes_are_registered(self) -> None:
-        paths = [getattr(route, "path", "") for route in app.routes]
+        # Inspect FastAPI's canonical OpenAPI path map rather than relying on
+        # internal route wrapper objects, whose shape differs across versions.
+        paths = app.openapi()["paths"]
         self.assertIn("/api/assets", paths)
+        self.assertEqual(paths["/api/assets"]["get"]["operationId"], "list_assets_api_assets_get")
 
     def test_coin_ids_are_validated_before_history_requests(self) -> None:
         self.assertTrue(COIN_ID_PATTERN.fullmatch("bitcoin"))
