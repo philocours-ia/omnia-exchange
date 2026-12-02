@@ -5,7 +5,7 @@ No trading, wallet, account, or custody operations are exposed by this module.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta, timezone
 import logging
 import math
 from typing import Any
@@ -18,6 +18,27 @@ logger = logging.getLogger("omnia.history")
 router = APIRouter(prefix="/api/history", tags=["historical-market-data"])
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "cardano"}
+DEMO_HISTORY_DAYS = 365
+
+
+def _validate_snapshot_date(snapshot_date: date, today_utc: date, plan: str) -> None:
+    """Reject future dates and dates outside the selected CoinGecko plan window."""
+    if snapshot_date >= today_utc:
+        raise HTTPException(
+            status_code=422,
+            detail="Choisissez une date passée : l'instantané du jour UTC en cours n'est pas encore complet.",
+        )
+
+    if plan == "demo":
+        oldest_demo_date = today_utc - timedelta(days=DEMO_HISTORY_DAYS)
+        if snapshot_date < oldest_demo_date:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Le forfait CoinGecko Demo limite l'historique aux 365 derniers jours. "
+                    f"La date la plus ancienne disponible est le {oldest_demo_date.isoformat()}."
+                ),
+            )
 
 
 @router.get("/{coin_id}")
@@ -41,29 +62,11 @@ async def historical_snapshot(
         ) from None
 
     today_utc = datetime.now(timezone.utc).date()
-    if snapshot_date >= today_utc:
-        raise HTTPException(
-            status_code=422,
-            detail="Choisissez une date passée : l'instantané du dernier jour UTC complet est publié après la clôture de la journée.",
-        )
-
-    # CoinGecko's Demo API only exposes historical snapshots for the previous
-    # 365 days. Reject older dates before making a request so a plan restriction
-    # is not misleadingly reported as an authentication failure.
-    if get_coingecko_config().plan == "demo":
-        oldest_demo_date = today_utc - timedelta(days=365)
-        if snapshot_date < oldest_demo_date:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Le forfait CoinGecko Demo limite l'historique aux 365 derniers jours. "
-                    f"La date la plus ancienne disponible est le {oldest_demo_date.isoformat()}."
-                ),
-            )
+    coingecko = get_coingecko_config()
+    _validate_snapshot_date(snapshot_date, today_utc, coingecko.plan)
 
     # Prefer the Pro endpoint only when a Pro key is explicitly configured.
     # Otherwise retain the current Demo endpoint and its Demo authentication.
-    coingecko = get_coingecko_config()
     history_url = f"{coingecko.base_url}/coins/{coin_id}/history"
     timeout = httpx.Timeout(12.0, connect=5.0)
     headers = coingecko.headers
@@ -116,6 +119,9 @@ async def historical_snapshot(
             fx = fx_response.json()
             if not isinstance(fx, dict):
                 raise ValueError("Invalid USD/MGA provider response.")
+            fx_rate = float(fx.get("rate"))
+            if not math.isfinite(fx_rate) or fx_rate <= 0:
+                raise ValueError("Invalid USD/MGA reference rate.")
             fx_provider = "BFM"
         except (httpx.HTTPError, ValueError):
             try:
@@ -124,6 +130,9 @@ async def historical_snapshot(
                 fx = fx_response.json()
                 if not isinstance(fx, dict):
                     raise ValueError("Invalid USD/MGA provider response.")
+                fx_rate = float(fx.get("rate"))
+                if not math.isfinite(fx_rate) or fx_rate <= 0:
+                    raise ValueError("Invalid USD/MGA reference rate.")
                 fx_provider = "Frankfurter blend"
             except (httpx.HTTPError, ValueError):
                 fx = None
