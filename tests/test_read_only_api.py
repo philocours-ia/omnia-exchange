@@ -98,6 +98,12 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         today = date(2026, 12, 2)
         _validate_snapshot_date(today - timedelta(days=900), today, "pro")
 
+    def test_unauthenticated_public_plan_uses_demo_history_window(self) -> None:
+        today = date(2026, 12, 2)
+        with self.assertRaises(HTTPException) as caught:
+            _validate_snapshot_date(today - timedelta(days=366), today, "public")
+        self.assertEqual(caught.exception.status_code, 422)
+
     def test_current_utc_day_is_rejected(self) -> None:
         today = date(2026, 12, 2)
         with self.assertRaises(HTTPException) as caught:
