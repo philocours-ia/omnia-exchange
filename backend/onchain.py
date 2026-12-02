@@ -178,7 +178,8 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
         def to_mga(value: float | None) -> float | None:
             return value * fx_rate if value is not None and fx_rate else None
 
-        last_trade = (attributes.get("last_trade_timestamp") or {}).get(key)
+        last_trade_values = attributes.get("last_trade_timestamp")
+        last_trade = last_trade_values.get(key) if isinstance(last_trade_values, dict) else None
         try:
             last_trade_timestamp = int(last_trade) if last_trade is not None else None
         except (TypeError, ValueError):
