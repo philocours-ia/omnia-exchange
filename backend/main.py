@@ -156,10 +156,7 @@ async def get_usd_mga_reference(client: httpx.AsyncClient) -> dict[str, Any]:
 
 async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
     """Fetch crypto prices and convert them into MGA using a sourced FX rate."""
-    api_key = (
-        os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
-        or os.getenv("COIN_GECKO_DEMO_API", "").strip()
-    )
+    api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
     headers: dict[str, str] = {}
     if api_key:
         headers["x-cg-demo-api-key"] = api_key
