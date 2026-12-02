@@ -21,7 +21,9 @@ Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
 - `GET /api/coingecko/status` — plan CoinGecko actif et domaine utilisé, sans exposer la clé.
-- `GET /api/market` — cours publics convertis en MGA.
+- `GET /api/market` — aperçu des six actifs mis en avant, convertis en MGA.
+- `GET /api/assets?page=1&per_page=100` — catalogue complet des monnaies actives CoinGecko, paginé par nom (1 à 250 actifs par page), cours inclus lorsqu'ils sont disponibles.
+- `GET /api/assets?q=bitcoin` — recherche d'actifs dans le catalogue CoinGecko par nom, symbole ou identifiant.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
@@ -39,7 +41,7 @@ FastAPI récupère les données depuis deux sources publiques :
 
 La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA = équivalence indicative en MGA. Ce résultat n'est ni un taux de change exécutable ni une offre d'achat ou de vente.
 
-Le backend met les cours en cache environ 90 secondes et le taux USD/MGA environ 6 heures par instance. Le cache Vercel/CDN complète ce cache. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et le frontend affiche son mode démo clairement identifié.
+Le backend met les cours de l'aperçu et les pages du catalogue en cache environ 90 secondes, les recherches environ 5 minutes et le taux USD/MGA environ 6 heures par instance. Le répertoire complet des monnaies actives est récupéré depuis `GET /coins/list` puis mis en cache six heures en mémoire serveur. Il est rafraîchi automatiquement plusieurs fois par jour; les cours de la page visible sont actualisés beaucoup plus fréquemment. Le cache Vercel/CDN complète ces caches. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et l'interface le signale clairement.
 
 ## Authentification CoinGecko Demo et Pro
 
@@ -98,7 +100,7 @@ La section « OMNIA » utilise `GET /api/platform/profile` et décrit notre prod
 
 Les chiffres propres à une bourse de négociation ne sont pas inventés : OMNIA n’est pas présentée comme une plateforme de trading opérationnelle, ne passe aucun ordre, ne détient aucun actif et ne possède actuellement aucune paire de négociation. Son Trust Score CoinGecko et son rang sont donc indiqués « non évalués / non répertoriés », et son volume de transactions propre n’est pas applicable.
 
-La plateforme suit six actifs dans son aperçu de marché : BTC, ETH, USDT, SOL, BNB et ADA. Le tableau associé récupère leurs prix, variations, volumes mondiaux sur 24 h et capitalisations en MGA depuis `/api/market`. Ces volumes sont ceux des marchés mondiaux agrégés par CoinGecko ; ils ne sont jamais présentés comme des transactions effectuées sur OMNIA.
+L'aperçu supérieur conserve six actifs mis en avant (BTC, ETH, USDT, SOL, BNB et ADA). Le tableau principal utilise désormais le répertoire complet des monnaies actives CoinGecko : `GET /api/assets` lit la liste légère `/coins/list`, la trie par nom puis l'affiche par pages. Les prix, variations, volumes et capitalisations sont joints à chaque page via `/coins/markets`. `per_page` est limité à 250 ; OMNIA demande 100 lignes par défaut. Le répertoire des identifiants est rafraîchi toutes les six heures en mémoire serveur. Le paramètre `q` interroge le moteur de recherche CoinGecko pour retrouver un actif qui n'est pas sur la page courante. Le convertisseur et le sélecteur d'instantané historique se synchronisent avec la page ou les résultats de recherche courants. Les nouvelles monnaies apparaissent après leur inscription dans la liste officielle, sans ajout manuel dans le code. Une monnaie sans cours reste visible avec des valeurs « — », jamais avec un prix inventé. La couverture correspond aux monnaies actives référencées par CoinGecko; elle ne garantit pas chaque contrat ou pool DEX non référencé. Les volumes sont ceux des marchés mondiaux agrégés par CoinGecko, pas des transactions effectuées sur OMNIA.
 
 L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
 

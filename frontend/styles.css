@@ -606,3 +606,47 @@ select.currency-select { cursor: pointer; }
   .assistant-form { align-items: stretch; flex-direction: column; }
   .assistant-send { width: 100%; }
 }
+
+
+/* Catalogue CoinGecko complet, paginé et consulté en lecture seule */
+.asset-list-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-top: 1px solid rgba(255,255,255,.07);
+  color: #938888;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.asset-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.asset-pagination button {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 7px;
+  color: #e5dada;
+  background: rgba(255,255,255,.035);
+  font: inherit;
+  cursor: pointer;
+}
+.asset-pagination button:hover:not(:disabled) {
+  border-color: rgba(239,74,69,.5);
+  background: rgba(239,48,55,.08);
+}
+.asset-pagination button:disabled {
+  opacity: .38;
+  cursor: not-allowed;
+}
+.asset-pagination span { min-width: 48px; text-align: center; color: #c7baba; }
+.asset-rank { margin-left: 5px; color: #827878; font-size: 8px; white-space: nowrap; }
+@media (max-width: 650px) {
+  .asset-list-controls { align-items: flex-start; flex-direction: column; }
+  .asset-pagination { width: 100%; justify-content: space-between; }
+}

@@ -93,7 +93,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
           <h2>Les actifs <span class="text-red">à suivre.</span></h2>
-          <p class="section-subtitle">Une vue des six actifs suivis par OMNIA. Les cours et volumes présentés sont ceux des marchés mondiaux, convertis en ariary.</p>
+          <p class="section-subtitle">Toutes les cryptomonnaies actives répertoriées par CoinGecko, y compris celles sans cours disponible. Parcourez le catalogue par pages ou recherchez un actif par nom et symbole.</p>
         </div>
         <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
       </div>
@@ -130,14 +130,23 @@
 
       <div class="panel table-panel" id="assetTable">
         <div class="table-toolbar">
-          <div><span class="panel-kicker">COTATIONS EN ARIARY</span><h3>Marché des cryptomonnaies</h3></div>
-          <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher un actif…" aria-label="Rechercher un actif"></label>
+          <div><span class="panel-kicker">CATALOGUE COMPLET COINGECKO · COTATIONS EN ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
+          <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher par nom ou symbole…" aria-label="Rechercher un actif dans le catalogue"></label>
         </div>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
             <tbody id="assetRows"><tr><td colspan="7" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
           </table>
+        </div>
+        <div class="asset-list-controls">
+          <span id="assetResultSummary" role="status" aria-live="polite">Chargement du catalogue CoinGecko…</span>
+          <nav class="asset-pagination" aria-label="Pagination du catalogue">
+            <button id="assetRefresh" type="button">Actualiser</button>
+            <button id="assetPrev" type="button" disabled>← Précédent</button>
+            <span id="assetPageLabel">Page 1</span>
+            <button id="assetNext" type="button" disabled>Suivant →</button>
+          </nav>
         </div>
         <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
       </div>

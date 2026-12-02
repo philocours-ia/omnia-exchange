@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import logging
 import math
+import re
 from typing import Any
 
 import httpx
@@ -17,7 +18,7 @@ from backend.coingecko import get_coingecko_config
 logger = logging.getLogger("omnia.history")
 router = APIRouter(prefix="/api/history", tags=["historical-market-data"])
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
-ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "cardano"}
+COIN_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}$")
 DEMO_HISTORY_DAYS = 365
 
 
@@ -47,8 +48,8 @@ async def historical_snapshot(
     date_value: str = Query(..., alias="date", description="Date au format YYYY-MM-DD ou DD-MM-YYYY"),
 ) -> dict[str, Any]:
     """Return a daily UTC snapshot (price, market cap and volume), converted to MGA."""
-    if coin_id not in ALLOWED_COIN_IDS:
-        raise HTTPException(status_code=404, detail="Actif non disponible dans cette démonstration.")
+    if not COIN_ID_PATTERN.fullmatch(coin_id):
+        raise HTTPException(status_code=404, detail="Identifiant CoinGecko invalide.")
 
     try:
         try:
