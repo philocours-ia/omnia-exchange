@@ -74,7 +74,7 @@ async def historical_snapshot(
             raise HTTPException(status_code=502, detail="Impossible de joindre CoinGecko pour le moment.") from None
 
         try:
-            fx_response = await client.get(FX_URL, params={"providers": "BFM"})
+            fx_response = await client.get(FX_URL, params={"providers": "BFM", "date": snapshot_date.isoformat()})
             fx_response.raise_for_status()
             fx = fx_response.json()
             fx_provider = "BFM"
