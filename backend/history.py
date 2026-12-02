@@ -29,7 +29,7 @@ def _validate_snapshot_date(snapshot_date: date, today_utc: date, plan: str) -> 
             detail="Choisissez une date passée : l'instantané du jour UTC en cours n'est pas encore complet.",
         )
 
-    if plan == "demo":
+    if plan in {"demo", "public"}:
         oldest_demo_date = today_utc - timedelta(days=DEMO_HISTORY_DAYS)
         if snapshot_date < oldest_demo_date:
             raise HTTPException(
