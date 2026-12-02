@@ -85,12 +85,16 @@ async def historical_snapshot(
             fx_response = await client.get(FX_URL, params={"providers": "BFM", "date": snapshot_date.isoformat()})
             fx_response.raise_for_status()
             fx = fx_response.json()
+            if not isinstance(fx, dict):
+                raise ValueError("Invalid USD/MGA provider response.")
             fx_provider = "BFM"
         except (httpx.HTTPError, ValueError):
             try:
                 fx_response = await client.get(FX_URL, params={"date": snapshot_date.isoformat()})
                 fx_response.raise_for_status()
                 fx = fx_response.json()
+                if not isinstance(fx, dict):
+                    raise ValueError("Invalid USD/MGA provider response.")
                 fx_provider = "Frankfurter blend"
             except (httpx.HTTPError, ValueError):
                 fx = None
@@ -110,9 +114,13 @@ async def historical_snapshot(
             return None
         return parsed if math.isfinite(parsed) else None
 
-    price_usd = numeric((market.get("current_price") or {}).get("usd"))
-    cap_usd = numeric((market.get("market_cap") or {}).get("usd"))
-    volume_usd = numeric((market.get("total_volume") or {}).get("usd"))
+    def usd_value(field: str) -> float | None:
+        values = market.get(field)
+        return numeric(values.get("usd")) if isinstance(values, dict) else None
+
+    price_usd = usd_value("current_price")
+    cap_usd = usd_value("market_cap")
+    volume_usd = usd_value("total_volume")
     if price_usd is None or price_usd <= 0:
         raise HTTPException(status_code=502, detail="Le prix historique n'est pas présent dans la réponse CoinGecko.")
 
@@ -123,12 +131,16 @@ async def historical_snapshot(
     def converted(value: float | None) -> float | None:
         return value * rate if value is not None and rate is not None else None
 
+    image = payload.get("image")
+    if not isinstance(image, dict):
+        image = {}
+
     return {
         "coin": {
             "id": payload.get("id"),
             "symbol": payload.get("symbol"),
             "name": payload.get("name"),
-            "image": (payload.get("image") or {}).get("small") or (payload.get("image") or {}).get("thumb"),
+            "image": image.get("small") or image.get("thumb"),
         },
         "date": snapshot_date.isoformat(),
         "snapshot_time_utc": "00:00:00",
