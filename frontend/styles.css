@@ -407,3 +407,38 @@ select.currency-select { cursor: pointer; }
   .history-metrics { grid-template-columns: 1fr; }
   .history-result-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Profil et indicateurs descriptifs des plateformes */
+.exchange-section { padding-top: 40px; }
+.exchange-badge { padding: 7px 10px; border: 1px solid rgba(255,94,80,.2); border-radius: 5px; color: #df8a80; font-size: 8px; font-weight: 850; letter-spacing: .12em; }
+.exchange-card { overflow: hidden; padding: 22px; }
+.exchange-profile-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.exchange-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.exchange-identity img { flex: 0 0 auto; border-radius: 10px; background: #fff; object-fit: contain; }
+.exchange-identity h3 { margin: 4px 0 2px; font-size: 20px; }
+.exchange-identity p { margin: 0; color: #928989; font-size: 10px; }
+.exchange-centralized { padding: 7px 10px; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; color: #d9b8b2; background: rgba(160,36,38,.10); font-size: 9px; font-weight: 800; white-space: nowrap; }
+.exchange-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 11px; padding: 18px 0; }
+.exchange-stats article { display: grid; gap: 7px; min-width: 0; padding: 14px; border: 1px solid rgba(255,255,255,.07); border-radius: 9px; background: rgba(0,0,0,.20); }
+.exchange-stats article span { color: #a36f6f; font-size: 8px; font-weight: 900; letter-spacing: .10em; }
+.exchange-stats article strong { color: #fff; font-size: clamp(15px,2vw,21px); overflow-wrap: anywhere; }
+.exchange-stats article small { color: #807777; font-size: 8px; }
+.exchange-tickers { padding-top: 9px; }
+.exchange-tickers-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.exchange-tickers-heading h3 { margin: 4px 0 0; font-size: 15px; }
+.exchange-tickers-heading > span { color: #776e6e; font-size: 8px; text-align: right; }
+.exchange-tickers .table-scroll { overflow-x: auto; }
+.exchange-tickers table { min-width: 780px; }
+.exchange-notice { margin: 16px 0 0; padding: 12px; border: 1px solid rgba(255,123,57,.13); border-radius: 8px; color: #c2a6a0; background: rgba(150,48,27,.07); font-size: 9px; line-height: 1.7; }
+.exchange-source { margin: 9px 0 0; color: #665e5e; font-size: 8px; }
+@media (max-width: 760px) {
+  .exchange-section { padding-top: 25px; }
+  .exchange-profile-top { align-items: flex-start; flex-direction: column; }
+  .exchange-stats { grid-template-columns: repeat(2,1fr); }
+  .exchange-tickers-heading { align-items: flex-start; flex-direction: column; }
+  .exchange-tickers-heading > span { text-align: left; }
+}
+@media (max-width: 380px) {
+  .exchange-stats { grid-template-columns: 1fr; }
+}
