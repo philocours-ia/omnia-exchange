@@ -10,6 +10,7 @@
   <script src="./market-data.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
+  <script src="./exchanges.js" defer></script>
 </head>
 <body>
   <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
@@ -34,6 +35,7 @@
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
       <a class="active" href="#markets">Marchés</a>
       <a href="#history">Historique</a>
+      <a href="#exchange-info">Plateformes</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
@@ -176,6 +178,43 @@
           </div>
           <p class="history-disclaimer" id="historyDisclaimer"></p>
         </div>
+      </div>
+    </section>
+
+    <section class="section shell exchange-section" id="exchange-info">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> REPÈRES SUR LES PLATEFORMES</div>
+          <h2>Comprendre les <span class="text-red">places de marché.</span></h2>
+          <p class="section-subtitle">Fiche descriptive et indicateurs publiés par CoinGecko. Cette section ne donne accès à aucune opération.</p>
+        </div>
+        <span class="exchange-badge">INFORMATIONS PUBLIQUES</span>
+      </div>
+      <div class="exchange-card panel">
+        <div class="exchange-profile-top">
+          <div class="exchange-identity">
+            <img id="exchangeLogo" src="" alt="" width="48" height="48" hidden>
+            <div><span class="panel-kicker">FICHE DE LA PLATEFORME</span><h3 id="exchangeName">Binance</h3><p id="exchangeMeta">Chargement des informations publiques…</p></div>
+          </div>
+          <span class="exchange-centralized" id="exchangeCentralized">—</span>
+        </div>
+        <div class="exchange-stats" id="exchangeStats">
+          <article><span>TRUST SCORE COINGECKO</span><strong id="exchangeTrust">—</strong><small id="exchangeTrustRank">Évaluation indicative</small></article>
+          <article><span>ACTIFS RÉFÉRENCÉS</span><strong id="exchangeCoins">—</strong><small>Nombre indiqué par CoinGecko</small></article>
+          <article><span>PAIRES RÉFÉRENCÉES</span><strong id="exchangePairs">—</strong><small>Nombre indiqué par CoinGecko</small></article>
+          <article><span>VOLUME 24 H</span><strong id="exchangeVolume">—</strong><small>Unité fournie : BTC</small></article>
+        </div>
+        <div class="exchange-tickers">
+          <div class="exchange-tickers-heading"><div><span class="panel-kicker">ÉCHANTILLON DE PAIRES</span><h3>Indicateurs de marché</h3></div><span id="exchangeFetchedAt">Horodatage en attente</span></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Paire</th><th>Dernier cours (USD)</th><th>Volume (USD)</th><th>Écart acheteur/vendeur</th><th>Trust Score paire</th><th>Fraîcheur</th></tr></thead>
+              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des informations…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="exchange-notice" id="exchangeNotice">Les évaluations sont des indicateurs publiés par CoinGecko ; elles ne constituent ni une certification ni une garantie.</p>
+        <p class="exchange-source">Source : CoinGecko · actualisation à la consultation. Aucun lien de négociation n'est affiché.</p>
       </div>
     </section>
 
