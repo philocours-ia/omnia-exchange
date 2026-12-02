@@ -273,6 +273,7 @@ async def coingecko_status() -> dict[str, Any]:
         "provider": "CoinGecko",
         "plan": config.plan,
         "authenticated": config.authenticated,
+        "credentials_configured": config.authenticated,
         "api_host": "pro-api.coingecko.com" if config.plan == "pro" else "api.coingecko.com",
         "authentication_header": (
             "x-cg-pro-api-key" if config.plan == "pro"
@@ -280,9 +281,9 @@ async def coingecko_status() -> dict[str, Any]:
             else None
         ),
         "notice": (
-            "Clé Pro active : les requêtes REST utilisent le domaine Pro."
+            "Clé Pro configurée : les requêtes REST utilisent le domaine Pro. Sa validité est vérifiée à l'appel."
             if config.plan == "pro"
-            else "Clé Demo active : les requêtes REST utilisent le domaine Demo."
+            else "Clé Demo configurée : les requêtes REST utilisent le domaine Demo. Sa validité est vérifiée à l'appel."
             if config.plan == "demo"
             else "Aucune clé CoinGecko configurée."
         ),
