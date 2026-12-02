@@ -21,7 +21,7 @@ Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
 - `GET /api/market` — cours publics convertis en MGA.
-- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule.
+- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -36,11 +36,13 @@ La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA =
 
 Le backend met les cours en cache environ 90 secondes et le taux USD/MGA environ 6 heures par instance. Le cache Vercel/CDN complète ce cache. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et le frontend affiche son mode démo clairement identifié.
 
-### Historique CoinGecko (clé Pro requise)
+### Historique CoinGecko (API publique / Demo)
 
-La section « Explorer le passé » consulte `GET /coins/{id}/history` avec une date au format `YYYY-MM-DD`. Le fournisseur renvoie un instantané à **00:00 UTC** comprenant le prix, la capitalisation et le volume 24 h. Les valeurs peuvent être révisées pendant deux jours après la date concernée. Depuis le 28 août 2026, les objets `community_data` et `developer_data` ne sont plus renvoyés.
+La section « Explorer le passé » utilise l’endpoint public `https://api.coingecko.com/api/v3/coins/{id}/history`. CoinGecko attend une date au format `DD-MM-YYYY` (ex. `02-12-2026`) et `localization=false` afin d’alléger la réponse. Le backend OMNIA reçoit la date du navigateur en ISO `YYYY-MM-DD`, puis la convertit au format attendu par CoinGecko.
 
-Pour activer cette section sur le serveur, la variable Vercel `COINGECKO_PRO_API_KEY` doit contenir une clé Pro autorisée pour cet endpoint. La clé n’est jamais envoyée au navigateur. Sans cette variable, le module historique renvoie un message explicite et la page actuelle continue de fonctionner. La documentation indique que le plan Basic limite l’historique aux deux dernières années ; l’accès à toute la profondeur historique nécessite Analyst ou supérieur.
+Le fournisseur renvoie un instantané à **00:00 UTC** comprenant notamment l’identifiant, le nom, le symbole, les images, le prix, la capitalisation et le volume 24 h. Les valeurs peuvent être révisées pendant deux jours après la date concernée. Le dernier jour UTC complet devient disponible après **00:50 UTC le lendemain** ; le sélecteur de date limite donc la recherche à hier en UTC. Depuis le 28 août 2026, les objets `community_data` et `developer_data` ne sont plus renvoyés.
+
+Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → Project → Settings → Environment Variables, configurer `COINGECKO_DEMO_API_KEY`. Le backend reconnaît aussi l’ancien nom `COIN_GECKO_DEMO_API`. Si aucune clé n’est présente, il tente l’appel public sans clé, sous réserve des règles et quotas de CoinGecko. La clé reste exclusivement côté serveur. D’après le guide CoinGecko mis à jour en avril 2026, le forfait Demo permet de consulter l’historique jusqu’à 365 jours en arrière ; les forfaits supérieurs donnent accès à une profondeur historique plus importante.
 
 La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
 
