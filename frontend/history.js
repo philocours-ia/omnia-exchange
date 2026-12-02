@@ -7,11 +7,11 @@
   const dateInput = document.getElementById("historyDate");
   const message = document.getElementById("historyMessage");
   const results = document.getElementById("historyResults");
-  const today = new Date();
-  today.setDate(today.getDate() - 1);
-  const localYesterday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  dateInput.max = localYesterday;
-  dateInput.value = localYesterday;
+  // CoinGecko's daily snapshot is keyed to UTC, not the visitor's local timezone.
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const yesterdayUtc = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  dateInput.max = yesterdayUtc;
+  dateInput.value = yesterdayUtc;
 
   const number = (value, suffix) => value == null
     ? "Indisponible"
@@ -23,7 +23,7 @@
     event.preventDefault();
     const coin = document.getElementById("historyCoin").value;
     const selectedDate = dateInput.value;
-    if (!selectedDate || selectedDate >= new Date().toISOString().slice(0, 10)) {
+    if (!selectedDate || selectedDate > yesterdayUtc || selectedDate >= utcToday) {
       message.textContent = "Veuillez choisir une date passée.";
       results.hidden = true;
       return;
