@@ -176,15 +176,16 @@ function updateConverter() {
   const amount = Number(document.getElementById("mgaAmount").value);
   const selected = document.getElementById("cryptoSelect").value;
   const asset = marketAssets.find((item) => item.symbol === selected);
+  const priceMga = asset ? Number(asset.price_mga) : NaN;
   const output = document.getElementById("cryptoAmount");
   const rate = document.getElementById("conversionRate");
-  if (!asset || !Number.isFinite(amount) || amount < 0) {
+  if (!asset || !Number.isFinite(amount) || amount < 0 || !Number.isFinite(priceMga) || priceMga <= 0) {
     output.textContent = "—";
-    rate.textContent = "Saisissez un montant valide.";
+    rate.textContent = "Données de conversion indisponibles.";
     return;
   }
-  output.textContent = (amount / Number(asset.price_mga)).toLocaleString("fr-FR", { maximumFractionDigits: 8 });
-  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(asset.price_mga) + (marketIsLive ? " · équivalence indicative" : " · valeur fictive de démonstration");
+  output.textContent = (amount / priceMga).toLocaleString("fr-FR", { maximumFractionDigits: 8 });
+  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(priceMga) + (marketIsLive ? " · équivalence indicative" : " · valeur fictive de démonstration");
 }
 
 function showToast(message) {
