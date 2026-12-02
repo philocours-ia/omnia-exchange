@@ -22,7 +22,7 @@ Routes disponibles :
 - `GET /api/health` — état de l'API.
 - `GET /api/coingecko/status` — plan CoinGecko actif et domaine utilisé, sans exposer la clé.
 - `GET /api/market` — aperçu des six actifs mis en avant, convertis en MGA.
-- `GET /api/assets?page=1&per_page=100` — catalogue dynamique CoinGecko, classé par capitalisation et paginé (1 à 250 actifs par page).
+- `GET /api/assets?page=1&per_page=100` — catalogue complet des monnaies actives CoinGecko, paginé par nom (1 à 250 actifs par page), cours inclus lorsqu'ils sont disponibles.
 - `GET /api/assets?q=bitcoin` — recherche d'actifs dans le catalogue CoinGecko par nom, symbole ou identifiant.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
