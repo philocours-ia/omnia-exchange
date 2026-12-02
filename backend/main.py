@@ -234,6 +234,30 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
     }
 
 
+@app.get("/api/coingecko/status")
+async def coingecko_status() -> dict[str, Any]:
+    """Report the selected CoinGecko plan without exposing API credentials."""
+    config = get_coingecko_config()
+    return {
+        "provider": "CoinGecko",
+        "plan": config.plan,
+        "authenticated": config.authenticated,
+        "api_host": "pro-api.coingecko.com" if config.plan == "pro" else "api.coingecko.com",
+        "authentication_header": (
+            "x-cg-pro-api-key" if config.plan == "pro"
+            else "x-cg-demo-api-key" if config.plan == "demo"
+            else None
+        ),
+        "notice": (
+            "Clé Pro active : les requêtes REST utilisent le domaine Pro."
+            if config.plan == "pro"
+            else "Clé Demo active : les requêtes REST utilisent le domaine Demo."
+            if config.plan == "demo"
+            else "Aucune clé CoinGecko configurée."
+        ),
+    }
+
+
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     """Lightweight health endpoint for deployment checks."""
