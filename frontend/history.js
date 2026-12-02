@@ -25,7 +25,7 @@
     fetch("/api/coingecko/status", { headers: { Accept: "application/json" }, cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then(status => {
-        if (status && status.plan && status.plan !== "demo") {
+        if (status && status.plan === "pro") {
           dateInput.removeAttribute("min");
         } else {
           dateInput.min = oldestDemoUtc;
