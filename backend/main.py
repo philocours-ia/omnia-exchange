@@ -210,7 +210,7 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
     fx_rate = _finite_float(fx.get("rate"))
     if fx_rate is None or fx_rate <= 0:
         raise ValueError("The USD/MGA reference rate is invalid.")
-    converted_assets: list[dict[str, Any]] =
+    converted_assets: list[dict[str, Any]] = []
 
     for asset in ASSETS:
         row = rows_by_id.get(asset["id"])
