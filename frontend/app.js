@@ -11,8 +11,18 @@ let marketAssets = FALLBACK_ASSETS;
 let marketIsLive = false;
 let toastTimer;
 
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function safeColor(value) {
+  return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : "#777777";
+}
+
 const formatMGA = (value, compact = false) => {
-  if (!Number.isFinite(Number(value))) return "—";
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
   const n = Number(value);
   if (compact && n >= 1000000000) return (n / 1000000000).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " Md Ar";
   if (compact && n >= 1000000) return (n / 1000000).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " M Ar";
@@ -20,6 +30,7 @@ const formatMGA = (value, compact = false) => {
 };
 
 const signedPercent = (value) => {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
   const number = Number(value);
   return (number >= 0 ? "+" : "") + number.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %";
 };
@@ -29,7 +40,7 @@ function renderTicker(assets) {
   const track = document.getElementById("tickerTrack");
   const doubled = assets.concat(assets);
   track.innerHTML = doubled.map((asset) =>
-    '<span class="ticker-item"><strong>' + asset.symbol + '</strong><span>' +
+    '<span class="ticker-item"><strong>' + escapeHtml(asset.symbol) + '</strong><span>' +
     formatMGA(asset.price_mga, true) + '</span><small class="' + priceClass(asset.change_24h) + '">' +
     signedPercent(asset.change_24h) + '</small></span>'
   ).join("");
@@ -40,20 +51,21 @@ function renderHighlights(assets) {
   document.getElementById("marketHighlights").innerHTML = symbols.map((symbol) => {
     const asset = assets.find((item) => item.symbol === symbol);
     if (!asset) return "";
+    const color = safeColor(asset.color);
     return '<article class="stat-card"><div class="stat-card-top">' +
-      '<span class="stat-card-name"><span class="stat-mini-icon" style="color:' + asset.color + ';background:' + asset.color + '20">' +
-      asset.icon + '</span>' + asset.name + ' <span style="color:#777">' + asset.symbol + '</span></span>' +
+      '<span class="stat-card-name"><span class="stat-mini-icon" style="color:' + color + ';background:' + color + '20">' +
+      escapeHtml(asset.icon) + '</span>' + escapeHtml(asset.name) + ' <span style="color:#777">' + escapeHtml(asset.symbol) + '</span></span>' +
       '<span class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</span></div>' +
-      '<div class="stat-price">' + formatMGA(asset.price_mga) + ' <small>/ ' + asset.symbol + '</small></div>' +
-      '<div class="stat-bottom"><span>Valeur indicative</span><span>24 h · démo</span></div></article>';
+      '<div class="stat-price">' + formatMGA(asset.price_mga) + ' <small>/ ' + escapeHtml(asset.symbol) + '</small></div>' +
+      '<div class="stat-bottom"><span>Valeur indicative</span><span>' + (marketIsLive ? '24 h · CoinGecko' : '24 h · démo') + '</span></div></article>';
   }).join("");
 }
 
 function renderWatchlist(assets) {
   document.getElementById("watchlistItems").innerHTML = assets.slice(0, 4).map((asset) =>
     '<div class="watchlist-row"><div class="watchlist-asset">' +
-    '<span class="mini-coin" style="background:' + asset.color + '">' + asset.icon + '</span>' +
-    '<span><strong>' + asset.name + '</strong><small>' + asset.symbol + ' / MGA</small></span></div>' +
+    '<span class="mini-coin" style="background:' + safeColor(asset.color) + '">' + escapeHtml(asset.icon) + '</span>' +
+    '<span><strong>' + escapeHtml(asset.name) + '</strong><small>' + escapeHtml(asset.symbol) + ' / MGA</small></span></div>' +
     '<div class="watchlist-price"><strong>' + formatMGA(asset.price_mga, true) + '</strong>' +
     '<small class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</small></div></div>'
   ).join("");
@@ -74,8 +86,8 @@ function renderTable(assets) {
     const cap = marketIsLive && Number(asset.market_cap_mga) > 0
       ? formatMGA(asset.market_cap_mga, true)
       : "—";
-    return '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + asset.color + '">' + asset.icon +
-      '</span><span class="asset-title"><strong>' + asset.name + '</strong><small>' + asset.symbol + '</small></span></div></td>' +
+    return '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + safeColor(asset.color) + '">' + escapeHtml(asset.icon) +
+      '</span><span class="asset-title"><strong>' + escapeHtml(asset.name) + '</strong><small>' + escapeHtml(asset.symbol) + '</small></span></div></td>' +
       '<td><strong>' + formatMGA(asset.price_mga) + '</strong></td>' +
       '<td class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</td>' +
       '<td>' + formatMGA(asset.high_24h) + '</td><td>' + formatMGA(asset.low_24h) + '</td>' +
@@ -111,6 +123,7 @@ function drawLineChart(canvas, points, options = {}) {
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
   ctx.scale(ratio, ratio);
   ctx.clearRect(0, 0, width, height);
 
@@ -216,8 +229,9 @@ function setupMobileMenu() {
 
 function setupEmbers() {
   const canvas = document.getElementById("emberCanvas");
+  if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!ctx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   let width = 0;
   let height = 0;
@@ -262,10 +276,10 @@ function renderNews(articles) {
   const symbols = ["◈", "✦", "⌁"];
   grid.innerHTML = articles.map((article, index) =>
     '<article class="news-card"><div class="news-art ' + classes[index % classes.length] + '">' +
-    '<span>0' + (index + 1) + ' / ' + (article.tag || "EXEMPLE") + '</span><b>' + symbols[index % symbols.length] +
-    '</b></div><div class="news-content"><span class="news-category">' + article.category + '</span>' +
-    '<h3>' + article.title + '</h3><p>' + article.summary + '</p><span class="news-source">' +
-    article.source + ' · ' + article.date + '</span></div></article>'
+    '<span>0' + (index + 1) + ' / ' + escapeHtml(article.tag || "EXEMPLE") + '</span><b>' + symbols[index % symbols.length] +
+    '</b></div><div class="news-content"><span class="news-category">' + escapeHtml(article.category) + '</span>' +
+    '<h3>' + escapeHtml(article.title) + '</h3><p>' + escapeHtml(article.summary) + '</p><span class="news-source">' +
+    escapeHtml(article.source) + ' · ' + escapeHtml(article.date) + '</span></div></article>'
   ).join("");
 }
 
@@ -286,7 +300,7 @@ function setMarketStatus(isLive, payload) {
     updated.textContent = "Crypto " + cryptoTime + " · USD/MGA " + (payload.fxDate || "date source inconnue");
     ribbon.textContent = "COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION";
     tickerMode.textContent = "SOURCES PUBLIQUES";
-    footnote.innerHTML = 'Cours crypto fournis par <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a> et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + (payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
+    footnote.innerHTML = 'Cours crypto fournis par <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a> et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
   } else {
     status.textContent = "Données fictives de démonstration";
     updated.textContent = "Flux public indisponible · mode aperçu";
