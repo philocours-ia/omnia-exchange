@@ -6,13 +6,13 @@ wallet, signs transactions, or submits financial operations.
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from datetime import datetime, timezone
 from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Response
+from backend.coingecko import get_coingecko_config
 
 router = APIRouter(prefix="/api/onchain", tags=["onchain-market-data"])
 
@@ -21,8 +21,8 @@ NETWORK_LABEL = "Ethereum"
 TOKEN_SYMBOL = "WETH"
 TOKEN_NAME = "Wrapped Ether"
 TOKEN_ADDRESS = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
-COINGECKO_URL = (
-    "https://api.coingecko.com/api/v3/onchain/simple/networks/"
+COINGECKO_PATH = (
+    "/onchain/simple/networks/"
     + NETWORK_ID
     + "/token_price/"
     + TOKEN_ADDRESS
@@ -83,20 +83,21 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
         if _cache and time.monotonic() < _cache_expires_at:
             return _cache
 
-        # The same CoinGecko Demo key is used by the aggregated and on-chain
-        # APIs. It must stay in the server environment, never in the browser.
-        api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
-        if not api_key:
+        # A Pro key takes precedence. Otherwise keep using the existing Demo key.
+        # The selected key and API host always match; secrets stay server-side.
+        coingecko = get_coingecko_config()
+        if not coingecko.authenticated:
             raise HTTPException(
                 status_code=503,
                 detail={
-                    "code": "COINGECKO_DEMO_KEY_REQUIRED",
+                    "code": "COINGECKO_API_KEY_REQUIRED",
                     "message": (
-                        "Configurez COINGECKO_DEMO_API_KEY dans les variables "
-                        "d'environnement serveur Vercel."
+                        "Configurez COINGECKO_PRO_API_KEY (Pro) ou "
+                        "COINGECKO_DEMO_API_KEY (Demo) dans Vercel."
                     ),
                 },
             )
+        coingecko_url = coingecko.base_url + COINGECKO_PATH
 
         params = {
             "include_market_cap": "true",
@@ -105,15 +106,12 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             "include_total_reserve_in_usd": "true",
             "mcap_fdv_fallback": "false",
         }
-        headers = {
-            "accept": "application/json",
-            "x-cg-demo-api-key": api_key,
-        }
+        headers = coingecko.headers
 
         try:
             async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=True) as client:
                 cg_response, fx = await asyncio.gather(
-                    client.get(COINGECKO_URL, params=params, headers=headers),
+                    client.get(coingecko_url, params=params, headers=headers),
                     _fetch_fx(client),
                 )
                 cg_response.raise_for_status()
@@ -124,8 +122,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
                 raise HTTPException(
                     status_code=503,
                     detail=(
-                        "CoinGecko a refusé l'accès : vérifiez la clé Demo, "
-                        "son activation et le domaine api.coingecko.com."
+                        "CoinGecko a refusé l'accès : vérifiez le type de clé et le domaine API correspondant."
                     ),
                 ) from None
             if status == 404:
@@ -200,7 +197,8 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
                 "last_trade_timestamp": last_trade_timestamp,
             },
             "exchange_rate": fx,
-            "source": "CoinGecko Demo Onchain API · GeckoTerminal",
+            "source": "CoinGecko Onchain API · GeckoTerminal",
+            "coingecko_api_plan": coingecko.plan,
             "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "cache_ttl_seconds": CACHE_TTL_SECONDS,
             "notice": (

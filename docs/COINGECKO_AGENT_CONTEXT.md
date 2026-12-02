@@ -12,15 +12,20 @@ Ce document est le contexte technique interne d'OMNIA EXCHANGE. Il synthétise l
 
 Le serveur Docs MCP aide à retrouver les endpoints, paramètres, guides et limites. Il ne fournit pas de cotations en temps réel. Le serveur API MCP interroge les données publiques ; sa bêta gratuite peut appliquer des limites partagées et variables. Ne pas la confondre avec la clé Demo REST configurée pour les routes FastAPI d'OMNIA.
 
-## Authentification REST Demo
+## Authentification REST Demo et Pro
 
-- Base URL : `https://api.coingecko.com/api/v3`
-- En-tête : `x-cg-demo-api-key`
-- Variable serveur unique : `COINGECKO_DEMO_API_KEY`
+La configuration partagée `backend/coingecko.py` sélectionne le plan et adapte automatiquement l'hôte et l'en-tête :
+
+| Plan | Variable serveur Sensitive | Base URL | En-tête |
+|---|---|---|---|
+| Pro | `COINGECKO_PRO_API_KEY` | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` |
+| Demo | `COINGECKO_DEMO_API_KEY` | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` |
+
+La clé Pro est prioritaire lorsqu'elle est présente. Sinon, OMNIA continue d'utiliser la clé Demo. Une clé Demo n'est pas une clé Pro et ne fonctionne pas simplement en changeant le nom de la variable. Une clé Pro nécessite le forfait payant approprié et doit être générée depuis le Developer Dashboard CoinGecko.
+
+Les routes marché, historique et WETH utilisent le même résolveur. `GET /api/coingecko/status` affiche le plan et l'hôte sélectionnés sans jamais révéler le secret.
 
 La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les journaux, les commits ou une réponse API. Le client navigateur appelle exclusivement les routes FastAPI d'OMNIA. Ne pas réintroduire l'ancien nom `COIN_GECKO_DEMO_API`.
-
-Les endpoints Pro utilisent un hôte et une authentification distincts. Ne jamais basculer vers `pro-api.coingecko.com` sans preuve qu'une clé et un forfait Pro sont configurés.
 
 ## Flux de données utilisés par OMNIA
 
