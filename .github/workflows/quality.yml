@@ -34,3 +34,9 @@ jobs:
 
       - name: Run offline regression tests
         run: python -m unittest discover -s tests -v
+
+      - name: Check frontend JavaScript syntax
+        run: |
+          for file in frontend/*.js; do
+            node --check "$file"
+          done
