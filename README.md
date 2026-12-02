@@ -22,7 +22,7 @@ Routes disponibles :
 - `GET /api/health` — état de l'API.
 - `GET /api/market` — cours publics convertis en MGA.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
-- `GET /api/exchanges/{exchange_id}` — fiche descriptive et quelques indicateurs publics de paires (lecture seule).
+- `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -48,15 +48,15 @@ Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → 
 La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
 
 
-### Fiche descriptive des plateformes
+### Fiche propre à OMNIA EXCHANGE
 
-La section « Plateformes » utilise l’endpoint public `GET /exchanges/{id}` de CoinGecko. Le backend OMNIA expose actuellement une fiche autorisée pour l’identifiant `binance`, avec le nom, le pays, l’année de création, le caractère centralisé, le Trust Score et son rang, le nombre d’actifs et de paires référencés, ainsi que le volume 24 h exprimé en BTC.
+La section « OMNIA » utilise `GET /api/platform/profile` et décrit notre produit tel qu’il existe aujourd’hui : un portail malgache d’information et de consultation des marchés numériques, en lecture seule. Le pays est Madagascar et la devise de référence de l’interface est le MGA (ariary).
 
-La réponse inclut un échantillon limité de paires : actif de base/cible, dernier cours converti en USD, volume converti en USD, écart acheteur-vendeur, Trust Score de la paire, horodatage, et indicateurs d’anomalie ou d’obsolescence. Les liens de négociation, liens de comptes et informations permettant d’initier des opérations ne sont ni retournés par le backend ni affichés dans l’interface.
+Les chiffres propres à une bourse de négociation ne sont pas inventés : OMNIA n’est pas présentée comme une plateforme de trading opérationnelle, ne passe aucun ordre, ne détient aucun actif et ne possède actuellement aucune paire de négociation. Son Trust Score CoinGecko et son rang sont donc indiqués « non évalués / non répertoriés », et son volume de transactions propre n’est pas applicable.
 
-Le Trust Score CoinGecko est une mesure propre à CoinGecko, évaluée notamment selon la liquidité, la réglementation et la cybersécurité ; le score d’une paire tient aussi compte de facteurs tels que l’écart du carnet, la profondeur, le volume et la fréquence des transactions. Ces notes peuvent évoluer et ne sont ni une certification, ni une garantie de sécurité, ni une recommandation. Le champ `trade_volume_24h_btc` est fourni en BTC, et doit rester clairement étiqueté dans l’interface.
+La plateforme suit six actifs dans son aperçu de marché : BTC, ETH, USDT, SOL, BNB et ADA. Le tableau associé récupère leurs prix, variations, volumes mondiaux sur 24 h et capitalisations en MGA depuis `/api/market`. Ces volumes sont ceux des marchés mondiaux agrégés par CoinGecko ; ils ne sont jamais présentés comme des transactions effectuées sur OMNIA.
 
-CoinGecko indique que la fiche d’une plateforme renvoie au maximum les 100 tickers principaux ; les requêtes d’historique/refresh sont mises en cache par le fournisseur environ toutes les 60 secondes. OMNIA n’en affiche qu’un petit échantillon pour garder la page lisible. Les indicateurs `is_stale` et `is_anomaly` doivent être interprétés comme des signaux de qualité des données, pas comme un jugement complet sur la plateforme.
+L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
 
 ### Clé CoinGecko (facultative)
 
