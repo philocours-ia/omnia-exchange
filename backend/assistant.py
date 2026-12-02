@@ -9,6 +9,7 @@ import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any, Literal
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -79,11 +80,21 @@ def _build_input_messages(
 def _system_instructions() -> str:
     """Build instructions at request time so the date does not go stale."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    financialdata_guidance = (
+        "Le serveur MCP FinancialData.Net est activé : utilise-le pour les historiques OHLCV, "
+        "les données crypto à la minute et les informations financières disponibles selon "
+        "l'abonnement. Croise les données avec CoinGecko uniquement lorsque cela est pertinent, "
+        "et indique toujours la source, la date et la granularité. "
+        if _financialdata_mcp_url()
+        else "Le serveur MCP FinancialData.Net n'est pas activé : n'affirme jamais y avoir accès "
+        "et ne fabrique aucune donnée qui en proviendrait. "
+    )
     return f"""Tu es l'assistant pédagogique et informatif d'OMNIA EXCHANGE, un portail malgache de consultation des marchés numériques.
 Réponds en français clair et professionnel, en vouvoyant l'utilisateur, sauf s'il écrit dans une autre langue.
 Ton rôle est d'expliquer les notions, d'aider à lire les données publiques et de décrire les caractéristiques des actifs et des marchés.
 Pour toute question sur un cours actuel, une capitalisation, un volume, une tendance ou des données on-chain, interroge les outils CoinGecko disponibles plutôt que de deviner. Précise la source et l'heure de collecte si elles sont fournies. Distingue les statistiques mondiales d'une activité propre à OMNIA.
 Utilise le serveur CoinGecko Docs MCP pour les questions relatives aux endpoints, paramètres, formats, quotas et authentification de l'API. Ce serveur documente l'API et ne constitue pas une source de prix en direct.
+{financialdata_guidance}
 Si une source est indisponible, dis-le clairement et ne fabrique aucun chiffre, graphique, date ou citation. Distingue USD, MGA et taux de change de référence.
 Explique les risques et les mécanismes de façon neutre et pédagogique. Ne recommande jamais d'acheter, de vendre ou de conserver un actif, ne prédis pas les prix et ne fournis pas de conseil financier personnalisé.
 OMNIA est un prototype informatif en lecture seule : aucune transaction, aucun ordre, aucun dépôt, retrait, portefeuille ou conservation d'actifs ne sont possibles.
@@ -129,11 +140,41 @@ def _enforce_best_effort_rate_limit(request: Request) -> None:
     events.append(now)
 
 
+def _financialdata_mcp_url() -> str | None:
+    """Return the optional FDN MCP URL only when its public-display license gate is set.
+
+    FinancialData.Net requires its API key in the MCP URL query string. The URL
+    is sent to OpenAI as part of the Responses tool configuration, so it must
+    remain a Sensitive server-side variable and must never be logged or exposed.
+    """
+    raw_url = os.getenv("FINANCIALDATA_MCP_URL", "").strip()
+    public_display_allowed = os.getenv("FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED", "").strip().lower() == "true"
+    if not raw_url or not public_display_allowed:
+        return None
+
+    try:
+        parsed = urlparse(raw_url)
+        query = parse_qs(parsed.query)
+    except ValueError:
+        return None
+
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "financialdata.net"
+        or parsed.path.rstrip("/") != "/mcp"
+        or not query.get("key")
+        or not any(value.strip() for value in query["key"])
+    ):
+        return None
+
+    return raw_url
+
+
 def _mcp_tools() -> list[dict[str, Any]]:
-    # Both servers are public, official CoinGecko endpoints. The data server
-    # is the free public MCP; it can be rate-limited independently of the
-    # CoinGecko Demo REST key used by OMNIA's existing market endpoints.
-    return [
+    # CoinGecko remains the default public data source. FinancialData.Net is
+    # optional and only attached after an explicit external-display license
+    # confirmation, because this assistant can return data to platform users.
+    tools = [
         {
             "type": "mcp",
             "server_label": "coingecko_docs",
@@ -158,6 +199,27 @@ def _mcp_tools() -> list[dict[str, Any]]:
             "allowed_tools": {"read_only": True},
         },
     ]
+
+    financialdata_url = _financialdata_mcp_url()
+    if financialdata_url:
+        tools.append(
+            {
+                "type": "mcp",
+                "server_label": "financialdata_market_data",
+                "server_description": (
+                    "Source FinancialData.Net en lecture seule pour les données financières "
+                    "structurées autorisées par l'abonnement : historiques crypto OHLCV, "
+                    "données à la minute, cotations et autres jeux documentés. "
+                    "Toujours préciser la source, la date et la granularité. "
+                    "Aucune opération de marché n'est disponible."
+                ),
+                "server_url": financialdata_url,
+                "require_approval": "never",
+                "allowed_tools": {"read_only": True},
+            }
+        )
+
+    return tools
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
@@ -255,6 +317,12 @@ async def assistant_status() -> dict[str, Any]:
         "model": os.getenv("OPENAI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
         "knowledge_server": "CoinGecko Docs MCP",
         "data_server": "CoinGecko public API MCP",
+        "financialdata_mcp": {
+            "configured": bool(_financialdata_mcp_url()),
+            "url_configured": bool(os.getenv("FINANCIALDATA_MCP_URL", "").strip()),
+            "public_display_authorized": os.getenv("FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED", "").strip().lower() == "true",
+            "access_mode": "read_only",
+        },
         "conversation_storage": "disabled",
         "streaming": True,
         "notice": (

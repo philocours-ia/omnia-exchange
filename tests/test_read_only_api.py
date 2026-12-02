@@ -66,13 +66,43 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         self.assertIn("[redacted]", output)
         self.assertIn("[redacted-key]", output)
 
-    def test_mcp_tools_are_explicitly_read_only(self) -> None:
-        tools = _mcp_tools()
+    def test_default_mcp_tools_are_explicitly_read_only(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            tools = _mcp_tools()
         self.assertEqual(len(tools), 2)
         for tool in tools:
             self.assertEqual(tool["type"], "mcp")
             self.assertEqual(tool["require_approval"], "never")
             self.assertEqual(tool["allowed_tools"], {"read_only": True})
+
+    def test_financialdata_mcp_requires_url_and_public_display_gate(self) -> None:
+        url = "https://financialdata.net/mcp?key=example-secret"
+        with patch.dict(os.environ, {"FINANCIALDATA_MCP_URL": url}, clear=True):
+            self.assertEqual(len(_mcp_tools()), 2)
+        with patch.dict(
+            os.environ,
+            {
+                "FINANCIALDATA_MCP_URL": url,
+                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
+            },
+            clear=True,
+        ):
+            tools = _mcp_tools()
+        self.assertEqual(len(tools), 3)
+        self.assertEqual(tools[-1]["server_label"], "financialdata_market_data")
+        self.assertEqual(tools[-1]["allowed_tools"], {"read_only": True})
+        self.assertEqual(tools[-1]["require_approval"], "never")
+
+    def test_financialdata_mcp_rejects_untrusted_hosts(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "FINANCIALDATA_MCP_URL": "https://example.com/mcp?key=test",
+                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
+            },
+            clear=True,
+        ):
+            self.assertEqual(len(_mcp_tools()), 2)
 
 
     def test_previous_assistant_turn_is_serialized_as_plain_text(self) -> None:

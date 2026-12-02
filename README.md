@@ -123,6 +123,18 @@ Deux serveurs MCP distants sont configurés par défaut :
 - CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
 - CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
 
+### Source complémentaire optionnelle : FinancialData.Net
+
+Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net, afin de conserver l'intégration Responses API déjà utilisée par l'assistant.
+
+L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
+- `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
+- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — garde-fou à activer uniquement après confirmation par le responsable du compte que le contrat applicable autorise l'affichage externe et la redistribution des données sur OMNIA.
+
+Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
+
+**Flux de données :** l'URL MCP complète est transmise à OpenAI dans la configuration de l'outil Responses afin qu'OpenAI puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+
 Les outils exposés à OpenAI sont filtrés en lecture seule. L'assistant n'exécute aucune transaction et ne fournit pas de recommandations personnalisées d'investissement ou de prévisions de prix.
 
 Variables Vercel :
