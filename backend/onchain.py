@@ -109,7 +109,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
         headers = coingecko.headers
 
         try:
-            async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=False) as client:
                 cg_response, fx = await asyncio.gather(
                     client.get(coingecko_url, params=params, headers=headers),
                     _fetch_fx(client),
@@ -133,7 +133,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             if status == 429:
                 raise HTTPException(
                     status_code=503,
-                    detail="La limite de requêtes CoinGecko Demo est temporairement atteinte.",
+                    detail="La limite de requêtes du forfait CoinGecko sélectionné est temporairement atteinte.",
                 ) from None
             raise HTTPException(
                 status_code=502,
@@ -145,8 +145,21 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
                 detail="Impossible de récupérer le prix on-chain auprès de CoinGecko.",
             ) from None
 
-        attributes = ((payload.get("data") or {}).get("attributes") or {})
-        price_map = attributes.get("token_prices") or {}
+        if not isinstance(payload, dict):
+            raise HTTPException(
+                status_code=502,
+                detail="CoinGecko a retourné une réponse on-chain invalide.",
+            )
+
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            data = {}
+        attributes = data.get("attributes")
+        if not isinstance(attributes, dict):
+            attributes = {}
+        price_map = attributes.get("token_prices")
+        if not isinstance(price_map, dict):
+            price_map = {}
         key = TOKEN_ADDRESS.lower()
         price_usd = _number(price_map.get(key))
 
@@ -157,7 +170,8 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             )
 
         def from_map(field: str) -> float | None:
-            return _number((attributes.get(field) or {}).get(key))
+            values = attributes.get(field)
+            return _number(values.get(key)) if isinstance(values, dict) else None
 
         fx_rate = _number((fx or {}).get("usd_mga"))
 
