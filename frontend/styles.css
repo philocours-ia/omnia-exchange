@@ -477,3 +477,40 @@ select.currency-select { cursor: pointer; }
   line-height: 1.8;
 }
 .exchange-stats article strong { font-size: clamp(13px,1.7vw,19px); }
+
+
+/* Données on-chain WETH — carte informative, sans connexion ni transaction */
+.onchain-section { padding-top: 42px; }
+.onchain-badge { padding: 7px 10px; border: 1px solid rgba(255,94,80,.20); border-radius: 5px; color: #df8a80; font-size: 8px; font-weight: 850; letter-spacing: .12em; }
+.onchain-panel { padding: 23px; }
+.onchain-token-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 19px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.onchain-token-icon { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; border: 1px solid rgba(111,133,255,.33); border-radius: 14px; color: #d6d9ff; background: linear-gradient(145deg, rgba(100,115,255,.2), rgba(30,35,85,.36)); box-shadow: 0 0 25px rgba(100,115,255,.10); font: 800 25px Georgia,serif; }
+.onchain-token-heading h3 { margin: 4px 0 1px; font-size: 18px; }
+.onchain-token-heading h3 span { margin-left: 5px; color: #9fa5ff; font-size: 10px; letter-spacing: .08em; }
+.onchain-contract { margin: 0; color: #7e7777; font-size: 9px; }
+.onchain-contract code { color: #b9adad; font-size: 9px; }
+.onchain-chain-pill { margin-left: auto; padding: 7px 10px; border: 1px solid rgba(255,255,255,.10); border-radius: 7px; color: #c4c0e6; background: rgba(78,77,145,.12); font-size: 9px; white-space: nowrap; }
+.onchain-metrics { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; padding: 19px 0; }
+.onchain-metrics article { display: grid; align-content: start; gap: 8px; min-width: 0; min-height: 112px; padding: 14px; border: 1px solid rgba(255,255,255,.07); border-radius: 10px; background: rgba(0,0,0,.20); }
+.onchain-metrics article > span { color: #a36f6f; font-size: 8px; font-weight: 900; letter-spacing: .11em; }
+.onchain-metrics article > strong { color: #fff; font-size: clamp(13px,1.4vw,19px); overflow-wrap: anywhere; }
+.onchain-metrics article > small { color: #847b7b; font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.onchain-metrics .onchain-price-card { border-color: rgba(255,86,76,.25); background: linear-gradient(145deg, rgba(105,20,25,.22), rgba(0,0,0,.20)); }
+.onchain-metrics .onchain-price-card > strong { color: #ffe2dd; font-size: clamp(16px,1.8vw,23px); text-shadow: 0 0 18px rgba(255,80,65,.14); }
+.onchain-status-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 11px 0; border-top: 1px solid rgba(255,255,255,.06); border-bottom: 1px solid rgba(255,255,255,.06); color: #a99f9f; font-size: 9px; line-height: 1.7; }
+.onchain-status-row span:last-child { color: #807777; text-align: right; }
+.onchain-notice { margin: 14px 0 0; padding: 12px; border: 1px solid rgba(255,123,57,.13); border-radius: 8px; color: #c2a6a0; background: rgba(150,48,27,.07); font-size: 9px; line-height: 1.75; }
+@media (max-width: 980px) {
+  .onchain-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 650px) {
+  .onchain-panel { padding: 16px; }
+  .onchain-token-heading { align-items: flex-start; flex-wrap: wrap; }
+  .onchain-chain-pill { margin-left: 62px; }
+  .onchain-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .onchain-status-row { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .onchain-status-row span:last-child { text-align: left; }
+}
+@media (max-width: 360px) {
+  .onchain-metrics { grid-template-columns: 1fr; }
+}

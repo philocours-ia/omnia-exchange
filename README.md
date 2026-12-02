@@ -23,6 +23,7 @@ Routes disponibles :
 - `GET /api/market` — cours publics convertis en MGA.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
+- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -47,6 +48,31 @@ Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → 
 
 La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
 
+
+
+### Prix on-chain WETH sur Ethereum (CoinGecko Demo)
+
+La rubrique « On-chain » utilise l’endpoint Demo officiel de CoinGecko / GeckoTerminal :
+`GET https://api.coingecko.com/api/v3/onchain/simple/networks/eth/token_price/{addresses}`.
+
+OMNIA demande l’adresse du contrat Wrapped Ether sur Ethereum :
+`0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2`.
+**WETH est Wrapped Ether (jeton ERC-20), et non l’actif natif ETH** ; l’interface le nomme explicitement pour éviter de confondre les deux.
+
+Cet endpoint est accessible avec le forfait Demo et la même clé CoinGecko Demo que celle utilisée pour les données de marché agrégées. Le backend utilise exclusivement l’en-tête `x-cg-demo-api-key` et le domaine `api.coingecko.com`. Il n’est donc pas nécessaire de disposer d’une clé Pro pour cette consultation simple du prix WETH.
+
+Le backend demande les indicateurs facultatifs suivants :
+- `include_market_cap=true` : capitalisation vérifiée si disponible ;
+- `include_24hr_vol=true` : volume sur 24 heures ;
+- `include_24hr_price_change=true` : variation de prix sur 24 heures ;
+- `include_total_reserve_in_usd=true` : réserves agrégées des pools en USD ;
+- `mcap_fdv_fallback=false` : ne remplace pas une capitalisation absente par la valorisation entièrement diluée (FDV).
+
+La réponse comprend aussi le dernier cours USD et, lorsqu’il est fourni, l’horodatage de la dernière transaction. Les valeurs en MGA sont calculées uniquement si un taux USD/MGA de Frankfurter est disponible ; sinon les données restent visibles en USD.
+
+CoinGecko/GeckoTerminal sélectionne automatiquement le pool jugé le plus pertinent pour le prix à partir de la liquidité et de l’activité. Le pool retenu peut évoluer. Une adresse qui n’est pas reconnue par GeckoTerminal peut être omise de la réponse. La capitalisation peut être absente si elle n’est pas vérifiée. Le backend OMNIA met la réponse en cache 10 secondes afin de maîtriser les appels Demo. Ces données sont des repères informatifs, pas des prix d’exécution.
+
+**Configuration :** la clé `COINGECKO_DEMO_API_KEY` est stockée comme variable Sensitive côté serveur Vercel pour Preview et Production. Elle n’est jamais placée dans le HTML, JavaScript ni dans le dépôt GitHub.
 
 ### Fiche propre à OMNIA EXCHANGE
 
@@ -119,6 +145,6 @@ Puis ouvrir http://127.0.0.1:8000.
 ## Sécurité et limites
 
 - Aucune fonction d'achat, vente, ordre, dépôt, retrait, wallet ou garde d'actifs n'est exposée.
-- Aucun secret API n'est placé dans le frontend.
+- Aucun secret API n'est placé dans le frontend. Tous les appels actuellement activés utilisent la variable serveur Sensitive \`COINGECKO_DEMO_API_KEY\`.
 - Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
 - Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
