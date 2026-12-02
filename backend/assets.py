@@ -349,7 +349,7 @@ async def list_assets(
     cache_key = f"{page}:{per_page}"
     cached = _cache_get(_market_cache, cache_key)
     if cached is not None:
-        response.headers["Cache-Control"] = "public, s-maxage=21600, stale-while-revalidate=3600"
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
         return cached
 
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
@@ -399,6 +399,6 @@ async def list_assets(
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(status_code=502, detail="Impossible de charger le catalogue complet CoinGecko.") from None
 
-    _cache_put(_market_cache, cache_key, result, COIN_LIST_TTL_SECONDS)
+    _cache_put(_market_cache, cache_key, result, MARKET_TTL_SECONDS)
     response.headers["Cache-Control"] = "public, s-maxage=21600, stale-while-revalidate=3600"
     return result
