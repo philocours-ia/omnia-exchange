@@ -20,6 +20,7 @@ La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI cô
 Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
+- `GET /api/coingecko/status` — plan CoinGecko actif et domaine utilisé, sans exposer la clé.
 - `GET /api/market` — cours publics convertis en MGA.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
@@ -40,7 +41,22 @@ La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA =
 
 Le backend met les cours en cache environ 90 secondes et le taux USD/MGA environ 6 heures par instance. Le cache Vercel/CDN complète ce cache. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et le frontend affiche son mode démo clairement identifié.
 
-### Historique CoinGecko (API publique / Demo)
+## Authentification CoinGecko Demo et Pro
+
+OMNIA sélectionne automatiquement le bon hôte et le bon en-tête en fonction de la variable configurée. Si les deux clés sont présentes, **Pro est prioritaire**.
+
+| Plan | Variable Vercel Sensitive | API root | En-tête |
+|---|---|---|---|
+| Pro (abonnement payant) | `COINGECKO_PRO_API_KEY` | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` |
+| Demo | `COINGECKO_DEMO_API_KEY` | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` |
+
+Pour configurer Pro : Vercel → Project → Settings → Environment Variables → ajouter `COINGECKO_PRO_API_KEY` comme variable **Sensitive** pour Preview et Production, puis redéployer. La clé Pro doit être générée dans le Developer Dashboard CoinGecko avec un forfait API payant. Une clé Demo ne peut pas être convertie en clé Pro en changeant simplement son nom : la clé, le domaine et l'en-tête doivent correspondre au type d'abonnement.
+
+Les trois flux REST OMNIA — marché, historique et prix On-chain WETH — utilisent le même résolveur sécurisé et basculent ensemble vers Pro lorsque `COINGECKO_PRO_API_KEY` est présente. Sans clé Pro, la configuration Demo actuelle continue de fonctionner. Le endpoint `/api/coingecko/status` indique le plan sélectionné et le domaine, jamais la valeur de la clé.
+
+**Sécurité :** utiliser l'en-tête recommandé, jamais le paramètre de clé dans l'URL. Ne jamais publier de clé dans le chat, les captures d'écran, le frontend, les journaux, GitHub ou les fichiers de configuration versionnés. Après une modification d'une variable Vercel, lancer un nouveau déploiement.
+
+### Historique CoinGecko (API publique / Demo et Pro)
 
 La section « Explorer le passé » utilise l’endpoint public `https://api.coingecko.com/api/v3/coins/{id}/history`. CoinGecko attend une date au format `DD-MM-YYYY` (ex. `02-12-2026`) et `localization=false` afin d’alléger la réponse. Le backend OMNIA reçoit la date du navigateur en ISO `YYYY-MM-DD`, puis la convertit au format attendu par CoinGecko.
 
@@ -52,7 +68,7 @@ La conversion en MGA utilise le taux USD/MGA historique correspondant à la date
 
 
 
-### Prix on-chain WETH sur Ethereum (CoinGecko Demo)
+### Prix on-chain WETH sur Ethereum (CoinGecko Demo et Pro)
 
 La rubrique « On-chain » utilise l’endpoint Demo officiel de CoinGecko / GeckoTerminal :
 `GET https://api.coingecko.com/api/v3/onchain/simple/networks/eth/token_price/{addresses}`.
@@ -61,7 +77,7 @@ OMNIA demande l’adresse du contrat Wrapped Ether sur Ethereum :
 `0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2`.
 **WETH est Wrapped Ether (jeton ERC-20), et non l’actif natif ETH** ; l’interface le nomme explicitement pour éviter de confondre les deux.
 
-Cet endpoint est accessible avec le forfait Demo et la même clé CoinGecko Demo que celle utilisée pour les données de marché agrégées. Le backend utilise exclusivement l’en-tête `x-cg-demo-api-key` et le domaine `api.coingecko.com`. Il n’est donc pas nécessaire de disposer d’une clé Pro pour cette consultation simple du prix WETH.
+Cet endpoint fonctionne avec Demo ou Pro. Le résolveur sélectionne le domaine et l'en-tête adaptés : `api.coingecko.com` + `x-cg-demo-api-key` en Demo, ou `pro-api.coingecko.com` + `x-cg-pro-api-key` en Pro. Une clé Pro est prioritaire si elle est configurée.
 
 Le backend demande les indicateurs facultatifs suivants :
 - `include_market_cap=true` : capitalisation vérifiée si disponible ;
@@ -74,7 +90,7 @@ La réponse comprend aussi le dernier cours USD et, lorsqu’il est fourni, l’
 
 CoinGecko/GeckoTerminal sélectionne automatiquement le pool jugé le plus pertinent pour le prix à partir de la liquidité et de l’activité. Le pool retenu peut évoluer. Une adresse qui n’est pas reconnue par GeckoTerminal peut être omise de la réponse. La capitalisation peut être absente si elle n’est pas vérifiée. Le backend OMNIA met la réponse en cache 10 secondes afin de maîtriser les appels Demo. Ces données sont des repères informatifs, pas des prix d’exécution.
 
-**Configuration :** la clé `COINGECKO_DEMO_API_KEY` est stockée comme variable Sensitive côté serveur Vercel pour Preview et Production. Elle n’est jamais placée dans le HTML, JavaScript ni dans le dépôt GitHub.
+**Configuration :** `COINGECKO_DEMO_API_KEY` ou `COINGECKO_PRO_API_KEY` est stockée comme variable Sensitive côté serveur Vercel pour Preview et Production. Le résolveur n'expose jamais leur valeur au navigateur.
 
 ### Fiche propre à OMNIA EXCHANGE
 
@@ -86,14 +102,12 @@ La plateforme suit six actifs dans son aperçu de marché : BTC, ETH, USDT, SOL,
 
 L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
 
-### Clé CoinGecko (facultative)
+### Variables de clés CoinGecko
 
-Le backend peut utiliser une clé Demo CoinGecko pour réduire les refus liés aux quotas publics. Dans Vercel → Project → Settings → Environment Variables, ajouter :
+- `COINGECKO_PRO_API_KEY` : facultative, clé issue d'un forfait API CoinGecko payant. Prioritaire lorsqu'elle est configurée.
+- `COINGECKO_DEMO_API_KEY` : clé du forfait Demo, utilisée en l'absence de clé Pro.
 
-- Nom unique : `COINGECKO_DEMO_API_KEY`
-- Valeur : la clé CoinGecko Demo
-
-Le backend utilise exclusivement ce nom afin d'éviter toute ambiguïté de configuration. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
+Ces deux variables doivent être de type Sensitive et être ajoutées uniquement côté serveur Vercel. Le nom de la variable ne change pas le type de clé : une clé Demo ne fonctionne pas avec le domaine Pro. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
 
 Sources :
 - CoinGecko API : https://www.coingecko.com/en/api
