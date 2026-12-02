@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.history import router as history_router
+from backend.exchanges import router as exchanges_router
 
 logger = logging.getLogger("omnia.api")
 
@@ -290,6 +291,7 @@ async def news() -> dict[str, Any]:
 
 
 app.include_router(history_router)
+app.include_router(exchanges_router)
 
 
 # The frontend is served by the same FastAPI app. Register the mount last so
