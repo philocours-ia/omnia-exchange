@@ -117,22 +117,35 @@ Sources :
 
 ## Assistant conversationnel OpenAI
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI. Le modèle par défaut est `gpt-6.2-sol`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI en streaming (Server-Sent Events). Le modèle par défaut est `gpt-6-luna`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel. Le statut de configuration indique uniquement la présence de la variable ; la disponibilité réelle du fournisseur est vérifiée lors de chaque conversation.
 
 Deux serveurs MCP distants sont configurés par défaut :
 - CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
 - CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
 
+### Source complémentaire optionnelle : FinancialData.Net
+
+Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net, afin de conserver l'intégration Responses API déjà utilisée par l'assistant.
+
+L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
+- `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
+- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — garde-fou à activer uniquement après confirmation par le responsable du compte que le contrat applicable autorise l'affichage externe et la redistribution des données sur OMNIA.
+
+Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
+
+**Flux de données :** l'URL MCP complète est transmise à OpenAI dans la configuration de l'outil Responses afin qu'OpenAI puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+
 Les outils exposés à OpenAI sont filtrés en lecture seule. L'assistant n'exécute aucune transaction et ne fournit pas de recommandations personnalisées d'investissement ou de prévisions de prix.
 
 Variables Vercel :
 - `OPENAI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `OPENAI_MODEL` — facultative, par défaut `gpt-6.2-sol`.
-- `OPENAI_REASONING_EFFORT` — facultative, par défaut `low`.
+- `OPENAI_MODEL` — facultative, par défaut `gpt-6-luna`.
+- `OPENAI_REASONING_EFFORT` — facultative, par défaut `medium`.
+- `OPENAI_SERVICE_TIER` — facultative, par défaut `default`.
 - `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
 - `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
 
-La conversation n'est pas stockée par OMNIA et n'est conservée que dans l'état de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+La conversation utilise `store: false` côté Responses API ; OMNIA ne la stocke pas et ne conserve l'historique que dans la mémoire de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 

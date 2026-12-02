@@ -1,4 +1,4 @@
-/* OMNIA EXCHANGE — private, ephemeral conversation UI for the server-side assistant. */
+/* OMNIA EXCHANGE — private, ephemeral conversation UI with streamed assistant output. */
 (function () {
   "use strict";
 
@@ -12,14 +12,21 @@
   const statusDot = document.getElementById("assistantStatusDot");
   const history = [];
   let busy = false;
+  let assistantConfigured = false;
   const MAX_HISTORY = 8;
 
+  function setIndicator(state) {
+    statusDot.classList.toggle("is-ready", state === "ready");
+    statusDot.classList.toggle("is-configured", state === "configured");
+    statusDot.classList.toggle("is-offline", state === "offline");
+  }
+
   function setAvailability(available, message) {
+    assistantConfigured = available;
     input.disabled = !available;
     sendButton.disabled = !available || busy;
     statusNode.textContent = message;
-    statusDot.classList.toggle("is-ready", available);
-    statusDot.classList.toggle("is-offline", !available);
+    setIndicator(available ? "configured" : "offline");
   }
 
   function appendMessage(role, text, options = {}) {
@@ -51,6 +58,21 @@
     return "Le service conversationnel est momentanément indisponible.";
   }
 
+  function parseSseFrame(frame) {
+    let eventName = "message";
+    const dataLines = [];
+    frame.split(/\r?\n/).forEach(function (line) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    });
+    if (!dataLines.length) return null;
+    try {
+      return { event: eventName, data: JSON.parse(dataLines.join("\n")) };
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function checkStatus() {
     try {
       const response = await fetch("/api/assistant/status", {
@@ -61,7 +83,7 @@
       const data = await response.json();
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "OpenAI connecté · CoinGecko Docs MCP + données publiques MCP";
+        statusNode.textContent = "Clé OpenAI configurée · ressources CoinGecko déclarées";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -74,7 +96,8 @@
     if (!clean) return;
 
     appendMessage("user", clean);
-    const pending = appendMessage("assistant", "Je consulte les ressources disponibles…", { pending: true });
+    const pending = appendMessage("assistant", "Connexion au moteur conversationnel…", { pending: true });
+    const pendingText = pending.querySelector("p");
     input.value = "";
     setBusy(true);
 
@@ -83,28 +106,77 @@
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Accept: "application/json"
+          Accept: "text/event-stream"
         },
         body: JSON.stringify({
           message: clean,
           history: history.slice(-MAX_HISTORY)
         })
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(responseMessage(payload));
-      pending.classList.remove("is-pending");
-      pending.querySelector("p").textContent = payload.answer || "Aucune réponse textuelle n'a été retournée.";
-      history.push({ role: "user", content: clean });
-      history.push({ role: "assistant", content: payload.answer || "" });
-      while (history.length > MAX_HISTORY) history.shift();
-      messagesNode.scrollTop = messagesNode.scrollHeight;
-      if (Array.isArray(payload.tools_used) && payload.tools_used.length) {
-        statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + payload.created_at;
+
+      if (!response.ok) {
+        let payload = {};
+        try { payload = await response.json(); } catch (_) { /* keep fallback */ }
+        throw new Error(responseMessage(payload));
       }
+      if (!response.body) throw new Error("Le navigateur ne permet pas de lire le flux de réponse.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let answer = "";
+      let completion = null;
+
+      function handleFrame(frame) {
+        const parsed = parseSseFrame(frame);
+        if (!parsed) return;
+        if (parsed.event === "delta" && typeof parsed.data.delta === "string") {
+          answer += parsed.data.delta;
+          pendingText.textContent = answer;
+          messagesNode.scrollTop = messagesNode.scrollHeight;
+        } else if (parsed.event === "done") {
+          completion = parsed.data;
+        } else if (parsed.event === "error") {
+          throw new Error(parsed.data.message || "Le moteur conversationnel a rencontré une erreur.");
+        }
+      }
+
+      while (true) {
+        const chunk = await reader.read();
+        buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+        const frames = buffer.split(/\r?\n\r?\n/);
+        buffer = frames.pop() || "";
+        frames.forEach(handleFrame);
+        if (chunk.done) break;
+      }
+      if (buffer.trim()) handleFrame(buffer);
+
+      if (!completion) throw new Error("Le flux s'est terminé sans confirmation de réponse.");
+      if (!answer.trim()) throw new Error("Le moteur n'a retourné aucun texte exploitable.");
+
+      pending.classList.remove("is-pending");
+      pendingText.textContent = answer;
+      history.push({ role: "user", content: clean });
+      history.push({ role: "assistant", content: answer });
+      while (history.length > MAX_HISTORY) history.shift();
+
+      setIndicator("ready");
+      if (Number(completion.mcp_failures) > 0) {
+        statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
+      } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
+        statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + completion.created_at;
+      } else {
+        statusNode.textContent = "Réponse produite par " + (completion.model || "OpenAI") + " · conversation non enregistrée";
+      }
+      messagesNode.scrollTop = messagesNode.scrollHeight;
     } catch (error) {
       pending.classList.remove("is-pending");
-      pending.querySelector("p").textContent = error.message || "Une erreur est survenue.";
+      pendingText.textContent = error.message || "Une erreur est survenue.";
       pending.classList.add("is-error");
+      setIndicator(assistantConfigured ? "configured" : "offline");
+      if (assistantConfigured) {
+        statusNode.textContent = "Clé configurée · dernière requête non aboutie";
+      }
     } finally {
       setBusy(false);
       input.focus();

@@ -48,7 +48,7 @@
     <div class="header-actions">
       <span class="currency-pill"><span class="flag-mg">▰</span> MGA <span class="chevron">⌄</span></span>
       <button class="button button-quiet" data-open-auth="login" type="button">Connexion</button>
-      <button class="button button-primary button-small" data-open-auth="signup" type="button">Créer un compte <span>↗</span></button>
+      <button class="button button-primary button-small" data-open-auth="signup" type="button">Espace membre <span>↗</span></button>
     </div>
   </header>
 
@@ -136,7 +136,7 @@
         <div class="table-scroll">
           <table>
             <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
-            <tbody id="assetRows"><tr><td colspan="6" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
+            <tbody id="assetRows"><tr><td colspan="7" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
           </table>
         </div>
         <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
@@ -262,8 +262,8 @@
           <article><span>RÉSERVES DES POOLS</span><strong id="wethReserveUsd">—</strong><small id="wethReserveMga">En ariary : —</small></article>
         </div>
         <div class="onchain-status-row">
-          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Configurez la clé CoinGecko Demo côté serveur pour activer ce flux.</span>
-          <span id="wethLastTrade">Dernière transaction : —</span>
+          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Configurez une clé CoinGecko Demo ou Pro côté serveur pour activer ce flux.</span>
+          <span id="wethLastTrade">Dernière transaction du pool : —</span>
         </div>
         <p class="onchain-notice" id="wethNotice">WETH est Wrapped Ether, un jeton ERC-20, à distinguer de l'actif natif ETH. Le prix on-chain dépend du pool sélectionné par le fournisseur et ne constitue pas un prix d'exécution.</p>
       </div>
@@ -321,15 +321,15 @@
         </div>
         <div class="panel converter-card">
           <div class="converter-topline"><span>CONVERTIR</span><span class="demo-chip">SIMULATION</span></div>
-          <label class="field-label" for="mgaAmount">Vous donnez</label>
+          <label class="field-label" for="mgaAmount">Montant de référence (MGA)</label>
           <div class="converter-input-wrap">
             <input id="mgaAmount" type="number" min="0" step="any" value="100000" inputmode="decimal">
             <span class="currency-select"><span class="flag-mg">▰</span> MGA <span>⌄</span></span>
           </div>
           <div class="conversion-divider"><span>↓</span></div>
-          <label class="field-label" for="cryptoSelect">Vous recevez (équivalence)</label>
+          <label class="field-label" for="cryptoSelect">Équivalent indicatif</label>
           <div class="converter-input-wrap">
-            <output id="cryptoAmount" class="conversion-output">21,645</output>
+            <output id="cryptoAmount" class="conversion-output">—</output>
             <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie">
               <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="USDT" selected>USDT</option><option value="SOL">SOL</option><option value="BNB">BNB</option><option value="ADA">ADA</option>
             </select>

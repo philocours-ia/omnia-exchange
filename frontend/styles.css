@@ -549,7 +549,8 @@ select.currency-select { cursor: pointer; }
 }
 .assistant-status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #777; }
 .assistant-status-dot.is-ready { background: #36c98b; box-shadow: 0 0 10px rgba(54,201,139,.55); }
-.assistant-status-dot.is-offline { background: #e5a04b; box-shadow: 0 0 9px rgba(229,160,75,.35); }
+.assistant-status-dot.is-configured { background: #e5a04b; box-shadow: 0 0 9px rgba(229,160,75,.35); }
+.assistant-status-dot.is-offline { background: #777; box-shadow: none; }
 .assistant-messages {
   display: flex; flex-direction: column; gap: 12px; max-height: 440px; min-height: 170px;
   overflow-y: auto; padding: 20px 4px; overscroll-behavior: contain;
