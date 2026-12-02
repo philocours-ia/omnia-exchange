@@ -117,7 +117,7 @@ Sources :
 
 ## Assistant conversationnel OpenAI
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI. Le modèle par défaut est `gpt-6.2-sol`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI en streaming (Server-Sent Events). Le modèle par défaut est `gpt-6-luna`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel. Le statut de configuration indique uniquement la présence de la variable ; la disponibilité réelle du fournisseur est vérifiée lors de chaque conversation.
 
 Deux serveurs MCP distants sont configurés par défaut :
 - CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
@@ -127,12 +127,13 @@ Les outils exposés à OpenAI sont filtrés en lecture seule. L'assistant n'exé
 
 Variables Vercel :
 - `OPENAI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `OPENAI_MODEL` — facultative, par défaut `gpt-6.2-sol`.
-- `OPENAI_REASONING_EFFORT` — facultative, par défaut `low`.
+- `OPENAI_MODEL` — facultative, par défaut `gpt-6-luna`.
+- `OPENAI_REASONING_EFFORT` — facultative, par défaut `medium`.
+- `OPENAI_SERVICE_TIER` — facultative, par défaut `default`.
 - `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
 - `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
 
-La conversation n'est pas stockée par OMNIA et n'est conservée que dans l'état de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+La conversation utilise `store: false` côté Responses API ; OMNIA ne la stocke pas et ne conserve l'historique que dans la mémoire de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 
