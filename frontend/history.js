@@ -8,10 +8,31 @@
   const message = document.getElementById("historyMessage");
   const results = document.getElementById("historyResults");
   // CoinGecko's daily snapshot is keyed to UTC, not the visitor's local timezone.
-  const utcToday = new Date().toISOString().slice(0, 10);
-  const yesterdayUtc = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const now = new Date();
+  const utcToday = now.toISOString().slice(0, 10);
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const yesterdayUtc = yesterday.toISOString().slice(0, 10);
+  const oldestDemo = new Date(now.getTime());
+  oldestDemo.setUTCDate(oldestDemo.getUTCDate() - 365);
+  const oldestDemoUtc = oldestDemo.toISOString().slice(0, 10);
+
+  // Default to Demo limits; the server removes the bound for a Pro plan.
+  dateInput.min = oldestDemoUtc;
   dateInput.max = yesterdayUtc;
   dateInput.value = yesterdayUtc;
+
+  if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+    fetch("/api/coingecko/status", { headers: { Accept: "application/json" }, cache: "no-store" })
+      .then(response => response.ok ? response.json() : null)
+      .then(status => {
+        if (status && status.plan && status.plan !== "demo") {
+          dateInput.removeAttribute("min");
+        } else {
+          dateInput.min = oldestDemoUtc;
+        }
+      })
+      .catch(() => { dateInput.min = oldestDemoUtc; });
+  }
 
   const number = (value, suffix) => value == null
     ? "Indisponible"
@@ -23,8 +44,10 @@
     event.preventDefault();
     const coin = document.getElementById("historyCoin").value;
     const selectedDate = dateInput.value;
-    if (!selectedDate || selectedDate > yesterdayUtc || selectedDate >= utcToday) {
-      message.textContent = "Veuillez choisir une date passée.";
+    if (!selectedDate || selectedDate > yesterdayUtc || selectedDate >= utcToday || selectedDate < dateInput.min) {
+      message.textContent = selectedDate < dateInput.min
+        ? "La date demandée dépasse la profondeur historique autorisée par le forfait CoinGecko sélectionné."
+        : "Veuillez choisir une date passée.";
       results.hidden = true;
       return;
     }
