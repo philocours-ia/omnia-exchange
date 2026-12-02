@@ -35,7 +35,7 @@
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
       <a class="active" href="#markets">Marchés</a>
       <a href="#history">Historique</a>
-      <a href="#exchange-info">Plateformes</a>
+      <a href="#exchange-info">OMNIA</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
@@ -184,37 +184,45 @@
     <section class="section shell exchange-section" id="exchange-info">
       <div class="section-heading">
         <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> REPÈRES SUR LES PLATEFORMES</div>
-          <h2>Comprendre les <span class="text-red">places de marché.</span></h2>
-          <p class="section-subtitle">Fiche descriptive et indicateurs publiés par CoinGecko. Cette section ne donne accès à aucune opération.</p>
+          <div class="eyebrow"><span class="eyebrow-line"></span> NOTRE IDENTITÉ</div>
+          <h2>Voici <span class="text-red">OMNIA EXCHANGE.</span></h2>
+          <p class="section-subtitle">Les informations de cette fiche décrivent notre plateforme, et non une autre bourse de cryptomonnaies.</p>
         </div>
-        <span class="exchange-badge">INFORMATIONS PUBLIQUES</span>
+        <span class="exchange-badge">MADAGASCAR · MGA</span>
       </div>
       <div class="exchange-card panel">
         <div class="exchange-profile-top">
           <div class="exchange-identity">
-            <img id="exchangeLogo" src="" alt="" width="48" height="48" hidden>
-            <div><span class="panel-kicker">FICHE DE LA PLATEFORME</span><h3 id="exchangeName">Binance</h3><p id="exchangeMeta">Chargement des informations publiques…</p></div>
+            <div class="omnia-profile-mark" aria-hidden="true">O<span></span></div>
+            <div>
+              <span class="panel-kicker">FICHE OFFICIELLE DE LA PLATEFORME</span>
+              <h3 id="exchangeName">OMNIA EXCHANGE</h3>
+              <p id="exchangeMeta">Madagascar · Portail d'information sur les marchés numériques</p>
+            </div>
           </div>
-          <span class="exchange-centralized" id="exchangeCentralized">—</span>
+          <span class="exchange-centralized" id="exchangeCentralized">Prototype informatif</span>
         </div>
+        <p class="exchange-description" id="exchangeDescription">Un portail pensé pour consulter les marchés numériques avec l'ariary comme devise de référence.</p>
         <div class="exchange-stats" id="exchangeStats">
-          <article><span>TRUST SCORE COINGECKO</span><strong id="exchangeTrust">—</strong><small id="exchangeTrustRank">Évaluation indicative</small></article>
-          <article><span>ACTIFS RÉFÉRENCÉS</span><strong id="exchangeCoins">—</strong><small>Nombre indiqué par CoinGecko</small></article>
-          <article><span>PAIRES RÉFÉRENCÉES</span><strong id="exchangePairs">—</strong><small>Nombre indiqué par CoinGecko</small></article>
-          <article><span>VOLUME 24 H</span><strong id="exchangeVolume">—</strong><small>Unité fournie : BTC</small></article>
+          <article><span>STATUT ACTUEL</span><strong id="exchangeStatus">Lecture seule</strong><small>Aucune transaction exécutée</small></article>
+          <article><span>ÉVALUATION COINGECKO</span><strong id="exchangeTrust">Non évaluée</strong><small id="exchangeTrustRank">OMNIA n'est pas répertoriée comme exchange coté.</small></article>
+          <article><span>ACTIFS SUIVIS</span><strong id="exchangeCoins">6</strong><small>Actifs affichés dans notre veille de marché</small></article>
+          <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>
         </div>
         <div class="exchange-tickers">
-          <div class="exchange-tickers-heading"><div><span class="panel-kicker">ÉCHANTILLON DE PAIRES</span><h3>Indicateurs de marché</h3></div><span id="exchangeFetchedAt">Horodatage en attente</span></div>
+          <div class="exchange-tickers-heading">
+            <div><span class="panel-kicker">DONNÉES MONDIALES · COINGECKO</span><h3>Actifs suivis par OMNIA</h3></div>
+            <span id="exchangeFetchedAt">Actualisation à la consultation</span>
+          </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Paire</th><th>Dernier cours (USD)</th><th>Volume (USD)</th><th>Écart acheteur/vendeur</th><th>Trust Score paire</th><th>Fraîcheur</th></tr></thead>
-              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des informations…</td></tr></tbody>
+              <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
+              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des données de marché…</td></tr></tbody>
             </table>
           </div>
         </div>
-        <p class="exchange-notice" id="exchangeNotice">Les évaluations sont des indicateurs publiés par CoinGecko ; elles ne constituent ni une certification ni une garantie.</p>
-        <p class="exchange-source">Source : CoinGecko · actualisation à la consultation. Aucun lien de négociation n'est affiché.</p>
+        <p class="exchange-notice" id="exchangeNotice">Les cours et volumes affichés sont des indicateurs mondiaux fournis par CoinGecko. Ils ne représentent pas l'activité propre d'OMNIA.</p>
+        <p class="exchange-source">OMNIA EXCHANGE · Madagascar · Devise d'affichage : ariary (MGA). Portail informatif en lecture seule.</p>
       </div>
     </section>
 
