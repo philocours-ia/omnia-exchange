@@ -25,13 +25,13 @@ from backend.history import router as history_router
 from backend.platform import router as platform_router
 from backend.onchain import router as onchain_router
 from backend.assistant import router as assistant_router
+from backend.coingecko import get_coingecko_config
 
 logger = logging.getLogger("omnia.api")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = ROOT_DIR / "frontend"
 
-COINGECKO_API = "https://api.coingecko.com/api/v3/coins/markets"
 FRANKFURTER_RATE_API = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 
 MARKET_CACHE_TTL_SECONDS = max(30, int(os.getenv("MARKET_CACHE_TTL_SECONDS", "90")))
@@ -156,10 +156,9 @@ async def get_usd_mga_reference(client: httpx.AsyncClient) -> dict[str, Any]:
 
 async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
     """Fetch crypto prices and convert them into MGA using a sourced FX rate."""
-    api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
-    headers: dict[str, str] = {}
-    if api_key:
-        headers["x-cg-demo-api-key"] = api_key
+    coingecko = get_coingecko_config()
+    market_url = f"{coingecko.base_url}/coins/markets"
+    headers = coingecko.headers
 
     params = {
         "vs_currency": "usd",
@@ -172,7 +171,7 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
     }
 
     crypto_rows, fx = await asyncio.gather(
-        request_json(client, COINGECKO_API, params=params, headers=headers),
+        request_json(client, market_url, params=params, headers=headers),
         get_usd_mga_reference(client),
     )
 
@@ -219,6 +218,7 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
 
     return {
         "demo": False,
+        "coingecko_api_plan": coingecko.plan,
         "quote_currency": "MGA",
         "quote_label": "Ariary",
         "assets": converted_assets,
