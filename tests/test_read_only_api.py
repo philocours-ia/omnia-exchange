@@ -16,6 +16,8 @@ from backend.assistant import (
     _mcp_tools,
     _provider_error_details,
     _provider_error_message,
+    _build_input_messages,
+    ConversationMessage,
 )
 from backend.coingecko import get_coingecko_config
 from backend.main import _finite_float, _read_ttl, app
@@ -71,6 +73,24 @@ class AssistantDiagnosticsTests(unittest.TestCase):
             self.assertEqual(tool["type"], "mcp")
             self.assertEqual(tool["require_approval"], "never")
             self.assertEqual(tool["allowed_tools"], {"read_only": True})
+
+
+    def test_previous_assistant_turn_is_serialized_as_plain_text(self) -> None:
+        items = _build_input_messages(
+            [
+                ConversationMessage(role="user", content="Première question"),
+                ConversationMessage(role="assistant", content="Première réponse"),
+            ],
+            "Deuxième question",
+        )
+        self.assertEqual(items[0]["role"], "user")
+        self.assertEqual(items[0]["content"][0]["type"], "input_text")
+        self.assertEqual(items[1], {
+            "role": "assistant",
+            "content": "Première réponse",
+        })
+        self.assertEqual(items[2]["role"], "user")
+        self.assertEqual(items[2]["content"][0]["text"], "Deuxième question")
 
     def test_message_and_history_limits_are_enforced(self) -> None:
         with self.assertRaises(ValidationError):
