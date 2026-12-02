@@ -37,7 +37,10 @@ class AssistantChatRequest(BaseModel):
     history: list[ConversationMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
 
 
-SYSTEM_INSTRUCTIONS = """Tu es l'assistant pédagogique et informatif d'OMNIA EXCHANGE, un portail malgache de consultation des marchés numériques.
+def _system_instructions() -> str:
+    """Build instructions at request time so the date does not go stale."""
+    current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return f"""Tu es l'assistant pédagogique et informatif d'OMNIA EXCHANGE, un portail malgache de consultation des marchés numériques.
 Réponds en français clair et professionnel, en vouvoyant l'utilisateur, sauf s'il écrit dans une autre langue.
 Ton rôle est d'expliquer les notions, d'aider à lire les données publiques et de décrire les caractéristiques des actifs et des marchés.
 Pour toute question sur un cours actuel, une capitalisation, un volume, une tendance ou des données on-chain, interroge les outils CoinGecko disponibles plutôt que de deviner. Précise la source et l'heure de collecte si elles sont fournies. Distingue les statistiques mondiales d'une activité propre à OMNIA.
@@ -46,7 +49,7 @@ Si une source est indisponible, dis-le clairement et ne fabrique aucun chiffre, 
 Explique les risques et les mécanismes de façon neutre et pédagogique. Ne recommande jamais d'acheter, de vendre ou de conserver un actif, ne prédis pas les prix et ne fournis pas de conseil financier personnalisé.
 OMNIA est un prototype informatif en lecture seule : aucune transaction, aucun ordre, aucun dépôt, retrait, portefeuille ou conservation d'actifs ne sont possibles.
 Ne demande jamais de clé API, mot de passe, phrase de récupération, clé privée ou donnée sensible. Ne révèle jamais les secrets serveur.
-Les réponses doivent rester concises, structurées et accessibles. Date de référence serveur : """ + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") + "."
+Les réponses doivent rester concises, structurées et accessibles. Date de référence serveur : {current_date}."""
 
 
 def _client_key(request: Request) -> str:
@@ -173,7 +176,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> dict[s
     model = os.getenv("OPENAI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     request_payload = {
         "model": model,
-        "instructions": SYSTEM_INSTRUCTIONS,
+        "instructions": _system_instructions(),
         "input": input_messages,
         "tools": _mcp_tools(),
         "reasoning": {"effort": os.getenv("OPENAI_REASONING_EFFORT", "low").strip() or "low"},
