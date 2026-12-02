@@ -1,7 +1,7 @@
-"""Read-only Ethereum on-chain price snapshot for WETH via CoinGecko Pro.
+"""Read-only Ethereum WETH price snapshot via CoinGecko Demo Onchain API.
 
-This endpoint exposes market reference data only. It does not interact with a
-wallet, sign transactions, connect to a DEX for execution, or submit orders.
+This route exposes public price-reference data only. It never connects to a
+wallet, signs transactions, or submits financial operations.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ TOKEN_SYMBOL = "WETH"
 TOKEN_NAME = "Wrapped Ether"
 TOKEN_ADDRESS = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
 COINGECKO_URL = (
-    "https://pro-api.coingecko.com/api/v3/onchain/simple/networks/"
+    "https://api.coingecko.com/api/v3/onchain/simple/networks/"
     + NETWORK_ID
     + "/token_price/"
     + TOKEN_ADDRESS
@@ -30,6 +30,7 @@ COINGECKO_URL = (
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 CACHE_TTL_SECONDS = 10
 HTTP_TIMEOUT = httpx.Timeout(12.0, connect=5.0)
+
 
 _cache: dict[str, Any] | None = None
 _cache_expires_at = 0.0
@@ -82,15 +83,20 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
         if _cache and time.monotonic() < _cache_expires_at:
             return _cache
 
-        api_key = os.getenv("COINGECKO_PRO_API_KEY", "").strip()
+        # The same CoinGecko Demo key is used by the aggregated and on-chain
+        # APIs. It must stay in the server environment, never in the browser.
+        api_key = (
+            os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
+            or os.getenv("COIN_GECKO_DEMO_API", "").strip()
+        )
         if not api_key:
             raise HTTPException(
                 status_code=503,
                 detail={
-                    "code": "COINGECKO_PRO_KEY_REQUIRED",
+                    "code": "COINGECKO_DEMO_KEY_REQUIRED",
                     "message": (
-                        "Cette donnée on-chain nécessite une clé CoinGecko Pro. "
-                        "Configurez COINGECKO_PRO_API_KEY dans les variables serveur Vercel."
+                        "Configurez COINGECKO_DEMO_API_KEY dans les variables "
+                        "d'environnement serveur Vercel."
                     ),
                 },
             )
@@ -104,7 +110,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
         }
         headers = {
             "accept": "application/json",
-            "x-cg-pro-api-key": api_key,
+            "x-cg-demo-api-key": api_key,
         }
 
         try:
@@ -120,7 +126,10 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             if status in (401, 403):
                 raise HTTPException(
                     status_code=503,
-                    detail="CoinGecko a refusé l'accès : vérifiez la clé Pro et les droits du forfait.",
+                    detail=(
+                        "CoinGecko a refusé l'accès : vérifiez la clé Demo, "
+                        "son activation et le domaine api.coingecko.com."
+                    ),
                 ) from None
             if status == 404:
                 raise HTTPException(
@@ -130,7 +139,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             if status == 429:
                 raise HTTPException(
                     status_code=503,
-                    detail="La limite de requêtes CoinGecko est temporairement atteinte.",
+                    detail="La limite de requêtes CoinGecko Demo est temporairement atteinte.",
                 ) from None
             raise HTTPException(
                 status_code=502,
@@ -157,6 +166,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
             return _number((attributes.get(field) or {}).get(key))
 
         fx_rate = _number((fx or {}).get("usd_mga"))
+
         def to_mga(value: float | None) -> float | None:
             return value * fx_rate if value is not None and fx_rate else None
 
@@ -193,7 +203,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
                 "last_trade_timestamp": last_trade_timestamp,
             },
             "exchange_rate": fx,
-            "source": "CoinGecko Onchain Simple API · GeckoTerminal",
+            "source": "CoinGecko Demo Onchain API · GeckoTerminal",
             "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "cache_ttl_seconds": CACHE_TTL_SECONDS,
             "notice": (
