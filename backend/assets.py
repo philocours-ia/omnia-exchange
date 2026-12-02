@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/assets", tags=["asset-catalogue"])
 HTTP_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 MARKET_TTL_SECONDS = 90
 SEARCH_TTL_SECONDS = 300
+COIN_LIST_TTL_SECONDS = 6 * 60 * 60
 FX_TTL_SECONDS = 6 * 60 * 60
 FX_FAILURE_TTL_SECONDS = 300
 MAX_SEARCH_RESULTS = 30
@@ -29,6 +30,7 @@ MAX_PAGE = 1000
 
 _market_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _search_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_coin_list_cache: tuple[float, list[dict[str, str]]] | None = None
 _fx_cache: tuple[float, dict[str, Any] | None] | None = None
 
 
@@ -137,7 +139,8 @@ def _make_result(
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "notice": (
             "Catalogue dynamique CoinGecko. Les actifs sont ajoutés automatiquement "
-            "lorsqu'ils apparaissent dans son catalogue ou ses données de marché."
+            "lorsqu'ils apparaissent dans la liste officielle des pièces actives. "
+            "Les cours absents restent non renseignés."
         ),
     }
 
@@ -167,6 +170,78 @@ def _cache_put(
         oldest_key = min(cache, key=lambda item: cache[item][0])
         cache.pop(oldest_key, None)
     cache[key] = (now + ttl, value)
+
+
+
+def _normalize_coin_list(rows: Any) -> list[dict[str, str]]:
+    """Keep the full active CoinGecko ID map, deduplicated and stably sorted."""
+    if not isinstance(rows, list):
+        raise ValueError("Invalid CoinGecko coin list")
+    by_id: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        coin_id, name, symbol = row.get("id"), row.get("name"), row.get("symbol")
+        if not all(isinstance(value, str) and value.strip() for value in (coin_id, name, symbol)):
+            continue
+        by_id[coin_id] = {
+            "id": coin_id,
+            "name": name.strip(),
+            "symbol": symbol.strip().upper(),
+        }
+    return sorted(
+        by_id.values(),
+        key=lambda coin: (coin["name"].casefold(), coin["symbol"], coin["id"]),
+    )
+
+
+async def _get_coin_catalogue(
+    client: httpx.AsyncClient,
+    config: Any,
+) -> list[dict[str, str]]:
+    """Fetch all active CoinGecko coin IDs and refresh the cached map every six hours."""
+    global _coin_list_cache
+    now = time.monotonic()
+    if _coin_list_cache and now < _coin_list_cache[0]:
+        return _coin_list_cache[1]
+
+    response = await client.get(
+        f"{config.base_url}/coins/list",
+        params={"include_platform": "false"},
+        headers=config.headers,
+    )
+    response.raise_for_status()
+    coins = _normalize_coin_list(response.json())
+    _coin_list_cache = (time.monotonic() + COIN_LIST_TTL_SECONDS, coins)
+    return coins
+
+
+def _select_coin_page(
+    coins: list[dict[str, str]],
+    page: int,
+    per_page: int,
+) -> list[dict[str, str]]:
+    """Select one stable page from the complete cached coin ID map."""
+    start = (page - 1) * per_page
+    return coins[start:start + per_page]
+
+
+def _merge_catalogue_with_market_data(
+    catalogue_page: list[dict[str, str]],
+    market_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Keep every catalogue listing, even if CoinGecko has no quote for it yet."""
+    market_by_id = {
+        row.get("id"): row
+        for row in market_rows
+        if isinstance(row, dict) and isinstance(row.get("id"), str)
+    }
+    merged: list[dict[str, Any]] = []
+    for coin in catalogue_page:
+        row = dict(market_by_id.get(coin["id"], {}))
+        row.update(coin)
+        merged.append(row)
+    return merged
 
 
 def _provider_http_error(exc: httpx.HTTPStatusError) -> HTTPException:
@@ -274,42 +349,56 @@ async def list_assets(
     cache_key = f"{page}:{per_page}"
     cached = _cache_get(_market_cache, cache_key)
     if cached is not None:
-        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+        response.headers["Cache-Control"] = "public, s-maxage=21600, stale-while-revalidate=3600"
         return cached
 
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         try:
-            market_response = await client.get(
-                f"{config.base_url}/coins/markets",
-                params={
-                    "vs_currency": "usd",
-                    "order": "market_cap_desc",
-                    "per_page": str(per_page),
-                    "page": str(page),
-                    "sparkline": "false",
-                    "price_change_percentage": "24h",
-                },
-                headers=config.headers,
-            )
-            market_response.raise_for_status()
-            market_payload = market_response.json()
-            if not isinstance(market_payload, list):
-                raise ValueError("Invalid CoinGecko market response")
-            rows = [row for row in market_payload if isinstance(row, dict)]
+            # First build a lightweight ID map for every active coin listed by CoinGecko.
+            # The list is cached for six hours, as recommended for this endpoint.
+            coin_catalogue = await _get_coin_catalogue(client, config)
+            catalogue_page = _select_coin_page(coin_catalogue, page, per_page)
+            ids = [coin["id"] for coin in catalogue_page]
+
+            market_rows: list[dict[str, Any]] = []
+            if ids:
+                market_response = await client.get(
+                    f"{config.base_url}/coins/markets",
+                    params={
+                        "vs_currency": "usd",
+                        "ids": ",".join(ids),
+                        "order": "market_cap_desc",
+                        "per_page": str(len(ids)),
+                        "page": "1",
+                        "sparkline": "false",
+                        "price_change_percentage": "24h",
+                    },
+                    headers=config.headers,
+                )
+                market_response.raise_for_status()
+                market_payload = market_response.json()
+                if not isinstance(market_payload, list):
+                    raise ValueError("Invalid CoinGecko market response")
+                market_rows = [row for row in market_payload if isinstance(row, dict)]
+
+            # Merge quotes by CoinGecko ID. New or unquoted listings stay visible
+            # with null price fields rather than fabricated zeros.
+            rows = _merge_catalogue_with_market_data(catalogue_page, market_rows)
             fx = await _get_fx_reference(client)
             result = _make_result(
                 rows,
                 fx,
                 page=page,
                 per_page=per_page,
-                has_more=len(rows) == per_page,
-                mode="market",
+                has_more=(page * per_page) < len(coin_catalogue),
+                mode="catalogue",
+                total=len(coin_catalogue),
             )
         except httpx.HTTPStatusError as exc:
             raise _provider_http_error(exc) from None
         except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(status_code=502, detail="Impossible de charger cette page du catalogue CoinGecko.") from None
+            raise HTTPException(status_code=502, detail="Impossible de charger le catalogue complet CoinGecko.") from None
 
-    _cache_put(_market_cache, cache_key, result, MARKET_TTL_SECONDS)
-    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+    _cache_put(_market_cache, cache_key, result, COIN_LIST_TTL_SECONDS)
+    response.headers["Cache-Control"] = "public, s-maxage=21600, stale-while-revalidate=3600"
     return result
