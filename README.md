@@ -22,6 +22,7 @@ Routes disponibles :
 - `GET /api/health` — état de l'API.
 - `GET /api/market` — cours publics convertis en MGA.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
+- `GET /api/exchanges/{exchange_id}` — fiche descriptive et quelques indicateurs publics de paires (lecture seule).
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -45,6 +46,17 @@ Le fournisseur renvoie un instantané à **00:00 UTC** comprenant notamment l’
 Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → Project → Settings → Environment Variables, configurer `COINGECKO_DEMO_API_KEY`. Le backend reconnaît aussi l’ancien nom `COIN_GECKO_DEMO_API`. Si aucune clé n’est présente, il tente l’appel public sans clé, sous réserve des règles et quotas de CoinGecko. La clé reste exclusivement côté serveur. D’après le guide CoinGecko mis à jour en avril 2026, le forfait Demo permet de consulter l’historique jusqu’à 365 jours en arrière ; les forfaits supérieurs donnent accès à une profondeur historique plus importante.
 
 La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
+
+
+### Fiche descriptive des plateformes
+
+La section « Plateformes » utilise l’endpoint public `GET /exchanges/{id}` de CoinGecko. Le backend OMNIA expose actuellement une fiche autorisée pour l’identifiant `binance`, avec le nom, le pays, l’année de création, le caractère centralisé, le Trust Score et son rang, le nombre d’actifs et de paires référencés, ainsi que le volume 24 h exprimé en BTC.
+
+La réponse inclut un échantillon limité de paires : actif de base/cible, dernier cours converti en USD, volume converti en USD, écart acheteur-vendeur, Trust Score de la paire, horodatage, et indicateurs d’anomalie ou d’obsolescence. Les liens de négociation, liens de comptes et informations permettant d’initier des opérations ne sont ni retournés par le backend ni affichés dans l’interface.
+
+Le Trust Score CoinGecko est une mesure propre à CoinGecko, évaluée notamment selon la liquidité, la réglementation et la cybersécurité ; le score d’une paire tient aussi compte de facteurs tels que l’écart du carnet, la profondeur, le volume et la fréquence des transactions. Ces notes peuvent évoluer et ne sont ni une certification, ni une garantie de sécurité, ni une recommandation. Le champ `trade_volume_24h_btc` est fourni en BTC, et doit rester clairement étiqueté dans l’interface.
+
+CoinGecko indique que la fiche d’une plateforme renvoie au maximum les 100 tickers principaux ; les requêtes d’historique/refresh sont mises en cache par le fournisseur environ toutes les 60 secondes. OMNIA n’en affiche qu’un petit échantillon pour garder la page lisible. Les indicateurs `is_stale` et `is_anomaly` doivent être interprétés comme des signaux de qualité des données, pas comme un jugement complet sur la plateforme.
 
 ### Clé CoinGecko (facultative)
 
