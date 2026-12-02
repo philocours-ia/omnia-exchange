@@ -6,7 +6,6 @@ wallet, signs transactions, or submits financial operations.
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from datetime import datetime, timezone
 from typing import Any
