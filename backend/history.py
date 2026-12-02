@@ -6,6 +6,7 @@ No trading, wallet, account, or custody operations are exposed by this module.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import math
 from typing import Any
 
 import httpx
@@ -54,7 +55,7 @@ async def historical_snapshot(
         "localization": "false",
     }
 
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         try:
             response = await client.get(
                 history_url,
@@ -74,6 +75,8 @@ async def historical_snapshot(
                 raise HTTPException(status_code=404, detail="Aucune donnée historique trouvée pour cet actif et cette date.") from None
             if status == 429:
                 raise HTTPException(status_code=503, detail="Limite temporaire de requêtes CoinGecko atteinte.") from None
+            if status == 400:
+                raise HTTPException(status_code=422, detail="CoinGecko n'accepte pas cette date pour l'historique demandé.") from None
             raise HTTPException(status_code=502, detail="Le fournisseur historique est momentanément indisponible.") from None
         except (httpx.HTTPError, ValueError):
             raise HTTPException(status_code=502, detail="Impossible de joindre CoinGecko pour le moment.") from None
@@ -93,14 +96,32 @@ async def historical_snapshot(
                 fx = None
                 fx_provider = None
 
-    market = payload.get("market_data") or {}
-    price_usd = (market.get("current_price") or {}).get("usd")
-    cap_usd = (market.get("market_cap") or {}).get("usd")
-    volume_usd = (market.get("total_volume") or {}).get("usd")
-    rate = float(fx["rate"]) if fx and fx.get("rate") else None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=502, detail="CoinGecko a retourné une réponse historique invalide.")
 
-    def converted(value: Any) -> float | None:
-        return float(value) * rate if value is not None and rate else None
+    market = payload.get("market_data")
+    if not isinstance(market, dict):
+        market = {}
+
+    def numeric(value: Any) -> float | None:
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return parsed if math.isfinite(parsed) else None
+
+    price_usd = numeric((market.get("current_price") or {}).get("usd"))
+    cap_usd = numeric((market.get("market_cap") or {}).get("usd"))
+    volume_usd = numeric((market.get("total_volume") or {}).get("usd"))
+    if price_usd is None or price_usd <= 0:
+        raise HTTPException(status_code=502, detail="Le prix historique n'est pas présent dans la réponse CoinGecko.")
+
+    rate = numeric(fx.get("rate")) if isinstance(fx, dict) else None
+    if rate is not None and rate <= 0:
+        rate = None
+
+    def converted(value: float | None) -> float | None:
+        return value * rate if value is not None and rate is not None else None
 
     return {
         "coin": {
