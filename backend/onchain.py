@@ -85,10 +85,7 @@ async def weth_onchain_price(response: Response) -> dict[str, Any]:
 
         # The same CoinGecko Demo key is used by the aggregated and on-chain
         # APIs. It must stay in the server environment, never in the browser.
-        api_key = (
-            os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
-            or os.getenv("COIN_GECKO_DEMO_API", "").strip()
-        )
+        api_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
         if not api_key:
             raise HTTPException(
                 status_code=503,
