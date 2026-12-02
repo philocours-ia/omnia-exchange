@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./market-data.js" defer></script>
   <script src="./app.js" defer></script>
+  <script src="./history.js" defer></script>
+  <script src="./exchanges.js" defer></script>
 </head>
 <body>
   <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
@@ -32,6 +34,8 @@
 
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
       <a class="active" href="#markets">Marchés</a>
+      <a href="#history">Historique</a>
+      <a href="#exchange-info">OMNIA</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
@@ -75,7 +79,7 @@
       </div>
     </section>
 
-    <section class="ticker-section" aria-label="Cours de démonstration">
+    <section class="ticker-section" aria-label="Cours publics indicatifs">
       <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong id="tickerMode">CHARGEMENT</strong></div>
       <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des valeurs de démonstration…</span></div>
     </section>
@@ -85,7 +89,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
           <h2>Les actifs <span class="text-red">à suivre.</span></h2>
-          <p class="section-subtitle">Une vue synthétique des principaux actifs, avec une cotation d'exemple en ariary.</p>
+          <p class="section-subtitle">Une vue des six actifs suivis par OMNIA. Les cours et volumes présentés sont ceux des marchés mondiaux, convertis en ariary.</p>
         </div>
         <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
       </div>
@@ -135,12 +139,99 @@
       </div>
     </section>
 
+    <section class="section shell history-section" id="history">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> ARCHIVES DU MARCHÉ</div>
+          <h2>Explorer le <span class="text-red">passé.</span></h2>
+          <p class="section-subtitle">Consultez un instantané historique daté : prix, capitalisation et volume. Lecture informative uniquement.</p>
+        </div>
+        <span class="history-badge">DONNÉES HISTORIQUES · COINGECKO</span>
+      </div>
+      <div class="panel history-panel">
+        <form id="historyForm" class="history-controls">
+          <label class="history-field">Actif
+            <select id="historyCoin">
+              <option value="bitcoin">Bitcoin (BTC)</option>
+              <option value="ethereum">Ethereum (ETH)</option>
+              <option value="tether">Tether (USDT)</option>
+              <option value="solana">Solana (SOL)</option>
+              <option value="binancecoin">BNB</option>
+              <option value="cardano">Cardano (ADA)</option>
+            </select>
+          </label>
+          <label class="history-field">Date historique
+            <input id="historyDate" type="date" required>
+          </label>
+          <button class="button button-primary history-submit" type="submit">Consulter l'instantané <span>↗</span></button>
+        </form>
+        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La consultation dépend des droits d'accès et des quotas du fournisseur CoinGecko.</p>
+        <div class="history-results" id="historyResults" hidden>
+          <div class="history-result-heading">
+            <div class="history-coin-title"><img id="historyImage" alt="" width="34" height="34"><div><strong id="historyName"></strong><small id="historySymbol"></small></div></div>
+            <span id="historySnapshotDate"></span>
+          </div>
+          <div class="history-metrics">
+            <article><span>PRIX À LA DATE</span><strong id="historyPrice"></strong><small id="historyPriceUsd"></small></article>
+            <article><span>CAPITALISATION</span><strong id="historyCap"></strong><small id="historyCapUsd"></small></article>
+            <article><span>VOLUME 24 H</span><strong id="historyVolume"></strong><small id="historyVolumeUsd"></small></article>
+          </div>
+          <p class="history-disclaimer" id="historyDisclaimer"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section shell exchange-section" id="exchange-info">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> NOTRE IDENTITÉ</div>
+          <h2>Voici <span class="text-red">OMNIA EXCHANGE.</span></h2>
+          <p class="section-subtitle">Les informations de cette fiche décrivent notre plateforme, et non une autre bourse de cryptomonnaies.</p>
+        </div>
+        <span class="exchange-badge">MADAGASCAR · MGA</span>
+      </div>
+      <div class="exchange-card panel">
+        <div class="exchange-profile-top">
+          <div class="exchange-identity">
+            <div class="omnia-profile-mark" aria-hidden="true">O<span></span></div>
+            <div>
+              <span class="panel-kicker">FICHE OFFICIELLE DE LA PLATEFORME</span>
+              <h3 id="exchangeName">OMNIA EXCHANGE</h3>
+              <p id="exchangeMeta">Madagascar · Portail d'information sur les marchés numériques</p>
+            </div>
+          </div>
+          <span class="exchange-centralized" id="exchangeCentralized">Prototype informatif</span>
+        </div>
+        <p class="exchange-description" id="exchangeDescription">Un portail pensé pour consulter les marchés numériques avec l'ariary comme devise de référence.</p>
+        <div class="exchange-stats" id="exchangeStats">
+          <article><span>STATUT ACTUEL</span><strong id="exchangeStatus">Lecture seule</strong><small>Aucune transaction exécutée</small></article>
+          <article><span>ÉVALUATION COINGECKO</span><strong id="exchangeTrust">Non évaluée</strong><small id="exchangeTrustRank">OMNIA n'est pas répertoriée comme exchange coté.</small></article>
+          <article><span>ACTIFS SUIVIS</span><strong id="exchangeCoins">6</strong><small>Actifs affichés dans notre veille de marché</small></article>
+          <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>\n          <article><span>VOLUME OMNIA 24 H</span><strong>Non applicable</strong><small>Aucune transaction exécutée par la plateforme</small></article>
+        </div>
+        <div class="exchange-tickers">
+          <div class="exchange-tickers-heading">
+            <div><span class="panel-kicker">DONNÉES MONDIALES · COINGECKO</span><h3>Actifs suivis par OMNIA</h3></div>
+            <span id="exchangeFetchedAt">Actualisation à la consultation</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
+              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des données de marché…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="exchange-notice" id="exchangeNotice">Les cours et volumes affichés sont des indicateurs mondiaux fournis par CoinGecko. Ils ne représentent pas l'activité propre d'OMNIA.</p>
+        <p class="exchange-source">OMNIA EXCHANGE · Madagascar · Devise d'affichage : ariary (MGA). Portail informatif en lecture seule.</p>
+      </div>
+    </section>
+
     <section class="converter-section" id="converter">
       <div class="shell converter-layout">
         <div class="converter-copy">
           <div class="eyebrow"><span class="eyebrow-line"></span> CONVERTISSEUR INDICATIF</div>
           <h2>L'ariary comme<br><span class="text-red">point de repère.</span></h2>
-          <p>Visualisez une équivalence entre MGA et quelques actifs numériques. Ce calcul utilise exclusivement les prix fictifs de cette démonstration.</p>
+          <p>Visualisez une équivalence indicative entre l'ariary et les actifs numériques, à partir des cours publics disponibles. Le mode aperçu est signalé lorsque les sources sont indisponibles.</p>
           <div class="converter-note"><span>✦</span> Aucun ordre d'achat ou de vente n'est transmis.</div>
         </div>
         <div class="panel converter-card">

@@ -21,6 +21,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 
+from backend.history import router as history_router
+from backend.platform import router as platform_router
+
 logger = logging.getLogger("omnia.api")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -285,6 +288,10 @@ async def news() -> dict[str, Any]:
         "updated_at": utc_now(),
         "articles": NEWS_EXAMPLES,
     }
+
+
+app.include_router(history_router)
+app.include_router(platform_router)
 
 
 # The frontend is served by the same FastAPI app. Register the mount last so
