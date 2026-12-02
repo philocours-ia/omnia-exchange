@@ -80,7 +80,7 @@ async def historical_snapshot(
             fx_provider = "BFM"
         except (httpx.HTTPError, ValueError):
             try:
-                fx_response = await client.get(FX_URL)
+                fx_response = await client.get(FX_URL, params={"date": snapshot_date.isoformat()})
                 fx_response.raise_for_status()
                 fx = fx_response.json()
                 fx_provider = "Frankfurter blend"
