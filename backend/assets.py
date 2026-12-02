@@ -23,6 +23,7 @@ HTTP_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 MARKET_TTL_SECONDS = 90
 SEARCH_TTL_SECONDS = 300
 FX_TTL_SECONDS = 6 * 60 * 60
+FX_FAILURE_TTL_SECONDS = 300
 MAX_SEARCH_RESULTS = 30
 MAX_PAGE = 1000
 
@@ -104,7 +105,7 @@ async def _get_fx_reference(client: httpx.AsyncClient) -> dict[str, Any] | None:
             logger.warning("USD/MGA reference unavailable for asset catalogue")
             result = None
 
-    _fx_cache = (time.monotonic() + FX_TTL_SECONDS, result)
+    _fx_cache = (time.monotonic() + (FX_TTL_SECONDS if result is not None else FX_FAILURE_TTL_SECONDS), result)
     return result
 
 
