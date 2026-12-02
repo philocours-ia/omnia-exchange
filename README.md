@@ -41,7 +41,7 @@ FastAPI récupère les données depuis deux sources publiques :
 
 La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA = équivalence indicative en MGA. Ce résultat n'est ni un taux de change exécutable ni une offre d'achat ou de vente.
 
-Le backend met les cours de l'aperçu en cache environ 90 secondes et le taux USD/MGA environ 6 heures par instance. Le catalogue dynamique met chaque page en cache environ 90 secondes et les recherches environ 5 minutes. Le cache Vercel/CDN complète ces caches. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et l'interface le signale clairement.
+Le backend met les cours de l'aperçu et les pages du catalogue en cache environ 90 secondes, les recherches environ 5 minutes et le taux USD/MGA environ 6 heures par instance. Le répertoire complet des monnaies actives est récupéré depuis `GET /coins/list` puis mis en cache six heures en mémoire serveur. Il est rafraîchi automatiquement plusieurs fois par jour; les cours de la page visible sont actualisés beaucoup plus fréquemment. Le cache Vercel/CDN complète ces caches. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API renvoie une erreur de disponibilité et l'interface le signale clairement.
 
 ## Authentification CoinGecko Demo et Pro
 
