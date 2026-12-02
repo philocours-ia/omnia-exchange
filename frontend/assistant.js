@@ -12,14 +12,21 @@
   const statusDot = document.getElementById("assistantStatusDot");
   const history = [];
   let busy = false;
+  let assistantConfigured = false;
   const MAX_HISTORY = 8;
 
+  function setIndicator(state) {
+    statusDot.classList.toggle("is-ready", state === "ready");
+    statusDot.classList.toggle("is-configured", state === "configured");
+    statusDot.classList.toggle("is-offline", state === "offline");
+  }
+
   function setAvailability(available, message) {
+    assistantConfigured = available;
     input.disabled = !available;
     sendButton.disabled = !available || busy;
     statusNode.textContent = message;
-    statusDot.classList.toggle("is-ready", available);
-    statusDot.classList.toggle("is-offline", !available);
+    setIndicator(available ? "configured" : "offline");
   }
 
   function appendMessage(role, text, options = {}) {
@@ -153,6 +160,7 @@
       history.push({ role: "assistant", content: answer });
       while (history.length > MAX_HISTORY) history.shift();
 
+      setIndicator("ready");
       if (Number(completion.mcp_failures) > 0) {
         statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
@@ -165,6 +173,10 @@
       pending.classList.remove("is-pending");
       pendingText.textContent = error.message || "Une erreur est survenue.";
       pending.classList.add("is-error");
+      setIndicator(assistantConfigured ? "configured" : "offline");
+      if (assistantConfigured) {
+        statusNode.textContent = "Clé configurée · dernière requête non aboutie";
+      }
     } finally {
       setBusy(false);
       input.focus();
