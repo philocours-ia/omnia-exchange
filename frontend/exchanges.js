@@ -1,4 +1,7 @@
-/* OMNIA EXCHANGE — public exchange reference panel. */
+/* OMNIA EXCHANGE — display of our own platform profile and global market coverage.
+ * Market prices/volumes shown here belong to the worldwide market data provider,
+ * not to OMNIA. OMNIA currently has no executable trading pairs or trade volume.
+ */
 (function () {
   "use strict";
   const rows = document.getElementById("exchangeTickerRows");
@@ -11,90 +14,94 @@
   const compact = value => value == null
     ? "—"
     : new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 2 }).format(value);
-  const usd = value => value == null
+  const mga = value => value == null
     ? "—"
-    : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value < 1 ? 6 : 2 }).format(value);
+    : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: value < 100 ? 4 : 0 }).format(value) + " Ar";
+  const percent = value => value == null
+    ? "—"
+    : (Number(value) >= 0 ? "+" : "") + Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " %";
   const dateTime = value => {
-    if (!value) return "Horodatage indisponible";
+    if (!value) return "Non fourni";
     const date = new Date(value);
     return Number.isNaN(date.getTime())
-      ? "Horodatage indisponible"
-      : date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+      ? "Non fourni"
+      : date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }) + " UTC";
   };
-  const cell = (tr, value, className) => {
+  const makeCell = (row, value, className) => {
     const td = document.createElement("td");
     td.textContent = value == null || value === "" ? "—" : String(value);
     if (className) td.className = className;
-    tr.appendChild(td);
+    row.appendChild(td);
+  };
+  const showMessage = message => {
+    rows.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.className = "empty-state";
+    cell.textContent = message;
+    row.appendChild(cell);
+    rows.appendChild(row);
   };
 
-  async function loadExchangeProfile() {
+  async function loadOmniaProfile() {
+    const response = await fetch("/api/platform/profile", {
+      headers: { Accept: "application/json" },
+      cache: "no-store"
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      const detail = payload.detail;
+      throw new Error(typeof detail === "string" ? detail : "La fiche OMNIA est momentanément indisponible.");
+    }
+
+    setText("exchangeName", payload.name);
+    setText("exchangeMeta", payload.country + " · " + payload.platform_type);
+    setText("exchangeCentralized", payload.operating_status);
+    setText("exchangeDescription", payload.description);
+    setText("exchangeStatus", payload.operating_mode);
+    setText("exchangeTrust", payload.trust_score_label);
+    setText("exchangeTrustRank", "Aucun classement CoinGecko attribué à OMNIA.");
+    setText("exchangeCoins", payload.coins);
+    setText("exchangePairs", payload.pairs);
+    setText("exchangeNotice", payload.notice);
+  }
+
+  async function loadGlobalMarketCoverage() {
     try {
-      const response = await fetch("/api/exchanges/binance", {
+      const response = await fetch("/api/market", {
         headers: { Accept: "application/json" },
         cache: "no-store"
       });
-      const payload = await response.json();
-      if (!response.ok) {
-        const detail = payload.detail;
-        throw new Error(typeof detail === "string" ? detail : "Fiche de plateforme indisponible.");
+      const market = await response.json();
+      if (!response.ok || market.demo !== false || !Array.isArray(market.assets)) {
+        throw new Error("Les données mondiales sont momentanément indisponibles. Aucun chiffre fictif n'est affiché ici.");
       }
 
-      const logo = document.getElementById("exchangeLogo");
-      if (payload.image) {
-        logo.src = payload.image;
-        logo.alt = "Logo " + (payload.name || "de la plateforme");
-        logo.hidden = false;
-      }
-      setText("exchangeName", payload.name);
-      setText("exchangeMeta", [payload.country, payload.year_established ? "Fondée en " + payload.year_established : null].filter(Boolean).join(" · "));
-      setText("exchangeCentralized", payload.centralized === true ? "Plateforme centralisée" : payload.centralized === false ? "Plateforme décentralisée" : "Type non précisé");
-      setText("exchangeTrust", payload.trust_score == null ? "Non fourni" : payload.trust_score + " / 10");
-      setText("exchangeTrustRank", payload.trust_score_rank == null ? "Rang non fourni" : "Rang CoinGecko : " + payload.trust_score_rank);
-      setText("exchangeCoins", payload.coins == null ? "—" : compact(payload.coins));
-      setText("exchangePairs", payload.pairs == null ? "—" : compact(payload.pairs));
-      setText("exchangeVolume", payload.trade_volume_24h_btc == null ? "—" : compact(payload.trade_volume_24h_btc) + " BTC");
-      setText("exchangeFetchedAt", "Données consultées : " + dateTime(payload.fetched_at));
-      setText("exchangeNotice", payload.notice || "Indicateurs informatifs, sans garantie.");
-
+      setText("exchangeFetchedAt", "Cours consultés : " + dateTime(market.fetchedAt));
       rows.replaceChildren();
-      const tickers = Array.isArray(payload.tickers) ? payload.tickers : [];
-      if (!tickers.length) {
-        const tr = document.createElement("tr");
-        cell(tr, "Aucune paire retournée par le fournisseur.");
-        tr.firstChild.colSpan = 6;
-        tr.firstChild.className = "empty-state";
-        rows.appendChild(tr);
-        return;
-      }
-
-      tickers.forEach(ticker => {
-        const tr = document.createElement("tr");
-        cell(tr, [ticker.base, ticker.target].filter(Boolean).join(" / "));
-        cell(tr, usd(ticker.last_usd));
-        cell(tr, usd(ticker.volume_usd));
-        cell(tr, ticker.spread_percentage == null ? "—" : Number(ticker.spread_percentage).toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " %");
-        cell(tr, ticker.pair_trust_score || "Non fourni");
-        const flags = [];
-        if (ticker.is_stale) flags.push("Obsolète");
-        if (ticker.is_anomaly) flags.push("Anomalie signalée");
-        if (!flags.length) flags.push("Non signalée comme obsolète");
-        cell(tr, flags.join(" · "));
-        tr.title = "Dernière transaction : " + dateTime(ticker.last_traded_at || ticker.timestamp);
-        rows.appendChild(tr);
+      market.assets.forEach(asset => {
+        const row = document.createElement("tr");
+        makeCell(row, asset.name + " (" + asset.symbol + ")");
+        makeCell(row, mga(asset.price_mga));
+        makeCell(row, percent(asset.change_24h), Number(asset.change_24h) >= 0 ? "positive" : "negative");
+        makeCell(row, mga(asset.volume_24h_mga));
+        makeCell(row, mga(asset.market_cap_mga));
+        makeCell(row, dateTime(asset.last_updated));
+        rows.appendChild(row);
       });
+      if (!market.assets.length) showMessage("Aucun actif ne figure actuellement dans les données reçues.");
     } catch (error) {
-      rows.replaceChildren();
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 6;
-      td.className = "empty-state";
-      td.textContent = error.message || "Impossible de charger la fiche CoinGecko.";
-      tr.appendChild(td);
-      rows.appendChild(tr);
-      setText("exchangeMeta", "Les informations publiques sont momentanément indisponibles.");
+      showMessage(error.message || "Impossible de charger les indicateurs mondiaux.");
     }
   }
 
-  document.addEventListener("DOMContentLoaded", loadExchangeProfile);
+  document.addEventListener("DOMContentLoaded", async function () {
+    try {
+      await loadOmniaProfile();
+    } catch (error) {
+      setText("exchangeDescription", error.message || "La fiche OMNIA est indisponible.");
+    }
+    await loadGlobalMarketCoverage();
+  });
 }());
