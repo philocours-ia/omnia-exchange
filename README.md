@@ -24,6 +24,8 @@ Routes disponibles :
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
+- `GET /api/assistant/status` — état de configuration de l'assistant, sans exposer de secrets.
+- `POST /api/assistant/chat` — conversation OpenAI Responses API avec les MCP CoinGecko en lecture seule.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -44,7 +46,7 @@ La section « Explorer le passé » utilise l’endpoint public `https://api.coi
 
 Le fournisseur renvoie un instantané à **00:00 UTC** comprenant notamment l’identifiant, le nom, le symbole, les images, le prix, la capitalisation et le volume 24 h. Les valeurs peuvent être révisées pendant deux jours après la date concernée. Le dernier jour UTC complet devient disponible après **00:50 UTC le lendemain** ; le sélecteur de date limite donc la recherche à hier en UTC. Depuis le 28 août 2026, les objets `community_data` et `developer_data` ne sont plus renvoyés.
 
-Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → Project → Settings → Environment Variables, configurer `COINGECKO_DEMO_API_KEY`. Le backend reconnaît aussi l’ancien nom `COIN_GECKO_DEMO_API`. Si aucune clé n’est présente, il tente l’appel public sans clé, sous réserve des règles et quotas de CoinGecko. La clé reste exclusivement côté serveur. D’après le guide CoinGecko mis à jour en avril 2026, le forfait Demo permet de consulter l’historique jusqu’à 365 jours en arrière ; les forfaits supérieurs donnent accès à une profondeur historique plus importante.
+Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → Project → Settings → Environment Variables, configurer `COINGECKO_DEMO_API_KEY`. Si aucune clé n’est présente, le backend tente l’appel public sans clé, sous réserve des règles et quotas de CoinGecko. La clé reste exclusivement côté serveur. D’après le guide CoinGecko mis à jour en avril 2026, le forfait Demo permet de consulter l’historique jusqu’à 365 jours en arrière ; les forfaits supérieurs donnent accès à une profondeur historique plus importante.
 
 La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
 
@@ -88,16 +90,37 @@ L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été r
 
 Le backend peut utiliser une clé Demo CoinGecko pour réduire les refus liés aux quotas publics. Dans Vercel → Project → Settings → Environment Variables, ajouter :
 
-- Nom prioritaire : `COINGECKO_DEMO_API_KEY`
-- Ancien nom également reconnu : `COIN_GECKO_DEMO_API`
+- Nom unique : `COINGECKO_DEMO_API_KEY`
 - Valeur : la clé CoinGecko Demo
 
-Le code accepte les deux noms pour assurer la compatibilité avec la variable Vercel déjà créée dans le projet. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
+Le backend utilise exclusivement ce nom afin d'éviter toute ambiguïté de configuration. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
 
 Sources :
 - CoinGecko API : https://www.coingecko.com/en/api
 - Frankfurter API : https://frankfurter.dev/
 - Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
+
+
+## Assistant conversationnel OpenAI
+
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI. Le modèle par défaut est `gpt-6.2-sol`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel.
+
+Deux serveurs MCP distants sont configurés par défaut :
+- CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
+- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
+
+Les outils exposés à OpenAI sont filtrés en lecture seule. L'assistant n'exécute aucune transaction et ne fournit pas de recommandations personnalisées d'investissement ou de prévisions de prix.
+
+Variables Vercel :
+- `OPENAI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
+- `OPENAI_MODEL` — facultative, par défaut `gpt-6.2-sol`.
+- `OPENAI_REASONING_EFFORT` — facultative, par défaut `low`.
+- `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
+- `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
+
+La conversation n'est pas stockée par OMNIA et n'est conservée que dans l'état de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+
+Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 
 ## Ouvrir le prototype sans Python
 
