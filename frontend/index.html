@@ -12,6 +12,7 @@
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
   <script src="./onchain.js" defer></script>
+  <script src="./assistant.js" defer></script>
 </head>
 <body>
   <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
@@ -38,6 +39,7 @@
       <a href="#history">Historique</a>
       <a href="#exchange-info">OMNIA</a>
       <a href="#onchain">On-chain</a>
+      <a href="#assistant">Assistant IA</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
@@ -260,10 +262,52 @@
           <article><span>RÉSERVES DES POOLS</span><strong id="wethReserveUsd">—</strong><small id="wethReserveMga">En ariary : —</small></article>
         </div>
         <div class="onchain-status-row">
-          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Une clé CoinGecko Pro doit être configurée côté serveur.</span>
+          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Configurez la clé CoinGecko Demo côté serveur pour activer ce flux.</span>
           <span id="wethLastTrade">Dernière transaction : —</span>
         </div>
         <p class="onchain-notice" id="wethNotice">WETH est Wrapped Ether, un jeton ERC-20, à distinguer de l'actif natif ETH. Le prix on-chain dépend du pool sélectionné par le fournisseur et ne constitue pas un prix d'exécution.</p>
+      </div>
+    </section>
+
+
+    <section class="section shell assistant-section" id="assistant">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
+          <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
+          <p class="section-subtitle">Un assistant pédagogique qui consulte les ressources CoinGecko pour expliquer les données publiques et les notions du marché.</p>
+        </div>
+        <span class="assistant-badge">OPENAI · COINGECKO MCP</span>
+      </div>
+      <div class="panel assistant-panel">
+        <div class="assistant-panel-top">
+          <div class="assistant-avatar" aria-hidden="true">O<span>✦</span></div>
+          <div>
+            <strong>Assistant OMNIA</strong>
+            <small>Marchés · données publiques · pédagogie</small>
+          </div>
+          <div class="assistant-connectivity" id="assistantConnectivity">
+            <span id="assistantStatusDot" class="assistant-status-dot is-offline"></span>
+            <span id="assistantStatus">Vérification du moteur conversationnel…</span>
+          </div>
+        </div>
+        <div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite" aria-relevant="additions text">
+          <article class="assistant-message from-assistant">
+            <span class="assistant-message-label">OMNIA IA</span>
+            <p>Bonjour. Je peux vous aider à comprendre les données de marché, les indicateurs, les réseaux blockchain et les notions liées aux cryptomonnaies. Mes réponses restent informatives et pédagogiques.</p>
+          </article>
+        </div>
+        <div class="assistant-suggestions" aria-label="Questions proposées">
+          <button type="button" data-assistant-prompt="Quelle est la différence entre ETH et WETH ?">Différence ETH / WETH</button>
+          <button type="button" data-assistant-prompt="Comment interpréter la capitalisation et le volume sur 24 heures ?">Comprendre les indicateurs</button>
+          <button type="button" data-assistant-prompt="Quelles sont les principales données fournies par CoinGecko ?">Explorer CoinGecko</button>
+        </div>
+        <form class="assistant-form" id="assistantForm">
+          <label class="sr-only" for="assistantInput">Votre question à l'assistant OMNIA</label>
+          <textarea id="assistantInput" name="message" rows="2" maxlength="1200" placeholder="Écrivez votre question…" required disabled></textarea>
+          <button class="button button-primary assistant-send" id="assistantSend" type="submit" disabled>Envoyer ↗</button>
+        </form>
+        <p class="assistant-disclaimer">Les réponses sont fournies à titre informatif et éducatif. Pas de recommandations d'achat ou de vente, de prévisions de prix ni d'opérations financières. La conversation reste dans cette session du navigateur et n'est pas enregistrée par OMNIA.</p>
       </div>
     </section>
 
