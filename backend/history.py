@@ -1,7 +1,7 @@
 """Read-only historical snapshot endpoint for OMNIA EXCHANGE.
 
-Requires a CoinGecko Pro API key. No trading, wallet, account, or custody
-operations are exposed by this module.
+Uses the CoinGecko public/Demo API host. A Demo API key is optional but recommended.
+No trading, wallet, account, or custody operations are exposed by this module.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 
 router = APIRouter(prefix="/api/history", tags=["historical-market-data"])
-COINGECKO_HISTORY_URL = "https://pro-api.coingecko.com/api/v3/coins/{coin_id}/history"
+COINGECKO_HISTORY_URL = "https://api.coingecko.com/api/v3/coins/{coin_id}/history"
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "cardano"}
 
@@ -21,33 +21,44 @@ ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "c
 @router.get("/{coin_id}")
 async def historical_snapshot(
     coin_id: str,
-    date_value: str = Query(..., alias="date", description="Date au format YYYY-MM-DD"),
+    date_value: str = Query(..., alias="date", description="Date au format YYYY-MM-DD ou DD-MM-YYYY"),
 ) -> dict[str, Any]:
     """Return a daily UTC snapshot (price, market cap and volume), converted to MGA."""
     if coin_id not in ALLOWED_COIN_IDS:
         raise HTTPException(status_code=404, detail="Actif non disponible dans cette démonstration.")
 
     try:
-        snapshot_date = date.fromisoformat(date_value)
+        try:
+            snapshot_date = date.fromisoformat(date_value)
+        except ValueError:
+            snapshot_date = datetime.strptime(date_value, "%d-%m-%Y").date()
     except ValueError:
-        raise HTTPException(status_code=422, detail="La date doit respecter le format YYYY-MM-DD.") from None
+        raise HTTPException(
+            status_code=422,
+            detail="La date doit respecter le format YYYY-MM-DD ou DD-MM-YYYY.",
+        ) from None
 
     if snapshot_date >= datetime.now(timezone.utc).date():
-        raise HTTPException(status_code=422, detail="Choisissez une date passée.")
-
-    api_key = os.getenv("COINGECKO_PRO_API_KEY", "").strip()
-    if not api_key:
         raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "HISTORY_API_KEY_REQUIRED",
-                "message": "La consultation historique nécessite une clé CoinGecko Pro configurée côté serveur.",
-            },
+            status_code=422,
+            detail="Choisissez une date passée : l'instantané du dernier jour UTC complet est publié le lendemain après 00:50 UTC.",
         )
 
+    # Match the public/Demo API request shown in CoinGecko's example.
+    # Keep the key on the server; the endpoint can still be tried without
+    # a key, subject to CoinGecko's public rate limits and access rules.
+    api_key = (
+        os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
+        or os.getenv("COIN_GECKO_DEMO_API", "").strip()
+    )
     timeout = httpx.Timeout(12.0, connect=5.0)
-    headers = {"x-cg-pro-api-key": api_key, "accept": "application/json"}
-    params = {"date": snapshot_date.isoformat(), "localization": "false"}
+    headers = {"accept": "application/json"}
+    if api_key:
+        headers["x-cg-demo-api-key"] = api_key
+    params = {
+        "date": snapshot_date.strftime("%d-%m-%Y"),
+        "localization": "false",
+    }
 
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         try:
@@ -63,7 +74,7 @@ async def historical_snapshot(
             if status in (401, 403):
                 raise HTTPException(
                     status_code=503,
-                    detail="La clé CoinGecko ne possède pas les droits requis pour les données historiques.",
+                    detail="Accès CoinGecko refusé : vérifiez la clé Demo côté serveur et les droits du forfait.",
                 ) from None
             if status == 404:
                 raise HTTPException(status_code=404, detail="Aucune donnée historique trouvée pour cet actif et cette date.") from None
@@ -102,7 +113,7 @@ async def historical_snapshot(
             "id": payload.get("id"),
             "symbol": payload.get("symbol"),
             "name": payload.get("name"),
-            "image": (payload.get("image") or {}).get("small"),
+            "image": (payload.get("image") or {}).get("small") or (payload.get("image") or {}).get("thumb"),
         },
         "date": snapshot_date.isoformat(),
         "snapshot_time_utc": "00:00:00",
@@ -119,7 +130,7 @@ async def historical_snapshot(
             "date": fx.get("date") if fx else None,
             "provider": fx_provider,
         },
-        "source": "CoinGecko",
+        "source": "CoinGecko API v3 · endpoint /coins/{id}/history",
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": "Instantané historique informatif à 00:00 UTC. Les valeurs peuvent être révisées pendant deux jours.",
     }
