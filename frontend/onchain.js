@@ -70,7 +70,7 @@
       setText("wethMarketCapMga", "En ariary : " + money(market.market_cap_mga, "MGA", { compact: true }));
       setText("wethReserveUsd", money(market.total_reserve_usd, "USD", { compact: true }));
       setText("wethReserveMga", "En ariary : " + money(market.total_reserve_mga, "MGA", { compact: true }));
-      setText("wethLastTrade", "Dernière transaction : " + time(market.last_trade_timestamp));
+      setText("wethLastTrade", "Dernière transaction du pool : " + time(market.last_trade_timestamp));
       setText("wethNotice", payload.notice || "Données on-chain informatives.");
 
       const fetched = payload.fetched_at ? new Date(payload.fetched_at).toLocaleString("fr-FR", {
