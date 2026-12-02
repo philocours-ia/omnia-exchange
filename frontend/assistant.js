@@ -76,7 +76,7 @@
       const data = await response.json();
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "OpenAI connecté · CoinGecko Docs MCP + données publiques MCP";
+        statusNode.textContent = "Clé OpenAI configurée · ressources CoinGecko déclarées";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -153,7 +153,9 @@
       history.push({ role: "assistant", content: answer });
       while (history.length > MAX_HISTORY) history.shift();
 
-      if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
+      if (Number(completion.mcp_failures) > 0) {
+        statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
+      } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
         statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + completion.created_at;
       } else {
         statusNode.textContent = "Réponse produite par " + (completion.model || "OpenAI") + " · conversation non enregistrée";
