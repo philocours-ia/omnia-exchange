@@ -5,7 +5,8 @@ No trading, wallet, account, or custody operations are exposed by this module.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
+import logging
 import math
 from typing import Any
 
@@ -13,6 +14,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 from backend.coingecko import get_coingecko_config
 
+logger = logging.getLogger("omnia.history")
 router = APIRouter(prefix="/api/history", tags=["historical-market-data"])
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 ALLOWED_COIN_IDS = {"bitcoin", "ethereum", "tether", "solana", "binancecoin", "cardano"}
@@ -38,13 +40,28 @@ async def historical_snapshot(
             detail="La date doit respecter le format YYYY-MM-DD ou DD-MM-YYYY.",
         ) from None
 
-    if snapshot_date >= datetime.now(timezone.utc).date():
+    today_utc = datetime.now(timezone.utc).date()
+    if snapshot_date >= today_utc:
         raise HTTPException(
             status_code=422,
-            detail="Choisissez une date passée : l'instantané du dernier jour UTC complet est publié le lendemain après 00:50 UTC.",
+            detail="Choisissez une date passée : l'instantané du dernier jour UTC complet est publié après la clôture de la journée.",
         )
 
-    # Prefer the paid Pro endpoint only when a Pro key is explicitly configured.
+    # CoinGecko's Demo API only exposes historical snapshots for the previous
+    # 365 days. Reject older dates before making a request so a plan restriction
+    # is not misleadingly reported as an authentication failure.
+    if get_coingecko_config().plan == "demo":
+        oldest_demo_date = today_utc - timedelta(days=365)
+        if snapshot_date < oldest_demo_date:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Le forfait CoinGecko Demo limite l'historique aux 365 derniers jours. "
+                    f"La date la plus ancienne disponible est le {oldest_demo_date.isoformat()}."
+                ),
+            )
+
+    # Prefer the Pro endpoint only when a Pro key is explicitly configured.
     # Otherwise retain the current Demo endpoint and its Demo authentication.
     coingecko = get_coingecko_config()
     history_url = f"{coingecko.base_url}/coins/{coin_id}/history"
@@ -66,10 +83,22 @@ async def historical_snapshot(
             payload = response.json()
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
-            if status in (401, 403):
+            logger.warning(
+                "CoinGecko history request failed status=%s coin_id=%s date=%s plan=%s",
+                status,
+                coin_id,
+                snapshot_date.isoformat(),
+                coingecko.plan,
+            )
+            if status == 401:
                 raise HTTPException(
                     status_code=503,
-                    detail="Accès CoinGecko refusé : vérifiez le type de clé, le domaine API correspondant et les droits du forfait.",
+                    detail="CoinGecko a refusé l'authentification : vérifiez la clé Demo/Pro et son domaine API.",
+                ) from None
+            if status == 403:
+                raise HTTPException(
+                    status_code=503,
+                    detail="CoinGecko refuse cet accès historique pour le forfait ou les autorisations de la clé configurée.",
                 ) from None
             if status == 404:
                 raise HTTPException(status_code=404, detail="Aucune donnée historique trouvée pour cet actif et cette date.") from None
