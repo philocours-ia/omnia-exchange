@@ -22,7 +22,8 @@ Routes disponibles :
 - `GET /api/health` — état de l'API.
 - `GET /api/market` — cours publics convertis en MGA.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
-- `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).\n- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
+- `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
+- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
