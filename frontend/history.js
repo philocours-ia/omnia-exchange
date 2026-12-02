@@ -44,10 +44,13 @@
     event.preventDefault();
     const coin = document.getElementById("historyCoin").value;
     const selectedDate = dateInput.value;
-    if (!selectedDate || selectedDate > yesterdayUtc || selectedDate >= utcToday || selectedDate < dateInput.min) {
-      message.textContent = selectedDate < dateInput.min
-        ? "La date demandée dépasse la profondeur historique autorisée par le forfait CoinGecko sélectionné."
-        : "Veuillez choisir une date passée.";
+    if (!selectedDate || selectedDate > yesterdayUtc || selectedDate >= utcToday) {
+      message.textContent = "Veuillez choisir une date passée.";
+      results.hidden = true;
+      return;
+    }
+    if (dateInput.min && selectedDate < dateInput.min) {
+      message.textContent = "La date demandée dépasse la profondeur historique autorisée par le forfait CoinGecko sélectionné.";
       results.hidden = true;
       return;
     }
