@@ -20,7 +20,12 @@ from backend.assistant import (
     ConversationMessage,
 )
 from backend.coingecko import get_coingecko_config
-from backend.assets import normalize_market_asset
+from backend.assets import (
+    normalize_market_asset,
+    _normalize_coin_list,
+    _select_coin_page,
+    _merge_catalogue_with_market_data,
+)
 from backend.main import _finite_float, _read_ttl, app
 from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
 
@@ -200,6 +205,39 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
 
     def test_invalid_provider_rows_are_skipped(self) -> None:
         self.assertIsNone(normalize_market_asset({"id": "missing-fields"}, 4500.0))
+
+    def test_coin_list_normalizes_deduplicates_and_sorts_all_active_assets(self) -> None:
+        coins = _normalize_coin_list([
+            {"id": "zulu-coin", "name": "Zulu Coin", "symbol": "zulu"},
+            {"id": "alpha-coin", "name": "Alpha Coin", "symbol": "alp"},
+            {"id": "alpha-coin", "name": "Alpha Coin", "symbol": "ALP"},
+            {"id": None, "name": "Invalid", "symbol": "bad"},
+        ])
+        self.assertEqual([coin["id"] for coin in coins], ["alpha-coin", "zulu-coin"])
+        self.assertEqual(coins[0]["symbol"], "ALP")
+
+    def test_complete_coin_catalogue_is_paginated_without_truncating(self) -> None:
+        coins = [{"id": f"coin-{index}", "name": f"Coin {index}", "symbol": f"C{index}"} for index in range(1, 251)]
+        first_page = _select_coin_page(coins, 1, 100)
+        second_page = _select_coin_page(coins, 2, 100)
+        third_page = _select_coin_page(coins, 3, 100)
+        self.assertEqual(len(first_page), 100)
+        self.assertEqual(len(second_page), 100)
+        self.assertEqual(len(third_page), 50)
+        self.assertEqual(first_page[0]["id"], "coin-1")
+        self.assertEqual(third_page[-1]["id"], "coin-250")
+
+    def test_unpriced_catalogue_assets_are_preserved_in_market_merge(self) -> None:
+        catalogue = [
+            {"id": "quoted", "name": "Quoted", "symbol": "Q"},
+            {"id": "new-listing", "name": "New Listing", "symbol": "NEW"},
+        ]
+        merged = _merge_catalogue_with_market_data(
+            catalogue,
+            [{"id": "quoted", "current_price": 1.5}],
+        )
+        self.assertEqual([row["id"] for row in merged], ["quoted", "new-listing"])
+        self.assertIsNone(merged[1].get("current_price"))
 
     def test_catalogue_and_search_routes_are_registered(self) -> None:
         # Inspect FastAPI's canonical OpenAPI path map rather than relying on
