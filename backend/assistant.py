@@ -41,6 +41,41 @@ class AssistantChatRequest(BaseModel):
     history: list[ConversationMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
 
 
+def _build_input_messages(
+    history: list[ConversationMessage],
+    current_message: str,
+) -> list[dict[str, Any]]:
+    """Build a Responses transcript with role-compatible text content.
+
+    The Responses API accepts previous assistant turns as plain text (or
+    returned output items). Sending an input_text content block with role
+    assistant can be rejected with HTTP 400, even though user input_text is
+    valid. Keep user content typed and replay assistant text as a string.
+    """
+    messages: list[dict[str, Any]] = []
+    for entry in history[-MAX_HISTORY_MESSAGES:]:
+        text = entry.content.strip()
+        if not text:
+            continue
+        if entry.role == "assistant":
+            messages.append({"role": "assistant", "content": text})
+        else:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": text}],
+                }
+            )
+
+    messages.append(
+        {
+            "role": "user",
+            "content": [{"type": "input_text", "text": current_message.strip()}],
+        }
+    )
+    return messages
+
+
 def _system_instructions() -> str:
     """Build instructions at request time so the date does not go stale."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -252,22 +287,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
     if not clean_message:
         raise HTTPException(status_code=422, detail="Votre message est vide.")
 
-    input_messages: list[dict[str, Any]] = []
-    for entry in body.history[-MAX_HISTORY_MESSAGES:]:
-        text = entry.content.strip()
-        if text:
-            input_messages.append(
-                {
-                    "role": entry.role,
-                    "content": [{"type": "input_text", "text": text}],
-                }
-            )
-    input_messages.append(
-        {
-            "role": "user",
-            "content": [{"type": "input_text", "text": clean_message}],
-        }
-    )
+    input_messages = _build_input_messages(body.history, clean_message)
 
     model = os.getenv("OPENAI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "medium").strip() or "medium"
