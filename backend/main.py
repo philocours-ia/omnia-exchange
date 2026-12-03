@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.guide import router as guide_router
 from backend.telerivet import router as telerivet_router
+from backend.infobip import router as infobip_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
 from backend.assistant import router as assistant_router
@@ -519,6 +520,7 @@ app.include_router(assistant_router)
 app.include_router(assets_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
+app.include_router(infobip_router)
 
 
 @app.get("/chat", include_in_schema=False)
