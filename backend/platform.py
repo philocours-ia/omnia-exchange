@@ -41,7 +41,7 @@ async def omnia_platform_profile() -> dict[str, Any]:
         "custody_enabled": False,
         "trading_enabled": False,
         "trust_score": None,
-        "trust_score_label": "Non évalué / non répertorié par CoinGecko",
+        "trust_score_label": "Non évalué / non répertorié comme exchange",
         "trust_score_rank": None,
         "coins": len(TRACKED_ASSETS),
         "pairs": 0,
@@ -52,7 +52,7 @@ async def omnia_platform_profile() -> dict[str, Any]:
         "notice": (
             "OMNIA EXCHANGE est actuellement un prototype de consultation en lecture seule. "
             "Les cours et volumes présentés dans le tableau ci-dessous sont des données "
-            "mondiales fournies par CoinGecko, et non des transactions ou volumes propres à OMNIA. "
+            "mondiales fournies par CoinMarketCap, et non des transactions ou volumes propres à OMNIA. "
             "OMNIA n'exécute aucun ordre et ne détient aucun actif."
         ),
     }
