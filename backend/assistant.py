@@ -282,7 +282,7 @@ async def _tool_search_dex_pools(client: httpx.AsyncClient, query: str) -> dict[
             continue
         volume = attrs.get("volume_usd", {})
         pools.append({
-            "network": str(row.get("id", "")).rsplit("_", 1)[0],
+            "network": str(row.get("id", "")).split("_", 1)[0],
             "address": attrs.get("address"),
             "name": attrs.get("name"),
             "dex_id": attrs.get("dex_id"),
@@ -312,13 +312,17 @@ async def _tool_dex_ohlcv(
 ) -> dict[str, Any]:
     network = network.strip().lower()
     pool_address = pool_address.strip()
-    if not re.fullmatch(r"[a-z0-9-]{2,40}", network):
+    if not re.fullmatch(r"[a-z0-9_-]{2,40}", network):
         raise ValueError("Identifiant de réseau invalide.")
     if not re.fullmatch(r"[A-Za-z0-9x:_-]{8,120}", pool_address):
         raise ValueError("Adresse de pool invalide.")
     if timeframe not in {"minute", "hour", "day"}:
         raise ValueError("Période OHLCV invalide.")
-    aggregate = max(1, min(int(aggregate), 60))
+    allowed_aggregates = {"minute": {1, 5, 15}, "hour": {1, 4, 12}, "day": {1}}
+    aggregate = int(aggregate)
+    if aggregate not in allowed_aggregates[timeframe]:
+        allowed = ", ".join(str(value) for value in sorted(allowed_aggregates[timeframe]))
+        raise ValueError(f"Pour la période {timeframe}, les agrégations autorisées sont : {allowed}.")
     limit = max(1, min(int(limit), 500))
     url = (
         "https://api.geckoterminal.com/api/v2/networks/"
