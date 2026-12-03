@@ -4,12 +4,15 @@ from __future__ import annotations
 import math
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 
 from backend.assistant import (
     AssistantChatRequest,
+    AssistantProviderError,
+    _model_candidates,
+    generate_assistant_completion,
     _log_provider_failure,
     _mcp_tools,
     _provider_error_details,
@@ -60,6 +63,53 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         output = "\n".join(captured.output)
         self.assertNotIn(api_key, output)
         self.assertIn("[redacted-google-key]", output)
+
+    def test_assistant_model_candidates_use_primary_then_fallbacks(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GEMINI_MODEL": "gemini-3.6-flash",
+                "GEMINI_FALLBACK_MODELS": "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.8-flash",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                _model_candidates(),
+                ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
+            )
+
+    def test_assistant_completion_retries_fallback_without_partial_answer(self) -> None:
+        async def run():
+            with patch.dict(
+                os.environ,
+                {"GEMINI_MODEL": "primary", "GEMINI_FALLBACK_MODELS": "backup"},
+                clear=True,
+            ):
+                with patch(
+                    "backend.assistant._request_assistant_completion",
+                    new=AsyncMock(
+                        side_effect=[
+                            AssistantProviderError("GEMINI_RESOURCE_NOT_FOUND", "missing"),
+                            {
+                                "text": "Réponse complète.",
+                                "model": "backup",
+                                "tools_used": ["coinmarketcap"],
+                                "mcp_failures": 0,
+                            },
+                        ]
+                    ),
+                ) as request:
+                    result = await generate_assistant_completion(
+                        api_key="test-key", prompt="Analyse du BTC", total_timeout=2.0
+                    )
+                    return result, request
+
+        result, request = asyncio.run(run())
+        self.assertEqual(result["text"], "Réponse complète.")
+        self.assertEqual(result["model"], "backup")
+        self.assertTrue(result["fallback_used"])
+        self.assertEqual(result["tools_used"], ["coinmarketcap"])
+        self.assertEqual(request.await_count, 2)
 
     def test_assistant_uses_only_cmc_mcp_and_requires_a_key(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
