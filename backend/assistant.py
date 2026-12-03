@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.assets import normalize_market_asset
 from backend.coingecko import get_coingecko_config
 
 router = APIRouter(prefix="/api/assistant", tags=["omnia-assistant"])
@@ -142,22 +143,44 @@ async def _get_fx(client: httpx.AsyncClient, day: str | None = None) -> dict[str
 
 
 def _market_row(row: dict[str, Any], fx: dict[str, Any] | None) -> dict[str, Any]:
-    result = {
-        "id": row.get("id"), "name": row.get("name"), "symbol": str(row.get("symbol", "")).upper(),
-        "price_usd": row.get("current_price"), "change_24h_percent": row.get("price_change_percentage_24h"),
-        "market_cap_usd": row.get("market_cap"), "volume_24h_usd": row.get("total_volume"),
-        "high_24h_usd": row.get("high_24h"), "low_24h_usd": row.get("low_24h"),
-        "market_cap_rank": row.get("market_cap_rank"), "last_updated": row.get("last_updated"),
-    }
+    """Return a consistent market row and suppress unverified/stale prices."""
     rate = fx.get("rate") if isinstance(fx, dict) else None
-    if isinstance(rate, (int, float)) and rate > 0:
-        for key, source in (("price_mga", "price_usd"), ("market_cap_mga", "market_cap_usd"),
-                            ("volume_24h_mga", "volume_24h_usd"), ("high_24h_mga", "high_24h_usd"),
-                            ("low_24h_mga", "low_24h_usd")):
-            value = result[source]
-            result[key] = value * rate if isinstance(value, (int, float)) else None
-        result["usd_mga_rate"], result["fx_date"], result["fx_provider"] = rate, fx.get("date"), fx.get("provider")
-    return result
+    normalized = normalize_market_asset(row, rate)
+    if normalized is None:
+        return {
+            "id": row.get("id"),
+            "name": row.get("name"),
+            "symbol": str(row.get("symbol", "")).upper(),
+            "price_available": False,
+            "quote_status": "unverified",
+            "last_updated": row.get("last_updated"),
+        }
+
+    fresh = bool(normalized.get("price_available"))
+    return {
+        "id": normalized["id"],
+        "name": normalized["name"],
+        "symbol": normalized["symbol"],
+        "price_usd": normalized["price_usd"],
+        "price_mga": normalized["price_mga"],
+        "change_24h_percent": normalized["change_24h"],
+        "market_cap_usd": row.get("market_cap") if fresh else None,
+        "market_cap_mga": normalized["market_cap_mga"],
+        "volume_24h_usd": row.get("total_volume") if fresh else None,
+        "volume_24h_mga": normalized["volume_24h_mga"],
+        "high_24h_usd": row.get("high_24h") if fresh else None,
+        "low_24h_usd": row.get("low_24h") if fresh else None,
+        "high_24h_mga": normalized["high_24h"],
+        "low_24h_mga": normalized["low_24h"],
+        "market_cap_rank": normalized["market_cap_rank"],
+        "last_updated": normalized["last_updated"],
+        "quote_status": normalized["quote_status"],
+        "quote_age_seconds": normalized["quote_age_seconds"],
+        "price_available": normalized["price_available"],
+        "usd_mga_rate": rate,
+        "fx_date": fx.get("date") if fx else None,
+        "fx_provider": fx.get("provider") if fx else None,
+    }
 
 
 async def _tool_market_overview(client: httpx.AsyncClient) -> dict[str, Any]:
@@ -194,6 +217,7 @@ async def _tool_search_assets(client: httpx.AsyncClient, query: str) -> dict[str
     assets = [_market_row(by_id[coin["id"]], fx) if coin["id"] in by_id else {
         "id": coin["id"], "name": coin.get("name"), "symbol": str(coin.get("symbol", "")).upper(),
         "market_cap_rank": coin.get("market_cap_rank"), "price_available": False,
+        "quote_status": "unverified",
     } for coin in chosen]
     return {"source": "CoinGecko Search + /coins/markets", "query": query,
             "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "exchange_rate": fx, "assets": assets}
@@ -389,10 +413,11 @@ async def _execute_tool(client: httpx.AsyncClient, name: str, arguments: Any) ->
         return {"error": "UNKNOWN_FUNCTION", "message": "Fonction non autorisée."}
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        logger.warning("CoinGecko assistant tool failed name=%s status=%s", name, status)
-        return {"error": "DATA_PROVIDER_ERROR", "message": f"CoinGecko n'a pas fourni la donnée demandée (HTTP {status})."}
+        logger.warning("Market-data assistant tool failed name=%s status=%s", name, status)
+        provider = "GeckoTerminal" if name in {"search_dex_pools", "get_dex_pool_ohlcv"} else "CoinGecko"
+        return {"error": "DATA_PROVIDER_ERROR", "message": f"{provider} n'a pas fourni la donnée demandée (HTTP {status})."}
     except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        logger.warning("CoinGecko assistant tool failed name=%s error_type=%s", name, type(exc).__name__)
+        logger.warning("Market-data assistant tool failed name=%s error_type=%s", name, type(exc).__name__)
         return {"error": "DATA_UNAVAILABLE", "message": "La donnée demandée est momentanément indisponible ou invalide."}
 
 
@@ -476,7 +501,7 @@ async def assistant_status() -> dict[str, Any]:
             "data_provider": "CoinGecko + GeckoTerminal REST APIs",
             "data_tools": ["Marché", "Recherche d'actifs", "Historique", "WETH on-chain", "Pools DEX", "Historique OHLCV"],
             "conversation_storage": "disabled", "google_interactions_store": False,
-            "streaming": True,
+            "streaming": False, "transport": "server-sent events",
             "notice": ("Gemini configuré · mode sans stockage activé. Les étapes de conversation restent uniquement dans la mémoire de cette page."
                        if configured else "Ajoutez GEMINI_API_KEY dans les variables d'environnement Vercel pour activer l'assistant.")}
 
@@ -502,6 +527,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
                 answer, call_count = "", 0
+            data_source_failures = 0
                 for round_index in range(MAX_TOOL_ROUNDS + 1):
                     response = None
                     for attempt in range(MAX_RETRIES + 1):
@@ -539,6 +565,8 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                         if not name or not call_id:
                             raise ValueError("Google returned an incomplete function call.")
                         output = await _execute_tool(client, name, _parse_arguments(call))
+                        if isinstance(output, dict) and output.get("error"):
+                            data_source_failures += 1
                         tools_used.add(name)
                         call_count += 1
                         fn_result = {"type": "function_result", "name": name, "call_id": call_id,
@@ -549,7 +577,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                     yield _sse("error", {"code": "GEMINI_EMPTY_RESPONSE", "message": "Le moteur n'a retourné aucun texte exploitable. Veuillez réessayer."})
                     return
                 yield _sse("delta", {"delta": answer})
-                yield _sse("done", {"model": _model_id(), "tools_used": sorted(tools_used), "data_source_failures": 0,
+                yield _sse("done", {"model": _model_id(), "tools_used": sorted(tools_used), "data_source_failures": data_source_failures,
                                     "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                     "conversation_storage": "disabled", "history_steps": turn_steps})
         except httpx.TimeoutException:
