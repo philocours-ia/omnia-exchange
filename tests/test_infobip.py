@@ -74,6 +74,7 @@ class InfobipTests(unittest.TestCase):
         self.assertEqual(call["url"], "https://example.api.infobip.com/2fa/2/pin")
         self.assertEqual(call["headers"]["Authorization"], "App test-infobip-key")
         self.assertEqual(call["json"]["to"], "261340000000")
+        self.assertEqual(call["json"]["from"], "InfoSMS")
 
     def test_rejects_local_number_without_country_code(self) -> None:
         response = self.client.post(
