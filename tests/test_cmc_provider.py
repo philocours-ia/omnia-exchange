@@ -18,6 +18,7 @@ from backend.cmc import (
     cmc_history_supported,
     cmc_mcp_tool,
     fetch_historical,
+    fetch_historical_series,
     fetch_quotes,
     get_cmc_config,
     normalize_cmc_asset,
@@ -221,20 +222,12 @@ class CmcTransportTests(unittest.TestCase):
             asyncio.run(run())
         self.assertEqual(ctx.exception.code, "CMC_API_ERROR")
 
-    def test_partial_market_response_falls_back(self) -> None:
+    def test_empty_cmc_market_listings_fail_without_fallback(self) -> None:
         from backend.main import fetch_cmc_market_payload
 
         def handler(request: httpx.Request) -> httpx.Response:
-            return _json(
-                200,
-                {
-                    "status": {"error_code": 0},
-                    "data": {
-                        "1": _quote_row(1, "bitcoin", "BTC", "Bitcoin", 50000.0),
-                        "1027": _quote_row(1027, "ethereum", "ETH", "Ethereum", 3000.0),
-                    },
-                },
-            )
+            self.assertEqual(request.url.path, "/v3/cryptocurrency/listings/latest")
+            return _json(200, {"status": {"error_code": 0, "total_count": 0}, "data": []})
 
         async def run() -> None:
             async with _client(handler) as client:
@@ -245,7 +238,7 @@ class CmcTransportTests(unittest.TestCase):
 
         with self.assertRaises(CmcError) as ctx:
             asyncio.run(run())
-        self.assertEqual(ctx.exception.code, "CMC_PARTIAL_RESPONSE")
+        self.assertEqual(ctx.exception.code, "CMC_EMPTY_MARKET")
 
     def test_historical_snapshot_is_built_from_daily_open(self) -> None:
         from backend.history import _cmc_history_snapshot
@@ -308,7 +301,7 @@ class CmcTransportTests(unittest.TestCase):
         self.assertEqual(snapshot["market_data"]["price_usd"], 100.0)
         self.assertEqual(snapshot["market_data"]["price_mga"], 450000.0)
         self.assertEqual(snapshot["exchange_rate"]["usd_mga"], 4500.0)
-        self.assertEqual(snapshot["fallback_provider"], "coingecko")
+        self.assertIsNone(snapshot["fallback_provider"])
 
     def test_fetch_historical_returns_metadata_and_quote(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
@@ -343,72 +336,108 @@ class CmcTransportTests(unittest.TestCase):
         self.assertEqual(quote["quote"]["USD"]["open"], 1)
 
 
-class CmcFallbackTests(unittest.TestCase):
+class CmcOnlyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = patch.dict(os.environ, {}, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def test_market_payload_uses_coingecko_without_a_key(self) -> None:
-        from backend import main
+    def test_market_payload_requires_cmc_key(self) -> None:
+        from backend.main import fetch_market_payload
 
-        sentinel = {"provider": "CoinGecko", "provider_mode": "coingecko"}
-        with patch.object(
-            main,
-            "fetch_coingecko_market_payload",
-            new=AsyncMock(return_value=sentinel),
-        ) as fallback:
-            async def run() -> dict:
-                async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: _json(500, {}))) as client:
-                    return await main.fetch_market_payload(client)
+        async def run():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: _json(500, {}))) as client:
+                return await fetch_market_payload(client)
 
-            result = asyncio.run(run())
-        self.assertEqual(result, sentinel)
-        self.assertEqual(fallback.await_count, 1)
+        with self.assertRaises(CmcError) as ctx:
+            asyncio.run(run())
+        self.assertEqual(ctx.exception.code, "CMC_NOT_CONFIGURED")
 
-    def test_market_payload_falls_back_when_cmc_fails(self) -> None:
+    def test_market_payload_propagates_cmc_failure_without_fallback(self) -> None:
         from backend import main
 
         os.environ["CMC_API_KEY"] = "test-key"
-        sentinel = {"provider": "CoinGecko", "provider_mode": "coingecko"}
 
         async def failing_cmc(client, config):
             raise CmcError(429, "CMC_RATE_LIMIT", "limited")
 
-        with patch.object(main, "fetch_cmc_market_payload", new=failing_cmc), patch.object(
-            main,
-            "fetch_coingecko_market_payload",
-            new=AsyncMock(return_value=sentinel),
-        ) as fallback:
-            async def run() -> dict:
+        with patch.object(main, "fetch_cmc_market_payload", new=failing_cmc):
+            async def run():
                 async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: _json(500, {}))) as client:
                     return await main.fetch_market_payload(client)
 
-            result = asyncio.run(run())
-        self.assertEqual(result, sentinel)
-        self.assertEqual(fallback.await_count, 1)
+            with self.assertRaises(CmcError) as ctx:
+                asyncio.run(run())
+        self.assertEqual(ctx.exception.code, "CMC_RATE_LIMIT")
 
     def test_status_reports_cmc_without_exposing_the_key(self) -> None:
-        from backend.main import coingecko_status
+        from backend.main import market_provider_status
 
         os.environ["CMC_API_KEY"] = "super-secret-key"
-        payload = asyncio.run(coingecko_status())
+        payload = asyncio.run(market_provider_status())
         serialized = json.dumps(payload)
         self.assertEqual(payload["mode"], "cmc")
         self.assertEqual(payload["provider"], "CoinMarketCap")
         self.assertEqual(payload["plan"], "basic")
-        self.assertEqual(payload["fallback_provider"], "coingecko")
-        self.assertEqual(payload["history_limit_days"], 365)
-        self.assertNotIn("super-secret-key", serialized)
-        self.assertNotIn("test-key", serialized)
-
-    def test_status_reports_coingecko_without_a_cmc_key(self) -> None:
-        from backend.main import coingecko_status
-
-        payload = asyncio.run(coingecko_status())
-        self.assertEqual(payload["mode"], "coingecko")
         self.assertIsNone(payload["fallback_provider"])
-        self.assertEqual(payload["provider_order"], ["coingecko"])
+        self.assertEqual(payload["provider_order"], ["coinmarketcap"])
+        self.assertNotIn("super-secret-key", serialized)
+        self.assertEqual(payload["readiness"], "configured_unverified")
+
+    def test_status_fails_closed_without_cmc_key(self) -> None:
+        from backend.main import market_provider_status
+
+        payload = asyncio.run(market_provider_status())
+        self.assertEqual(payload["provider"], "CoinMarketCap")
+        self.assertFalse(payload["configured"])
+        self.assertIsNone(payload["fallback_provider"])
+        self.assertEqual(payload["provider_order"], ["coinmarketcap"])
+        self.assertEqual(payload["readiness"], "not_configured")
+
+
+class CmcHistoricalSeriesTests(unittest.TestCase):
+    def test_fetch_historical_series_returns_real_cmc_points(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/v3/cryptocurrency/quotes/historical")
+            self.assertEqual(request.url.params.get("count"), "2")
+            return _json(
+                200,
+                {
+                    "status": {"error_code": 0},
+                    "data": {
+                        "1": {
+                            "id": 1,
+                            "slug": "bitcoin",
+                            "name": "Bitcoin",
+                            "symbol": "BTC",
+                            "quotes": [
+                                {
+                                    "timestamp": "2026-12-01T00:00:00.000Z",
+                                    "quote": {"USD": {"price": 100.0}},
+                                },
+                                {
+                                    "timestamp": "2026-12-02T00:00:00.000Z",
+                                    "quote": {"USD": {"price": 101.0}},
+                                },
+                            ],
+                        }
+                    },
+                },
+            )
+
+        async def run():
+            async with _client(handler) as client:
+                return await fetch_historical_series(
+                    client,
+                    CmcConfig(cmc.DEFAULT_API_HOST, "test-key", "basic"),
+                    1,
+                    count=2,
+                    interval="daily",
+                )
+
+        coin, quotes = asyncio.run(run())
+        self.assertEqual(coin["slug"], "bitcoin")
+        self.assertEqual([item["quote"]["USD"]["price"] for item in quotes], [100.0, 101.0])
 
 
 if __name__ == "__main__":
