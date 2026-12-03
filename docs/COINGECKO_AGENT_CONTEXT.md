@@ -49,25 +49,37 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 
 ## Architecture applicative
 
-- FastAPI conserve les clés et relaie les requêtes côté serveur.
-- L'agent géré Google Antigravity est appelé via Gemini Interactions API ; les réponses sont transmises en streaming et `store: false` est demandé.
-- Les règles métier et de sécurité sont montées dans l'environnement distant sous `/workspace/AGENTS.md`.
-- CoinGecko Docs MCP et CoinGecko API MCP sont connectés comme outils distants de l'agent Antigravity, en lecture seule.
-- L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
-- Les secrets sont configurés dans Vercel comme variables Secret, jamais dans le dépôt.
+- FastAPI conserve les clés fournisseur et relaie les requêtes Gemini et les consultations CoinGecko côté serveur.
+- L'assistant utilise directement Gemini Interactions API avec le modèle `gemini-4-carbon` par défaut.
+- Chaque requête de génération envoie explicitement `store: false` : aucun objet Interaction n'est enregistré dans le stockage serveur de cette API.
+- Le navigateur conserve les étapes complètes (`user_input`, `thought`, `function_call`, `function_result`, `model_output`) dans la mémoire JavaScript de la page, puis renvoie cet historique à chaque nouveau tour. Un rechargement efface cet historique.
+- OMNIA n'enregistre pas les conversations dans une base de données ou un stockage de session. Les messages sont cependant transmis à Google pour générer les réponses ; `store: false` désactive la persistance côté API Interactions, et non la transmission au fournisseur.
+- Les secrets sont configurés dans Vercel comme variables Secret, jamais dans le dépôt ou le frontend.
 
 ## Modèle API et configuration
 
-L'agent géré par défaut est `antigravity-preview-09-2026`. Google gère le modèle sous-jacent de l'agent ; OMNIA ne fixe donc plus `GEMINI_MODEL`. Les variables suivantes peuvent être adaptées côté Vercel :
+Le modèle par défaut est `gemini-4-carbon`, compatible avec les interactions stateless. La variable `GEMINI_MODEL` peut définir un autre identifiant de modèle autorisé pour le projet. Chaque appel réitère le prompt système, les déclarations de fonctions, l'historique complet et `store: false`.
 
-- `GEMINI_AGENT` : identifiant de l'agent géré, par défaut `antigravity-preview-09-2026`.
-- `COINGECKO_DOCS_MCP_URL` : URL du serveur Docs MCP.
-- `COINGECKO_API_MCP_URL` : URL du serveur API MCP.
+La variable obligatoire est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Secret dans Vercel, uniquement côté serveur. Elle ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
 
-La variable secrète obligatoire pour activer l'assistant est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Secret dans Vercel, uniquement côté serveur, et ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
+Les fonctions de données déclarées sont limitées à :
+- `get_market_overview` — indicateurs publics des six actifs mis en avant.
+- `search_crypto_assets` — recherche d'actifs et consultation de leurs indicateurs.
+- `get_historical_snapshot` — instantané historique d'un actif.
+- `get_weth_onchain_snapshot` — instantané public WETH sur Ethereum.
+
+Ces fonctions utilisent uniquement des requêtes HTTP GET vers les API CoinGecko et Frankfurter. Le modèle ne dispose d'aucune fonction d'écriture ou d'action financière. Les routes REST du site et les fonctions de l'assistant ne réalisent aucun ordre, achat, vente, dépôt, retrait, signature ou transfert.
+
+Variables Vercel relatives à l'assistant :
+- `GEMINI_API_KEY` — secret obligatoire.
+- `GEMINI_MODEL` — facultative, valeur par défaut `gemini-4-carbon`.
+
+Les variables CoinGecko existantes restent indépendantes : `COINGECKO_PRO_API_KEY` (prioritaire) et `COINGECKO_DEMO_API_KEY). Le backend choisit automatiquement le domaine et l'en-tête correspondants. Le modèle ne reçoit jamais la valeur des secrets.
+
+La version sans stockage ne connecte ni Antigravity géré ni serveur MCP distant. L'assistant peut expliquer les notions CoinGecko générales, mais ne prétend pas faire une recherche documentaire en direct, car aucun outil de documentation n'est connecté.
 
 ## Configuration Antigravity locale et déploiement Vercel
 
-Le bloc `agent_servers` qui contient `agy_acp_server.exe` configure un processus Antigravity ACP démarré localement par un éditeur compatible. Il dépend d'un exécutable Windows et d'une session locale ; Vercel ne peut pas exécuter ce chemin. OMNIA utilise à la place l'agent Antigravity géré de Google, appelé par HTTPS via l'API Interactions.
+Le bloc local `agent_servers` qui contient `agy_acp_server.exe` configure un processus Antigravity ACP démarré sur l'ordinateur par un éditeur compatible. Il dépend d'un exécutable Windows et d'une session locale ; Vercel ne peut pas exécuter ce chemin. Cette configuration locale n'est pas utilisée par OMNIA EXCHANGE en production : le backend communique directement avec Gemini Interactions API.
 
-Les serveurs MCP distants de l'agent géré nécessitent un transport Streamable HTTP. Le transport MCP SSE n'est pas pris en charge par Antigravity. Le nom de chaque serveur doit rester en minuscules, avec chiffres ou tirets bas. En cas de surcharge transitoire HTTP 502/503/504, le backend tente une seconde requête courte ; les erreurs de quota et d'autorisation sont retournées sans boucle de retry.
+Les erreurs réseau transitoires HTTP 502/503/504 font l'objet d'une unique nouvelle tentative courte. Les erreurs de quota, d'autorisation et de données non disponibles sont signalées explicitement.
