@@ -1,8 +1,7 @@
-"""Dynamic, read-only CoinGecko asset catalogue for OMNIA EXCHANGE.
+"""Dynamic, read-only asset catalogue for OMNIA EXCHANGE.
 
-The catalogue is provider-driven: no coin IDs are hard-coded. Market pages are
-fetched on demand and cached briefly; searches resolve by CoinGecko ID, name or
-symbol. New listings become visible when CoinGecko indexes them.
+CoinMarketCap serves listings and search when configured; CoinGecko remains the
+automatic fallback. No coin IDs are hard-coded and pages are cached briefly.
 """
 from __future__ import annotations
 
@@ -14,6 +13,16 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Response
 
+from backend.cmc import (
+    MAX_LISTINGS,
+    CmcConfig,
+    CmcError,
+    fetch_all_map,
+    fetch_listings,
+    fetch_quotes,
+    get_cmc_config,
+    normalize_cmc_asset,
+)
 from backend.coingecko import get_coingecko_config
 
 logger = logging.getLogger("omnia.assets")
@@ -120,6 +129,7 @@ def _make_result(
     has_more: bool,
     mode: str,
     total: int | None = None,
+    provider_plan: str | None = None,
 ) -> dict[str, Any]:
     rate = _number(fx.get("rate")) if isinstance(fx, dict) else None
     items = [item for row in rows if (item := normalize_market_asset(row, rate)) is not None]
@@ -136,6 +146,10 @@ def _make_result(
         "fx_date": fx.get("date") if fx else None,
         "fx_provider": fx.get("provider") if fx else None,
         "source": "CoinGecko",
+        "provider": "CoinGecko",
+        "provider_mode": "coingecko",
+        "provider_plan": provider_plan,
+        "fallback_provider": None,
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "notice": (
             "Catalogue dynamique CoinGecko. Les actifs sont ajoutés automatiquement "
@@ -143,6 +157,161 @@ def _make_result(
             "Les cours absents restent non renseignés."
         ),
     }
+
+
+def _make_cmc_result(
+    rows: list[dict[str, Any]],
+    fx: dict[str, Any] | None,
+    *,
+    page: int,
+    per_page: int,
+    has_more: bool,
+    mode: str,
+    total: int | None = None,
+    config: CmcConfig,
+) -> dict[str, Any]:
+    rate = _number(fx.get("rate")) if isinstance(fx, dict) else None
+    items = [item for row in rows if (item := normalize_cmc_asset(row, rate)) is not None]
+    return {
+        "items": items,
+        "page": page,
+        "per_page": per_page,
+        "count": len(items),
+        "total": total,
+        "has_more": has_more,
+        "mode": mode,
+        "quote_currency": "MGA" if rate is not None else "USD",
+        "usd_mga_rate": rate,
+        "fx_date": fx.get("date") if fx else None,
+        "fx_provider": fx.get("provider") if fx else None,
+        "source": "CoinMarketCap",
+        "provider": "CoinMarketCap",
+        "provider_mode": "cmc",
+        "provider_plan": config.plan,
+        "fallback_provider": "coingecko",
+        "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "notice": (
+            "Catalogue CoinMarketCap, trié par capitalisation. Les actifs sans cotation "
+            "restent visibles avec des valeurs non renseignées. La conversion MGA utilise "
+            "un taux de référence Frankfurter daté."
+        ),
+    }
+
+
+def _search_cmc_catalogue(
+    catalogue: list[dict[str, Any]],
+    query: str,
+) -> list[dict[str, Any]]:
+    """Filter the cached CMC map locally and rank exact matches first."""
+    needle = query.casefold()
+    scored: list[tuple[int, int, str, dict[str, Any]]] = []
+    for row in catalogue:
+        name = str(row.get("name", ""))
+        symbol = str(row.get("symbol", ""))
+        slug = str(row.get("slug", ""))
+        haystack = (name + " " + symbol + " " + slug).casefold()
+        if needle not in haystack:
+            continue
+        if needle in {name.casefold(), symbol.casefold(), slug.casefold()}:
+            rank = 0
+        elif any(value.casefold().startswith(needle) for value in (name, symbol, slug)):
+            rank = 1
+        else:
+            rank = 2
+        try:
+            cmc_rank = int(row.get("cmc_rank"))
+        except (TypeError, ValueError):
+            cmc_rank = 10**9
+        scored.append((rank, cmc_rank, name.casefold(), row))
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in scored[:MAX_SEARCH_RESULTS]]
+
+
+async def _list_assets_cmc(
+    response: Response,
+    config: CmcConfig,
+    *,
+    page: int,
+    per_page: int,
+    query: str,
+) -> dict[str, Any]:
+    """Serve the catalogue from CMC listings or its cached ID map for search."""
+    timeout = HTTP_TIMEOUT
+    if query:
+        cache_key = "cmc:" + query.casefold()
+        cached = _cache_get(_search_cache, cache_key)
+        if cached is not None:
+            response.headers["Cache-Control"] = "public, s-maxage=180, stale-while-revalidate=300"
+            return cached
+
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            catalogue = await fetch_all_map(client, config)
+            matches = _search_cmc_catalogue(catalogue, query)
+            ids = [row.get("id") for row in matches if row.get("id") is not None]
+            quotes = await fetch_quotes(client, config, ids=ids) if ids else []
+            by_id = {row.get("id"): row for row in quotes}
+            merged = []
+            for row in matches:
+                combined = dict(row)
+                quote = by_id.get(row.get("id"))
+                if isinstance(quote, dict):
+                    combined.update(quote)
+                merged.append(combined)
+            fx = await _get_fx_reference(client)
+            result = _make_cmc_result(
+                merged,
+                fx,
+                page=1,
+                per_page=len(merged),
+                has_more=False,
+                mode="search",
+                total=len(matches),
+                config=config,
+            )
+
+        _cache_put(_search_cache, cache_key, result, SEARCH_TTL_SECONDS)
+        response.headers["Cache-Control"] = "public, s-maxage=180, stale-while-revalidate=300"
+        return result
+
+    cache_key = f"cmc:{page}:{per_page}"
+    cached = _cache_get(_market_cache, cache_key)
+    if cached is not None:
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+        return cached
+
+    start = (page - 1) * per_page + 1
+    if start > MAX_LISTINGS:
+        result = _make_cmc_result(
+            [],
+            None,
+            page=page,
+            per_page=per_page,
+            has_more=False,
+            mode="catalogue",
+            total=MAX_LISTINGS,
+            config=config,
+        )
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+        return result
+
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        rows, total = await fetch_listings(client, config, start=start, limit=per_page)
+        total = min(total, MAX_LISTINGS)
+        fx = await _get_fx_reference(client)
+        result = _make_cmc_result(
+            rows,
+            fx,
+            page=page,
+            per_page=per_page,
+            has_more=(page * per_page) < total,
+            mode="catalogue",
+            total=total,
+            config=config,
+        )
+
+    _cache_put(_market_cache, cache_key, result, MARKET_TTL_SECONDS)
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+    return result
 
 
 def _cache_get(cache: dict[str, tuple[float, dict[str, Any]]], key: str) -> dict[str, Any] | None:
@@ -273,6 +442,23 @@ async def list_assets(
     config = get_coingecko_config()
     timeout = HTTP_TIMEOUT
     query = (q or "").strip()
+    cmc = get_cmc_config()
+
+    if cmc.active:
+        try:
+            return await _list_assets_cmc(
+                response,
+                cmc,
+                page=page,
+                per_page=per_page,
+                query=query,
+            )
+        except CmcError as exc:
+            logger.warning(
+                "CoinMarketCap catalogue unavailable; falling back to CoinGecko code=%s status=%s",
+                exc.code,
+                exc.status_code,
+            )
 
     if query:
         cache_key = query.casefold()
@@ -336,6 +522,7 @@ async def list_assets(
                     has_more=False,
                     mode="search",
                     total=len(ordered_rows),
+                    provider_plan=config.plan,
                 )
             except httpx.HTTPStatusError as exc:
                 raise _provider_http_error(exc) from None
@@ -393,6 +580,7 @@ async def list_assets(
                 has_more=(page * per_page) < len(coin_catalogue),
                 mode="catalogue",
                 total=len(coin_catalogue),
+                provider_plan=config.plan,
             )
         except httpx.HTTPStatusError as exc:
             raise _provider_http_error(exc) from None

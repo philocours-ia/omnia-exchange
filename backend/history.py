@@ -1,7 +1,7 @@
 """Read-only historical snapshot endpoint for OMNIA EXCHANGE.
 
-Uses the CoinGecko public/Demo API host. A Demo API key is optional but recommended.
-No trading, wallet, account, or custody operations are exposed by this module.
+CoinMarketCap serves the daily snapshot when configured; CoinGecko remains the
+automatic fallback. No trading, wallet, account, or custody operations are exposed.
 """
 from __future__ import annotations
 
@@ -13,6 +13,14 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
+from backend.cmc import (
+    CmcConfig,
+    CmcError,
+    cmc_history_supported,
+    fetch_historical,
+    get_cmc_config,
+    resolve_cmc_id,
+)
 from backend.coingecko import get_coingecko_config
 
 logger = logging.getLogger("omnia.history")
@@ -42,6 +50,118 @@ def _validate_snapshot_date(snapshot_date: date, today_utc: date, plan: str) -> 
             )
 
 
+def _number(value: Any) -> float | None:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
+async def _fetch_fx_reference(
+    client: httpx.AsyncClient,
+    snapshot_date: date,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Fetch the dated USD/MGA reference, preferring BFM over the blended rate."""
+    attempts = (
+        ({"providers": "BFM", "date": snapshot_date.isoformat()}, "BFM"),
+        ({"date": snapshot_date.isoformat()}, "Frankfurter blend"),
+    )
+    for params, provider in attempts:
+        try:
+            response = await client.get(FX_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid USD/MGA provider response.")
+            rate = _number(payload.get("rate"))
+            if rate is None or rate <= 0:
+                raise ValueError("Invalid USD/MGA reference rate.")
+            return payload, provider
+        except (httpx.HTTPError, ValueError):
+            continue
+    return None, None
+
+
+async def _cmc_history_snapshot(
+    client: httpx.AsyncClient,
+    cmc: CmcConfig,
+    coin_id: str,
+    snapshot_date: date,
+) -> dict[str, Any] | None:
+    """Build one daily snapshot from CoinMarketCap quotes/historical."""
+    cmc_id = await resolve_cmc_id(client, cmc, coin_id)
+    if cmc_id is None:
+        return None
+
+    coin, quote = await fetch_historical(client, cmc, cmc_id, snapshot_date)
+    if not isinstance(quote, dict):
+        return None
+
+    quote_block = quote.get("quote")
+    usd = quote_block.get("USD") if isinstance(quote_block, dict) else {}
+    if not isinstance(usd, dict):
+        usd = {}
+
+    price_usd = _number(usd.get("open"))
+    basis = "open"
+    if price_usd is None or price_usd <= 0:
+        price_usd = _number(usd.get("close"))
+        basis = "close"
+    if price_usd is None or price_usd <= 0:
+        price_usd = _number(usd.get("price"))
+        basis = "close"
+    if price_usd is None or price_usd <= 0:
+        return None
+
+    market_cap_usd = _number(usd.get("market_cap"))
+    volume_24h_usd = _number(usd.get("volume_24h"))
+    fx, fx_provider = await _fetch_fx_reference(client, snapshot_date)
+    rate = _number(fx.get("rate")) if fx else None
+    if rate is not None and rate <= 0:
+        rate = None
+
+    def converted(value: float | None) -> float | None:
+        return value * rate if value is not None and rate is not None else None
+
+    metadata = coin if isinstance(coin, dict) else {}
+    return {
+        "coin": {
+            "id": metadata.get("slug") or coin_id,
+            "symbol": metadata.get("symbol"),
+            "name": metadata.get("name"),
+            "image": None,
+        },
+        "date": snapshot_date.isoformat(),
+        "snapshot_time_utc": "00:00:00" if basis == "open" else "23:59:59",
+        "price_basis": basis,
+        "market_data": {
+            "price_usd": price_usd,
+            "market_cap_usd": market_cap_usd,
+            "volume_24h_usd": volume_24h_usd,
+            "price_mga": converted(price_usd),
+            "market_cap_mga": converted(market_cap_usd),
+            "volume_24h_mga": converted(volume_24h_usd),
+        },
+        "exchange_rate": {
+            "usd_mga": rate,
+            "date": fx.get("date") if fx else None,
+            "provider": fx_provider,
+        },
+        "source": "CoinMarketCap API v3 · /v3/cryptocurrency/quotes/historical",
+        "provider": "CoinMarketCap",
+        "provider_plan": cmc.plan,
+        "provider_mode": "cmc",
+        "fallback_provider": "coingecko",
+        "coingecko_api_plan": get_coingecko_config().plan,
+        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "notice": (
+            "Instantané quotidien informatif issu de CoinMarketCap."
+            + (" Valeur d'ouverture à 00:00 UTC." if basis == "open" else " Valeur de clôture de la journée UTC.")
+        ),
+    }
+
+
 @router.get("/{coin_id}")
 async def historical_snapshot(
     coin_id: str,
@@ -49,7 +169,7 @@ async def historical_snapshot(
 ) -> dict[str, Any]:
     """Return a daily UTC snapshot (price, market cap and volume), converted to MGA."""
     if not COIN_ID_PATTERN.fullmatch(coin_id):
-        raise HTTPException(status_code=404, detail="Identifiant CoinGecko invalide.")
+        raise HTTPException(status_code=404, detail="Identifiant d'actif invalide.")
 
     try:
         try:
@@ -63,8 +183,14 @@ async def historical_snapshot(
         ) from None
 
     today_utc = datetime.now(timezone.utc).date()
+    if snapshot_date >= today_utc:
+        raise HTTPException(
+            status_code=422,
+            detail="Choisissez une date passée : l'instantané du jour UTC en cours n'est pas encore complet.",
+        )
+
     coingecko = get_coingecko_config()
-    _validate_snapshot_date(snapshot_date, today_utc, coingecko.plan)
+    cmc = get_cmc_config()
 
     # Prefer the Pro endpoint only when a Pro key is explicitly configured.
     # Otherwise retain the current Demo endpoint and its Demo authentication.
@@ -77,6 +203,24 @@ async def historical_snapshot(
     }
 
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        if cmc.active and cmc_history_supported(snapshot_date, today_utc, cmc):
+            try:
+                snapshot = await _cmc_history_snapshot(client, cmc, coin_id, snapshot_date)
+            except CmcError as exc:
+                logger.warning(
+                    "CoinMarketCap history failed status=%s code=%s coin_id=%s date=%s plan=%s",
+                    exc.status_code,
+                    exc.code,
+                    coin_id,
+                    snapshot_date.isoformat(),
+                    cmc.plan,
+                )
+                snapshot = None
+            if snapshot is not None:
+                return snapshot
+
+        _validate_snapshot_date(snapshot_date, today_utc, coingecko.plan)
+
         try:
             response = await client.get(
                 history_url,
@@ -114,30 +258,7 @@ async def historical_snapshot(
         except (httpx.HTTPError, ValueError):
             raise HTTPException(status_code=502, detail="Impossible de joindre CoinGecko pour le moment.") from None
 
-        try:
-            fx_response = await client.get(FX_URL, params={"providers": "BFM", "date": snapshot_date.isoformat()})
-            fx_response.raise_for_status()
-            fx = fx_response.json()
-            if not isinstance(fx, dict):
-                raise ValueError("Invalid USD/MGA provider response.")
-            fx_rate = float(fx.get("rate"))
-            if not math.isfinite(fx_rate) or fx_rate <= 0:
-                raise ValueError("Invalid USD/MGA reference rate.")
-            fx_provider = "BFM"
-        except (httpx.HTTPError, ValueError):
-            try:
-                fx_response = await client.get(FX_URL, params={"date": snapshot_date.isoformat()})
-                fx_response.raise_for_status()
-                fx = fx_response.json()
-                if not isinstance(fx, dict):
-                    raise ValueError("Invalid USD/MGA provider response.")
-                fx_rate = float(fx.get("rate"))
-                if not math.isfinite(fx_rate) or fx_rate <= 0:
-                    raise ValueError("Invalid USD/MGA reference rate.")
-                fx_provider = "Frankfurter blend"
-            except (httpx.HTTPError, ValueError):
-                fx = None
-                fx_provider = None
+        fx, fx_provider = await _fetch_fx_reference(client, snapshot_date)
 
     if not isinstance(payload, dict):
         raise HTTPException(status_code=502, detail="CoinGecko a retourné une réponse historique invalide.")
@@ -197,6 +318,10 @@ async def historical_snapshot(
             "provider": fx_provider,
         },
         "source": "CoinGecko API v3 · endpoint /coins/{id}/history",
+        "provider": "CoinGecko",
+        "provider_mode": "coingecko",
+        "provider_plan": coingecko.plan,
+        "fallback_provider": None,
         "coingecko_api_plan": coingecko.plan,
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": "Instantané historique informatif à 00:00 UTC. Les valeurs peuvent être révisées pendant deux jours.",

@@ -9,6 +9,8 @@ const FALLBACK_ASSETS = [
 
 let marketAssets = FALLBACK_ASSETS;
 let marketIsLive = false;
+let marketProvider = "CoinGecko";
+let catalogueProvider = "CoinGecko";
 let assetCatalogueLive = false;
 let assetPage = 1;
 let assetQuery = "";
@@ -63,7 +65,7 @@ function renderHighlights(assets) {
       escapeHtml(asset.icon) + '</span>' + escapeHtml(asset.name) + ' <span style="color:#777">' + escapeHtml(asset.symbol) + '</span></span>' +
       '<span class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</span></div>' +
       '<div class="stat-price">' + formatMGA(asset.price_mga) + ' <small>/ ' + escapeHtml(asset.symbol) + '</small></div>' +
-      '<div class="stat-bottom"><span>Valeur indicative</span><span>' + (marketIsLive ? '24 h · CoinGecko' : '24 h · démo') + '</span></div></article>';
+      '<div class="stat-bottom"><span>Valeur indicative</span><span>' + (marketIsLive ? '24 h · ' + escapeHtml(marketProvider) : '24 h · démo') + '</span></div></article>';
   }).join("");
 }
 
@@ -134,8 +136,8 @@ function updateAssetPagination(payload, query) {
   const refresh = document.getElementById("assetRefresh");
   if (summary) {
     summary.textContent = query
-      ? (payload.count || 0) + " résultat(s) · recherche CoinGecko"
-      : (payload.count || 0) + " actifs affichés sur " + (payload.total || "—") + " · catalogue complet CoinGecko";
+      ? (payload.count || 0) + " résultat(s) · recherche " + catalogueProvider
+      : (payload.count || 0) + " actifs affichés sur " + (payload.total || "—") + " · catalogue complet " + catalogueProvider;
   }
   if (pageLabel) pageLabel.textContent = query ? "Recherche" : "Page " + payload.page;
   if (previous) previous.disabled = Boolean(query) || payload.page <= 1;
@@ -150,7 +152,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
   const previous = document.getElementById("assetPrev");
   const next = document.getElementById("assetNext");
   const refresh = document.getElementById("assetRefresh");
-  rows.innerHTML = '<tr><td colspan="7" class="empty-state">Chargement du catalogue CoinGecko…</td></tr>';
+  rows.innerHTML = '<tr><td colspan="7" class="empty-state">Chargement du catalogue…</td></tr>';
   if (summary) summary.textContent = "Actualisation du catalogue…";
   if (previous) previous.disabled = true;
   if (next) next.disabled = true;
@@ -173,6 +175,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
     assetPage = payload.page || page;
     assetQuery = query;
     assetCatalogueLive = true;
+    catalogueProvider = payload.provider || "CoinGecko";
     marketAssets = items;
     renderTable(items);
     updateConverterOptions(items);
@@ -180,7 +183,10 @@ async function loadAssetCatalogue(page = 1, query = "") {
     updateAssetPagination(payload, query);
     const footnote = document.getElementById("marketFootnote");
     if (footnote) {
-      footnote.textContent = "Source : CoinGecko · " + (query ? "recherche dans le catalogue" : "répertoire complet des cryptomonnaies actives CoinGecko; cours absents indiqués par —") +
+      const directory = query
+        ? "recherche dans le catalogue"
+        : "répertoire des cryptomonnaies actives; cours absents indiqués par —";
+      footnote.textContent = "Source : " + catalogueProvider + " · " + directory +
         (payload.fx_date ? " · Taux USD/MGA de référence : " + payload.fx_date + " (" + (payload.fx_provider || "source non précisée") + ")" : " · Conversion MGA temporairement indisponible") +
         ". Les données sont informatives et ne constituent pas des prix d'exécution.";
     }
@@ -394,6 +400,9 @@ function setMarketStatus(isLive, payload) {
 
   indicator.classList.toggle("demo", !isLive);
   if (isLive && payload) {
+    marketProvider = payload.provider || "CoinGecko";
+    const attribution = document.getElementById("cmcAttribution");
+    if (attribution) attribution.hidden = marketProvider !== "CoinMarketCap";
     status.textContent = "Cours indicatifs · sources publiques";
     const cryptoTime = payload.cryptoUpdatedAt
       ? new Date(payload.cryptoUpdatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
@@ -401,7 +410,10 @@ function setMarketStatus(isLive, payload) {
     updated.textContent = "Crypto " + cryptoTime + " · USD/MGA " + (payload.fxDate || "date source inconnue");
     ribbon.textContent = "COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION";
     tickerMode.textContent = "SOURCES PUBLIQUES";
-    footnote.innerHTML = 'Cours crypto fournis par <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a> et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
+    const cryptoLink = marketProvider === "CoinMarketCap"
+      ? '<a href="https://coinmarketcap.com/" target="_blank" rel="noopener noreferrer">CoinMarketCap</a>'
+      : '<a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a>';
+    footnote.innerHTML = 'Cours crypto fournis par ' + cryptoLink + ' et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
   } else {
     status.textContent = "Données fictives de démonstration";
     updated.textContent = "Flux public indisponible · mode aperçu";
@@ -446,7 +458,7 @@ function init() {
     window.clearTimeout(assetSearchTimer);
     if (query.length === 1) {
       const summary = document.getElementById("assetResultSummary");
-      if (summary) summary.textContent = "Saisissez au moins deux caractères pour rechercher dans CoinGecko.";
+      if (summary) summary.textContent = "Saisissez au moins deux caractères pour rechercher dans le catalogue.";
       return;
     }
     assetSearchTimer = window.setTimeout(() => loadAssetCatalogue(1, query), query ? 400 : 0);

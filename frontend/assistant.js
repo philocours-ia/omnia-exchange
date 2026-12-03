@@ -13,6 +13,7 @@
   const history = [];
   let busy = false;
   let assistantConfigured = false;
+  let assistantProvider = "CoinGecko";
   const MAX_HISTORY = 8;
 
   function setIndicator(state) {
@@ -81,9 +82,10 @@
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
+      assistantProvider = data.market_data_primary === "coinmarketcap" ? "CoinMarketCap" : "CoinGecko";
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "Clé Gemini configurée · ressources CoinGecko déclarées";
+        statusNode.textContent = "Clé Gemini configurée · ressources " + assistantProvider + " déclarées";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -162,9 +164,9 @@
 
       setIndicator("ready");
       if (Number(completion.mcp_failures) > 0) {
-        statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
+        statusNode.textContent = "Réponse produite · une ressource " + assistantProvider + " n'a pas répondu";
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
-        statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + completion.created_at;
+        statusNode.textContent = "Réponse assistée par les ressources " + assistantProvider + " · " + completion.created_at;
       } else {
         statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · conversation non enregistrée";
       }

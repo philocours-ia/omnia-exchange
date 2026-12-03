@@ -16,7 +16,7 @@
   oldestDemo.setUTCDate(oldestDemo.getUTCDate() - 365);
   const oldestDemoUtc = oldestDemo.toISOString().slice(0, 10);
 
-  // Default to Demo limits; the server removes the bound for a Pro plan.
+  // The server reports the active provider history window in days.
   dateInput.min = oldestDemoUtc;
   dateInput.max = yesterdayUtc;
   dateInput.value = yesterdayUtc;
@@ -25,10 +25,17 @@
     fetch("/api/coingecko/status", { headers: { Accept: "application/json" }, cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then(status => {
-        if (status && status.plan === "pro") {
+        if (!status) {
+          dateInput.min = oldestDemoUtc;
+          return;
+        }
+        const limit = status.history_limit_days;
+        if (limit == null) {
           dateInput.removeAttribute("min");
         } else {
-          dateInput.min = oldestDemoUtc;
+          const limitDate = new Date(now.getTime());
+          limitDate.setUTCDate(limitDate.getUTCDate() - Number(limit));
+          dateInput.min = limitDate.toISOString().slice(0, 10);
         }
       })
       .catch(() => { dateInput.min = oldestDemoUtc; });
@@ -50,7 +57,7 @@
       return;
     }
     if (dateInput.min && selectedDate < dateInput.min) {
-      message.textContent = "La date demandée dépasse la profondeur historique autorisée par le forfait CoinGecko sélectionné.";
+      message.textContent = "La date demandée dépasse la profondeur historique autorisée par le fournisseur de données.";
       results.hidden = true;
       return;
     }
@@ -70,7 +77,14 @@
         throw new Error(typeof detail === "string" ? detail : (detail && detail.message) || "Données historiques indisponibles.");
       }
       const data = payload.market_data || {};
-      document.getElementById("historyImage").src = payload.coin.image || "";
+      const image = document.getElementById("historyImage");
+      if (payload.coin && payload.coin.image) {
+        image.src = payload.coin.image;
+        image.hidden = false;
+      } else {
+        image.removeAttribute("src");
+        image.hidden = true;
+      }
       document.getElementById("historyName").textContent = payload.coin.name || coin;
       document.getElementById("historySymbol").textContent = String(payload.coin.symbol || "").toUpperCase();
       document.getElementById("historySnapshotDate").textContent = "Instantané au " + new Date(payload.date + "T00:00:00Z").toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" }) + " · 00:00 UTC";
@@ -80,9 +94,13 @@
       document.getElementById("historyCapUsd").textContent = usd(data.market_cap_usd);
       document.getElementById("historyVolume").textContent = mga(data.volume_24h_mga);
       document.getElementById("historyVolumeUsd").textContent = usd(data.volume_24h_usd);
-      document.getElementById("historyDisclaimer").textContent = payload.notice + (payload.exchange_rate.usd_mga ? " Conversion MGA selon le taux USD/MGA du " + (payload.exchange_rate.date || payload.date) + " (" + payload.exchange_rate.provider + ")." : " Taux historique USD/MGA indisponible : montants affichés en USD uniquement.");
+      const fx = payload.exchange_rate || {};
+      const fxLine = fx.usd_mga
+        ? " Conversion MGA selon le taux USD/MGA du " + (fx.date || payload.date) + " (" + (fx.provider || "source non précisée") + ")."
+        : " Taux historique USD/MGA indisponible : montants affichés en USD uniquement.";
+      document.getElementById("historyDisclaimer").textContent = (payload.notice || "") + fxLine;
       results.hidden = false;
-      message.textContent = "Instantané reçu depuis CoinGecko. Ces chiffres décrivent une date passée et ne constituent pas une recommandation.";
+      message.textContent = "Instantané reçu depuis " + (payload.provider || "CoinGecko") + ". Ces chiffres décrivent une date passée et ne constituent pas une recommandation.";
     } catch (error) {
       message.textContent = error.message || "La consultation historique a échoué.";
     } finally {

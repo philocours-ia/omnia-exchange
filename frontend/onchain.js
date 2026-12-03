@@ -31,6 +31,13 @@
       ? "Non fourni"
       : date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
   };
+  const isoTime = value => {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? null
+      : date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+  };
   const signedPercent = value => {
     if (value == null || !Number.isFinite(Number(value))) return "Indisponible";
     const numeric = Number(value);
@@ -38,7 +45,7 @@
   };
 
   async function loadWeth() {
-    statusNode.textContent = "Interrogation du flux on-chain CoinGecko…";
+    statusNode.textContent = "Interrogation du flux on-chain…";
     try {
       const response = await fetch("/api/onchain/eth/weth", {
         headers: { Accept: "application/json" },
@@ -70,7 +77,11 @@
       setText("wethMarketCapMga", "En ariary : " + money(market.market_cap_mga, "MGA", { compact: true }));
       setText("wethReserveUsd", money(market.total_reserve_usd, "USD", { compact: true }));
       setText("wethReserveMga", "En ariary : " + money(market.total_reserve_mga, "MGA", { compact: true }));
-      setText("wethLastTrade", "Dernière transaction du pool : " + time(market.last_trade_timestamp));
+      if (market.last_trade_timestamp) {
+        setText("wethLastTrade", "Dernière transaction du pool : " + time(market.last_trade_timestamp));
+      } else {
+        setText("wethLastTrade", "Prix daté : " + (isoTime(market.price_timestamp) || "horodatage non fourni"));
+      }
       setText("wethNotice", payload.notice || "Données on-chain informatives.");
 
       const fetched = payload.fetched_at ? new Date(payload.fetched_at).toLocaleString("fr-FR", {
@@ -79,7 +90,7 @@
       const fx = payload.exchange_rate && payload.exchange_rate.usd_mga
         ? " · USD/MGA " + fmt(payload.exchange_rate.usd_mga, { maximumFractionDigits: 2 }) + " (" + (payload.exchange_rate.provider || "source non précisée") + ")"
         : " · conversion MGA indisponible";
-      statusNode.textContent = "Flux reçu de CoinGecko / GeckoTerminal · " + fetched + fx + " · cache serveur " + (payload.cache_ttl_seconds || 10) + " s.";
+      statusNode.textContent = "Flux reçu de " + (payload.provider || "CoinGecko") + " · " + fetched + fx + " · cache serveur " + (payload.cache_ttl_seconds || 10) + " s.";
     } catch (error) {
       statusNode.textContent = error.message || "Impossible de charger le prix WETH.";
       setText("wethPriceMga", "Indisponible");
