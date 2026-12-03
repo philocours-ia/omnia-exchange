@@ -32,6 +32,7 @@ from backend.assets import (
 )
 from backend.main import _finite_float, _read_ttl, app
 from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
+from backend.dex import AGGREGATE_OPTIONS, NETWORK_PATTERN
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
@@ -239,6 +240,13 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertEqual([coin["id"] for coin in coins], ["alpha-coin", "zulu-coin"])
         self.assertEqual(coins[0]["symbol"], "ALP")
 
+    def test_valid_coin_ids_allow_non_latin_symbols(self) -> None:
+        coins = _normalize_coin_list([
+            {"id": "pi-network", "name": "Pi Network", "symbol": "π"},
+        ])
+        self.assertEqual(len(coins), 1)
+        self.assertEqual(coins[0]["symbol"], "Π")
+
     def test_complete_coin_catalogue_is_paginated_without_truncating(self) -> None:
         coins = [{"id": f"coin-{index}", "name": f"Coin {index}", "symbol": f"C{index}"} for index in range(1, 251)]
         first_page = _select_coin_page(coins, 1, 100)
@@ -261,6 +269,13 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         )
         self.assertEqual([row["id"] for row in merged], ["quoted", "new-listing"])
         self.assertIsNone(merged[1].get("current_price"))
+
+    def test_geckoterminal_compound_networks_and_intervals_are_supported(self) -> None:
+        self.assertTrue(NETWORK_PATTERN.fullmatch("eth"))
+        self.assertTrue(NETWORK_PATTERN.fullmatch("polygon_pos"))
+        self.assertEqual(AGGREGATE_OPTIONS["minute"], {1, 5, 15})
+        self.assertEqual(AGGREGATE_OPTIONS["hour"], {1, 4, 12})
+        self.assertEqual(AGGREGATE_OPTIONS["day"], {1})
 
     def test_catalogue_and_search_routes_are_registered(self) -> None:
         # Inspect FastAPI's canonical OpenAPI path map rather than relying on
