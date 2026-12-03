@@ -177,6 +177,35 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertEqual(asset["volume_24h_mga"], 450000.0)
         self.assertEqual(asset["market_cap_mga"], 4500000.0)
 
+    def test_cmc_v3_quote_array_is_normalized_to_live_price(self) -> None:
+        asset = normalize_cmc_asset(
+            {
+                "id": 1,
+                "slug": "bitcoin",
+                "name": "Bitcoin",
+                "symbol": "BTC",
+                "cmc_rank": 1,
+                "quote": [
+                    {
+                        "id": 2781,
+                        "symbol": "USD",
+                        "price": 50000.0,
+                        "volume_24h": 1000000.0,
+                        "percent_change_24h": 2.5,
+                        "market_cap": 900000000.0,
+                        "last_updated": "2026-12-03T19:00:00.000Z",
+                    }
+                ],
+            },
+            4500.0,
+        )
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset["price_usd"], 50000.0)
+        self.assertEqual(asset["price_mga"], 225000000.0)
+        self.assertEqual(asset["change_24h"], 2.5)
+        self.assertEqual(asset["market_cap_mga"], 4050000000000.0)
+        self.assertTrue(asset["price_available"])
+
     def test_missing_cmc_quote_is_not_replaced_with_zero(self) -> None:
         asset = normalize_cmc_asset(
             {"id": 2, "slug": "new-coin", "name": "New Coin", "symbol": "NEW"},
