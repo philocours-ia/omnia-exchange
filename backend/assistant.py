@@ -482,15 +482,16 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                                 details,
                                 provider_request_id,
                             )
-                            error_message = details.get("message") or (
-                                "Google Gemini n'a pas pu terminer la réponse. "
-                                "Le diagnostic non sensible est consigné côté serveur."
-                            )
+                            # Keep raw provider messages in redacted server diagnostics only.
+                            # Never echo provider payloads into the public browser response.
                             yield _sse(
                                 "error",
                                 {
                                     "code": "GEMINI_GENERATION_FAILED",
-                                    "message": error_message[:400],
+                                    "message": (
+                                        "Google Gemini n'a pas pu terminer la réponse. "
+                                        "Le diagnostic non sensible est consigné côté serveur."
+                                    ),
                                 },
                             )
                             return
