@@ -193,10 +193,22 @@ def normalize_cmc_asset(row: dict[str, Any], fx_rate: float | None) -> dict[str,
     if not isinstance(symbol, str) or not symbol.strip():
         return None
 
+    # CMC v3 latest quote/listing endpoints return quote as a list of
+    # currency objects; older endpoint payloads used a dict keyed by symbol.
     quote = row.get("quote")
-    usd = quote.get("USD") if isinstance(quote, dict) else {}
-    if not isinstance(usd, dict):
-        usd = {}
+    usd: dict[str, Any] = {}
+    if isinstance(quote, list):
+        for quote_item in quote:
+            if not isinstance(quote_item, dict):
+                continue
+            currency = str(quote_item.get("symbol") or "").upper()
+            if currency == "USD":
+                usd = quote_item
+                break
+    elif isinstance(quote, dict):
+        candidate = quote.get("USD")
+        if isinstance(candidate, dict):
+            usd = candidate
 
     price = _number(usd.get("price"))
     last_updated = usd.get("last_updated") or row.get("last_updated")
