@@ -34,6 +34,28 @@ Routes disponibles :
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
+## SMS et vérification du téléphone (Infobip)
+
+Le module `backend/infobip.py` utilise l'API Infobip côté serveur. Les clés ne sont jamais renvoyées au navigateur.
+
+- `GET /api/notifications/status` — état de configuration sans exposer les secrets.
+- `POST /api/security/otp/send` — envoie un code Infobip 2FA à un numéro au format international, par exemple `+26134XXXXXXX`.
+- `POST /api/security/otp/verify` — vérifie le code via le `pin_id` et le PIN fournis par Infobip.
+- `POST /api/notifications/sms` — envoi SMS serveur-à-serveur, protégé par l'en-tête `X-Omnia-Internal-Key`.
+- `POST /api/notifications/transaction` — envoi d'un message prédéfini pour un événement de paiement/commande, également protégé par la clé interne.
+
+L'application Infobip 2FA utilise un PIN numérique à 6 chiffres, une durée de vie de 5 minutes, cinq tentatives maximum et un plafond fournisseur de cinq envois par numéro et par jour. Infobip gère le PIN : OMNIA ne le génère pas et ne le conserve pas. Une demande acceptée par l'API SMS n'est pas une preuve de livraison au téléphone.
+
+**Limite actuelle importante :** le formulaire du site permet de vérifier un numéro, mais cette vérification ne crée pas de compte et n'ouvre pas de session. La base membres, les commandes, les dépôts/retraits et le grand livre financier n'existent pas encore dans ce prototype. Les notifications transactionnelles sont donc des points d'intégration serveur sécurisés, pas une preuve qu'une transaction financière est exécutée.
+
+L'expéditeur `InfoSMS` est le sender de test prévu pour la configuration initiale. Pour l'envoi réel aux clients à Madagascar, l'expéditeur doit être approuvé par Infobip et le compte doit avoir le canal SMS actif ainsi que les crédits nécessaires.
+
+Variables Vercel :
+- `INFOBIP_API_KEY` et `INFOBIP_BASE_URL`
+- `INFOBIP_2FA_APPLICATION_ID` et `INFOBIP_2FA_MESSAGE_ID`
+- `INFOBIP_SMS_SENDER`
+- `OMNIA_INTERNAL_API_KEY` (secret distinct, serveur-à-serveur uniquement)
+
 ## Données de marché
 
 FastAPI utilise **CoinMarketCap en source principale** pour les cours, le catalogue, la recherche et l'historique. CoinGecko REST demeure uniquement un repli technique pour préserver la disponibilité des routes publiques si CMC est temporairement inaccessible ; les données ne sont jamais fusionnées sans traçabilité. Le moteur conversationnel, lui, n'utilise que CoinMarketCap MCP. Les services publics en lecture seule sont :
