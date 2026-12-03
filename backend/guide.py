@@ -33,7 +33,9 @@ router = APIRouter(prefix="/api/guide", tags=["omnia-visitor-guide"])
 logger = logging.getLogger("omnia.guide")
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-GUIDE_TIMEOUT = httpx.Timeout(25.0, connect=8.0)
+GUIDE_TIMEOUT = httpx.Timeout(14.0, connect=5.0)
+GUIDE_TOTAL_TIMEOUT_SECONDS = 34.0
+DEFAULT_GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
 MAX_MESSAGE_CHARS = 800
 MAX_HISTORY_MESSAGES = 6
@@ -93,6 +95,230 @@ def _get_limiter() -> SlidingWindowLimiter:
 
 def _model() -> str:
     return os.getenv("GEMINI_MODEL", "").strip()
+
+
+def _model_candidates() -> list[str]:
+    """Try the configured model first, then supported current Gemini fallbacks."""
+    configured = os.getenv(
+        "GEMINI_FALLBACK_MODELS",
+        ",".join(DEFAULT_GEMINI_FALLBACK_MODELS),
+    )
+    fallback_models = [item.strip() for item in configured.split(",") if item.strip()]
+    candidates: list[str] = []
+    for candidate in [_model(), *fallback_models]:
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
+class GuideProviderError(RuntimeError):
+    """Safe upstream error used to move to the next configured Gemini model."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        details: dict[str, str] | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+        self.status_code = status_code
+
+
+async def _request_gemini_completion(
+    *,
+    api_key: str,
+    model: str,
+    prompt: str,
+    max_output_tokens: int,
+    timeout: httpx.Timeout,
+) -> str:
+    """Return a complete answer from one model, or raise a safe provider error."""
+    request_payload = {
+        "model": model,
+        "input": prompt,
+        "system_instruction": _system_prompt(),
+        "generation_config": {"max_output_tokens": max_output_tokens},
+        "stream": True,
+        "store": False,
+    }
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+    }
+    chunks: list[str] = []
+    completed = False
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=False,
+        ) as client:
+            async with client.stream(
+                "POST",
+                GEMINI_INTERACTIONS_URL,
+                headers=headers,
+                json=request_payload,
+            ) as upstream:
+                request_ref = (
+                    upstream.headers.get("x-request-id")
+                    or upstream.headers.get("x-goog-request-id")
+                    or "unavailable"
+                )
+                if upstream.status_code < 200 or upstream.status_code >= 300:
+                    raw_body = await upstream.aread()
+                    try:
+                        provider_payload = json.loads(raw_body)
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        provider_payload = {}
+                    details = _provider_error_details(provider_payload)
+                    _log_provider_failure(
+                        "http",
+                        details,
+                        request_ref,
+                        status_code=upstream.status_code,
+                    )
+                    code, message = _provider_error_message(upstream.status_code)
+                    raise GuideProviderError(
+                        code, message, details=details, status_code=upstream.status_code
+                    )
+
+                async for line in upstream.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw_data = line[5:].strip()
+                    if not raw_data or raw_data == "[DONE]":
+                        continue
+                    try:
+                        item = json.loads(raw_data)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(item, dict):
+                        continue
+
+                    delta_text = _extract_text_delta(item)
+                    if delta_text:
+                        chunks.append(delta_text)
+                        continue
+
+                    event_type = item.get("event_type") or item.get("type")
+                    if event_type == "interaction.completed":
+                        interaction = item.get("interaction") or {}
+                        status = (
+                            interaction.get("status", "completed")
+                            if isinstance(interaction, dict)
+                            else "completed"
+                        )
+                        if status != "completed":
+                            raise GuideProviderError(
+                                "GUIDE_INCOMPLETE_RESPONSE",
+                                "Gemini n'a pas terminé la réponse.",
+                            )
+                        completed = True
+                        break
+
+                    if event_type == "interaction.status_update":
+                        status = str(item.get("status") or "").lower()
+                        if status in {"failed", "cancelled", "incomplete"}:
+                            raise GuideProviderError(
+                                "GUIDE_GENERATION_FAILED",
+                                "Gemini a interrompu la génération.",
+                            )
+
+                    if event_type in {"error", "interaction.failed"}:
+                        details = _provider_error_details(item.get("error") or item)
+                        _log_provider_failure(
+                            str(event_type), details, request_ref
+                        )
+                        provider_code = str(details.get("code") or "").lower()
+                        code = (
+                            "GUIDE_QUOTA_EXCEEDED"
+                            if "quota" in provider_code or "resource_exhausted" in provider_code
+                            else "GUIDE_GENERATION_FAILED"
+                        )
+                        raise GuideProviderError(
+                            code,
+                            "Gemini n'a pas pu terminer la réponse.",
+                            details=details,
+                        )
+    except GuideProviderError:
+        raise
+    except httpx.TimeoutException:
+        raise GuideProviderError(
+            "GUIDE_TIMEOUT", "Gemini a dépassé le délai de réponse."
+        ) from None
+    except httpx.HTTPError:
+        raise GuideProviderError(
+            "GUIDE_PROVIDER_ERROR", "La connexion à Gemini a échoué."
+        ) from None
+
+    answer = "".join(chunks).strip()
+    if not completed:
+        raise GuideProviderError(
+            "GUIDE_STREAM_INTERRUPTED", "Le flux Gemini s'est interrompu avant la fin."
+        )
+    if not answer:
+        raise GuideProviderError(
+            "GUIDE_EMPTY_RESPONSE", "Gemini n'a retourné aucun texte exploitable."
+        )
+    return answer
+
+
+async def generate_guide_completion(
+    *,
+    api_key: str,
+    prompt: str,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    total_timeout: float = GUIDE_TOTAL_TIMEOUT_SECONDS,
+    request_timeout: httpx.Timeout = GUIDE_TIMEOUT,
+) -> dict[str, Any]:
+    """Retry complete requests across configured Gemini model fallbacks."""
+    candidates = _model_candidates()
+    if not candidates:
+        raise GuideProviderError(
+            "GUIDE_NOT_CONFIGURED", "Aucun modèle Gemini n'est configuré."
+        )
+
+    last_error: GuideProviderError | None = None
+    try:
+        async with asyncio.timeout(total_timeout):
+            for index, model in enumerate(candidates):
+                try:
+                    answer = await _request_gemini_completion(
+                        api_key=api_key,
+                        model=model,
+                        prompt=prompt,
+                        max_output_tokens=max_output_tokens,
+                        timeout=request_timeout,
+                    )
+                    return {
+                        "text": answer,
+                        "model": model,
+                        "fallback_used": index > 0,
+                    }
+                except GuideProviderError as exc:
+                    last_error = exc
+                    logger.warning(
+                        "Gemini guide model attempt failed model=%s code=%s status=%s",
+                        model,
+                        exc.code,
+                        exc.status_code if exc.status_code is not None else "stream",
+                    )
+    except TimeoutError:
+        raise GuideProviderError(
+            "GUIDE_TIMEOUT",
+            "Le guide a dépassé son délai global de réponse.",
+        ) from None
+
+    if last_error is not None:
+        raise last_error
+    raise GuideProviderError(
+        "GUIDE_PROVIDER_ERROR", "Aucun modèle Gemini n'a pu répondre."
+    )
 
 
 def _build_conversation_input(
@@ -264,112 +490,23 @@ def _log_provider_failure(
 
 
 async def generate_whatsapp_reply(message: str) -> str:
-    """Generate one short, stateless WhatsApp reply using the visitor guide.
-
-    The webhook has a short provider timeout, so this call has a strict budget.
-    No WhatsApp transcript is stored by OMNIA.
-    """
+    """Generate one short, stateless WhatsApp reply with Gemini model fallbacks."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = _model()
     clean_message = message.strip()[:MAX_MESSAGE_CHARS]
-    if not api_key or not model or not clean_message:
+    if not api_key or not _model_candidates() or not clean_message:
         raise RuntimeError("WhatsApp guide is not configured.")
 
-    request_payload = {
-        "model": model,
-        "input": _build_conversation_input([], clean_message),
-        "system_instruction": _system_prompt(),
-        "generation_config": {"max_output_tokens": 180},
-        "stream": True,
-        "store": False,
-    }
-    headers = {
-        "x-goog-api-key": api_key,
-        "Content-Type": "application/json",
-        "Accept": "text/event-stream",
-    }
-    chunks: list[str] = []
-    completed = False
-
     try:
-        async with asyncio.timeout(5.5):
-            timeout = httpx.Timeout(5.0, connect=2.0)
-            async with httpx.AsyncClient(
-                timeout=timeout,
-                follow_redirects=False,
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    GEMINI_INTERACTIONS_URL,
-                    headers=headers,
-                    json=request_payload,
-                ) as upstream:
-                    if upstream.status_code < 200 or upstream.status_code >= 300:
-                        raw_body = await upstream.aread()
-                        try:
-                            provider_payload = json.loads(raw_body)
-                        except (json.JSONDecodeError, UnicodeDecodeError):
-                            provider_payload = {}
-                        details = _provider_error_details(provider_payload)
-                        _log_provider_failure(
-                            "whatsapp_http",
-                            details,
-                            upstream.headers.get("x-request-id")
-                            or upstream.headers.get("x-goog-request-id"),
-                            status_code=upstream.status_code,
-                        )
-                        raise RuntimeError("Gemini rejected the WhatsApp guide request.")
-
-                    async for line in upstream.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw_data = line[5:].strip()
-                        if not raw_data or raw_data == "[DONE]":
-                            continue
-                        try:
-                            item = json.loads(raw_data)
-                        except json.JSONDecodeError:
-                            continue
-                        if not isinstance(item, dict):
-                            continue
-
-                        delta = _extract_text_delta(item)
-                        if delta:
-                            chunks.append(delta)
-                            continue
-
-                        event_type = item.get("event_type") or item.get("type")
-                        if event_type == "interaction.completed":
-                            interaction = item.get("interaction") or {}
-                            status = (
-                                interaction.get("status", "completed")
-                                if isinstance(interaction, dict)
-                                else "completed"
-                            )
-                            if status != "completed":
-                                raise RuntimeError("Gemini WhatsApp response did not complete.")
-                            completed = True
-                            break
-                        if event_type in {"error", "interaction.failed"}:
-                            details = _provider_error_details(item.get("error") or item)
-                            _log_provider_failure(
-                                "whatsapp_stream",
-                                details,
-                                upstream.headers.get("x-request-id")
-                                or upstream.headers.get("x-goog-request-id"),
-                            )
-                            raise RuntimeError("Gemini WhatsApp response failed.")
-    except (httpx.TimeoutException, TimeoutError) as exc:
-        logger.warning("Gemini WhatsApp guide timed out type=%s", type(exc).__name__)
-        raise RuntimeError("Gemini WhatsApp guide timed out.") from None
-    except httpx.HTTPError as exc:
-        logger.warning("Gemini WhatsApp guide transport failed type=%s", type(exc).__name__)
-        raise RuntimeError("Gemini WhatsApp guide is unavailable.") from None
-
-    answer = "".join(chunks).strip()
-    if not completed or not answer:
-        raise RuntimeError("Gemini returned no complete WhatsApp guide reply.")
-    return answer[:1300]
+        result = await generate_guide_completion(
+            api_key=api_key,
+            prompt=_build_conversation_input([], clean_message),
+            max_output_tokens=180,
+            total_timeout=6.0,
+            request_timeout=httpx.Timeout(5.2, connect=2.0),
+        )
+    except GuideProviderError as exc:
+        raise RuntimeError(exc.code) from None
+    return str(result["text"])[:1300]
 
 
 @router.get("/status")
@@ -386,8 +523,10 @@ async def guide_status() -> dict[str, Any]:
     return {
         "available": configured,
         "configured": configured,
+        "readiness": "configured_unverified" if configured else "not_configured",
         "provider": "Google Gemini",
         "model": model or None,
+        "fallback_models": _model_candidates()[1:] if configured else [],
         "missing_configuration": missing,
         "languages": ["fr", "mg", "en"],
         "language_detection": "automatic",
@@ -395,7 +534,7 @@ async def guide_status() -> dict[str, Any]:
         "knowledge_version": KNOWLEDGE_VERSION,
         "conversation_storage": "disabled",
         "notice": (
-            "Guide configuré côté serveur. La connexion réelle sera vérifiée à l'envoi."
+            "Configuration présente. Une réponse réelle sera tentée au prochain message ; des modèles Gemini de secours seront essayés en cas d'échec."
             if configured
             else "Configuration serveur incomplète : renseignez "
             + " et ".join(missing)
@@ -449,153 +588,59 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
     }
 
     async def generate():
-        completed = False
         request_ref = (
             request.headers.get("x-vercel-id")
             or request.headers.get("x-request-id")
             or "unavailable"
         )
-
         try:
-            async with httpx.AsyncClient(
-                timeout=GUIDE_TIMEOUT,
-                follow_redirects=False,
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    GEMINI_INTERACTIONS_URL,
-                    headers=headers,
-                    json=request_payload,
-                ) as upstream:
-                    provider_request_id = (
-                        upstream.headers.get("x-request-id")
-                        or upstream.headers.get("x-goog-request-id")
-                        or request_ref
-                    )
-
-                    if upstream.status_code < 200 or upstream.status_code >= 300:
-                        raw_body = await upstream.aread()
-                        try:
-                            provider_payload = json.loads(raw_body)
-                        except (json.JSONDecodeError, UnicodeDecodeError):
-                            provider_payload = {}
-                        details = _provider_error_details(provider_payload)
-                        _log_provider_failure(
-                            "http",
-                            details,
-                            provider_request_id,
-                            status_code=upstream.status_code,
-                        )
-                        code, message = _provider_error_message(upstream.status_code)
-                        yield _sse("error", {"code": code, "message": message})
-                        return
-
-                    async for line in upstream.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw_data = line[5:].strip()
-                        if not raw_data or raw_data == "[DONE]":
-                            continue
-                        try:
-                            item = json.loads(raw_data)
-                        except json.JSONDecodeError:
-                            logger.warning("Ignored malformed Gemini guide SSE data line")
-                            continue
-                        if not isinstance(item, dict):
-                            continue
-
-                        delta_text = _extract_text_delta(item)
-                        if delta_text:
-                            yield _sse("delta", {"delta": delta_text})
-                            continue
-
-                        event_type = item.get("event_type") or item.get("type")
-                        if event_type == "interaction.completed":
-                            interaction = item.get("interaction") or {}
-                            status = (
-                                interaction.get("status", "completed")
-                                if isinstance(interaction, dict)
-                                else "completed"
-                            )
-                            if status != "completed":
-                                code = "GUIDE_" + str(status).upper()
-                                message = (
-                                    "La réponse est incomplète. Réduisez la question ou réessayez."
-                                    if status == "incomplete"
-                                    else "L'interaction ne s'est pas terminée normalement."
-                                )
-                                yield _sse("error", {"code": code, "message": message})
-                                return
-                            logger.info(
-                                "Gemini guide completed model=%s request_id=%s",
-                                model,
-                                provider_request_id[:120],
-                            )
-                            yield _sse(
-                                "done",
-                                {
-                                    "model": model,
-                                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                    "conversation_storage": "disabled",
-                                    "language_detection": "automatic",
-                                },
-                            )
-                            completed = True
-                            break
-
-                        if event_type in {"error", "interaction.failed"}:
-                            details = _provider_error_details(item.get("error") or item)
-                            _log_provider_failure(
-                                str(event_type),
-                                details,
-                                provider_request_id,
-                            )
-                            yield _sse(
-                                "error",
-                                {
-                                    "code": "GUIDE_GENERATION_FAILED",
-                                    "message": (
-                                        "Le guide n'a pas pu terminer la réponse. "
-                                        "Le diagnostic non sensible est consigné côté serveur."
-                                    ),
-                                },
-                            )
-                            return
-
-            if not completed:
-                yield _sse(
-                    "error",
-                    {
-                        "code": "GUIDE_STREAM_INTERRUPTED",
-                        "message": "La réponse s'est interrompue avant la fin. Veuillez réessayer.",
-                    },
-                )
-
-        except httpx.TimeoutException:
-            logger.warning("Gemini guide timed out request_id=%s", request_ref[:120])
-            yield _sse(
-                "error",
-                {
-                    "code": "GUIDE_TIMEOUT",
-                    "message": "Le guide a mis trop de temps à répondre. Réessayez.",
-                },
+            result = await generate_guide_completion(
+                api_key=api_key,
+                prompt=prompt,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
             )
-        except httpx.HTTPError as exc:
-            logger.warning(
-                "Gemini guide upstream connection failed error_type=%s request_id=%s",
-                type(exc).__name__,
+            answer = str(result["text"])
+            # Buffer each attempt until a complete response is confirmed so a
+            # failed primary model can never leak a partial/duplicated answer.
+            for offset in range(0, len(answer), 120):
+                yield _sse("delta", {"delta": answer[offset:offset + 120]})
+            logger.info(
+                "Gemini guide completed model=%s fallback_used=%s request_id=%s",
+                result["model"],
+                result["fallback_used"],
                 request_ref[:120],
             )
             yield _sse(
+                "done",
+                {
+                    "model": result["model"],
+                    "fallback_used": result["fallback_used"],
+                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "conversation_storage": "disabled",
+                    "language_detection": "automatic",
+                },
+            )
+        except GuideProviderError as exc:
+            _log_provider_failure(
+                "all_models_failed",
+                exc.details,
+                request_ref,
+                status_code=exc.status_code,
+            )
+            yield _sse(
                 "error",
                 {
-                    "code": "GUIDE_PROVIDER_ERROR",
-                    "message": "Impossible de maintenir la connexion au guide. Réessayez.",
+                    "code": exc.code,
+                    "message": (
+                        "Le guide n'a pas pu obtenir une réponse complète. "
+                        "Les modèles configurés ont été essayés ; vérifiez la clé, les autorisations "
+                        "et les quotas Gemini."
+                    ),
                 },
             )
         except Exception as exc:
             logger.error(
-                "Unexpected Gemini guide stream error error_type=%s request_id=%s",
+                "Unexpected Gemini guide completion error error_type=%s request_id=%s",
                 type(exc).__name__,
                 request_ref[:120],
             )
@@ -603,7 +648,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
                 "error",
                 {
                     "code": "GUIDE_INTERNAL_ERROR",
-                    "message": "Une erreur interne a interrompu la réponse. Consultez les journaux de diagnostic.",
+                    "message": "Une erreur interne a interrompu la réponse du guide.",
                 },
             )
 
