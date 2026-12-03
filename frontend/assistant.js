@@ -13,7 +13,7 @@
   const history = [];
   let busy = false;
   let assistantConfigured = false;
-  let assistantProvider = "CoinGecko";
+  let assistantProvider = "CMC non configuré";
   const MAX_HISTORY = 8;
 
   function setIndicator(state) {
@@ -82,7 +82,7 @@
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      assistantProvider = data.market_data_primary === "coinmarketcap" ? "CoinMarketCap" : "CoinGecko";
+      assistantProvider = data.market_data_primary === "coinmarketcap" ? "CoinMarketCap" : "CMC non configuré";
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
         statusNode.textContent = "Clé Gemini configurée · ressources " + assistantProvider + " déclarées";
