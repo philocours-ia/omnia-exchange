@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -29,6 +30,7 @@ FX_FAILURE_TTL_SECONDS = 300
 MAX_SEARCH_RESULTS = 30
 MAX_PAGE = 1000
 QUOTE_MAX_AGE_SECONDS = 60 * 60
+COIN_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}$")
 
 _market_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _search_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -76,6 +78,8 @@ def normalize_market_asset(
     symbol = row.get("symbol")
     if not all(isinstance(value, str) and value.strip() for value in (coin_id, name, symbol)):
         return None
+    if not COIN_ID_PATTERN.fullmatch(coin_id.strip().lower()):
+        return None
 
     image = row.get("image")
     updated_at = _quote_timestamp(row.get("last_updated"))
@@ -84,7 +88,8 @@ def normalize_market_asset(
         current_time = current_time.replace(tzinfo=timezone.utc)
     current_time = current_time.astimezone(timezone.utc)
     age_seconds = (current_time - updated_at).total_seconds() if updated_at else None
-    if updated_at is None:
+    current_price = _number(row.get("current_price"))
+    if updated_at is None or current_price is None or current_price <= 0:
         quote_status = "unverified"
     elif age_seconds is not None and age_seconds < -300:
         quote_status = "unverified"
@@ -93,8 +98,7 @@ def normalize_market_asset(
     else:
         quote_status = "fresh"
 
-    current_price = _number(row.get("current_price"))
-    quote_fresh = quote_status == "fresh" and current_price is not None and current_price > 0
+    quote_fresh = quote_status == "fresh"
     return {
         "id": coin_id,
         "name": name,
@@ -221,6 +225,10 @@ def _normalize_coin_list(rows: Any) -> list[dict[str, str]]:
             continue
         coin_id, name, symbol = row.get("id"), row.get("name"), row.get("symbol")
         if not all(isinstance(value, str) and value.strip() for value in (coin_id, name, symbol)):
+            continue
+        if not COIN_ID_PATTERN.fullmatch(coin_id.strip().lower()):
+            continue
+        if not any(character.isalnum() for character in symbol):
             continue
         by_id[coin_id] = {
             "id": coin_id,
