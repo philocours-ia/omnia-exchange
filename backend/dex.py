@@ -18,6 +18,11 @@ API_ACCEPT = "application/json;version=20230203"
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 CACHE_TTL_SECONDS = 60
 MAX_LIMIT = 500
+AGGREGATE_OPTIONS = {
+    "minute": {1, 5, 15},
+    "hour": {1, 4, 12},
+    "day": {1},
+}
 NETWORK_PATTERN = re.compile(r"^[a-z0-9_-]{2,40}$")
 POOL_PATTERN = re.compile(r"^[A-Za-z0-9x:_-]{8,120}$")
 
@@ -225,9 +230,8 @@ async def dex_pool_ohlcv(
         return cached
 
     _rate_limit(request)
-    allowed_aggregates = {"minute": {1, 5, 15}, "hour": {1, 4, 12}, "day": {1}}
-    if aggregate not in allowed_aggregates[timeframe]:
-        allowed = ", ".join(str(value) for value in sorted(allowed_aggregates[timeframe]))
+    if aggregate not in AGGREGATE_OPTIONS[timeframe]:
+        allowed = ", ".join(str(value) for value in sorted(AGGREGATE_OPTIONS[timeframe]))
         raise HTTPException(
             status_code=422,
             detail=f"Pour la période {timeframe}, les agrégations autorisées sont : {allowed}.",
