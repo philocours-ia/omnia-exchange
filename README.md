@@ -28,7 +28,7 @@ Routes disponibles :
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
 - `GET /api/assistant/status` — état de configuration de l'assistant, sans exposer de secrets.
-- `POST /api/assistant/chat` — conversation OpenAI Responses API avec les MCP CoinGecko en lecture seule.
+- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinGecko.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -117,17 +117,19 @@ Sources :
 - Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
 
 
-## Assistant conversationnel OpenAI
+## Assistant conversationnel Google Gemini
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Responses d'OpenAI en streaming (Server-Sent Events). Le modèle par défaut est `gpt-6-luna`, configurable via `OPENAI_MODEL`. Le moteur reste désactivé tant que `OPENAI_API_KEY` n'est pas renseignée comme variable Sensitive côté serveur Vercel. Le statut de configuration indique uniquement la présence de la variable ; la disponibilité réelle du fournisseur est vérifiée lors de chaque conversation.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle par défaut est `gemini-3.8-flash`, configurable via `GEMINI_MODEL`. La clé créée dans Google AI Studio est lue uniquement côté serveur depuis `GEMINI_API_KEY` ; elle ne doit jamais apparaître dans le frontend, les journaux ou le dépôt GitHub.
 
 Deux serveurs MCP distants sont configurés par défaut :
 - CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
 - CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
 
+L'API Interactions de Gemini prend en charge les serveurs MCP distants. OMNIA conserve les outils de consultation de CoinGecko et ne déclare aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, de vendre ou de conserver un actif et ne prédit pas les prix.
+
 ### Source complémentaire optionnelle : FinancialData.Net
 
-Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net, afin de conserver l'intégration Responses API déjà utilisée par l'assistant.
+Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net.
 
 L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
 - `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
@@ -135,19 +137,16 @@ L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive**
 
 Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
 
-**Flux de données :** l'URL MCP complète est transmise à OpenAI dans la configuration de l'outil Responses afin qu'OpenAI puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
-
-Les outils exposés à OpenAI sont filtrés en lecture seule. L'assistant n'exécute aucune transaction et ne fournit pas de recommandations personnalisées d'investissement ou de prévisions de prix.
+**Flux de données :** lorsqu'il est activé, l'URL MCP complète est transmise à Google Gemini dans la configuration de l'outil afin que Google puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
 
 Variables Vercel :
-- `OPENAI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `OPENAI_MODEL` — facultative, par défaut `gpt-6-luna`.
-- `OPENAI_REASONING_EFFORT` — facultative, par défaut `medium`.
-- `OPENAI_SERVICE_TIER` — facultative, par défaut `default`.
+- `GEMINI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
+- `GEMINI_MODEL` — facultative, par défaut `gemini-3.8-flash`.
 - `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
 - `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
+- `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` — facultatives, sous réserve des droits d'affichage.
 
-La conversation utilise `store: false` côté Responses API ; OMNIA ne la stocke pas et ne conserve l'historique que dans la mémoire de la page courante. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+Les appels Interactions utilisent `store: false` : les interactions ne sont pas conservées pour récupération ultérieure par OMNIA. Les derniers messages restent dans la mémoire de la page et sont renvoyés comme contexte textuel à chaque requête. Recharger la page efface cet historique local. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 
