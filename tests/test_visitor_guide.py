@@ -5,7 +5,7 @@ import asyncio
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -17,6 +17,9 @@ from backend.guide import (
     _build_conversation_input,
     _extract_text_delta,
     _model,
+    _model_candidates,
+    generate_guide_completion,
+    GuideProviderError,
     _provider_error_details,
     _provider_error_message,
     _sse,
@@ -36,7 +39,9 @@ class GuideConfigurationTests(unittest.TestCase):
         self.assertEqual(status["provider"], "Google Gemini")
         self.assertEqual(status["languages"], ["fr", "mg", "en"])
         self.assertEqual(status["language_detection"], "automatic")
+        self.assertEqual(status["readiness"], "configured_unverified")
         self.assertIsNone(status["model"])
+        self.assertEqual(status["readiness"], "not_configured")
         self.assertEqual(
             status["missing_configuration"], ["GEMINI_API_KEY", "GEMINI_MODEL"]
         )
@@ -48,11 +53,53 @@ class GuideConfigurationTests(unittest.TestCase):
             status = asyncio.run(guide_status())
         self.assertFalse(status["available"])
         self.assertEqual(status["missing_configuration"], ["GEMINI_MODEL"])
+        self.assertEqual(status["readiness"], "not_configured")
         self.assertIn("GEMINI_MODEL", status["notice"])
 
     def test_model_is_read_from_environment(self) -> None:
         with patch.dict(os.environ, {"GEMINI_MODEL": "test-model"}, clear=True):
             self.assertEqual(_model(), "test-model")
+
+    def test_fallback_models_are_added_after_primary_without_duplicates(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GEMINI_MODEL": "gemini-3.6-flash",
+                "GEMINI_FALLBACK_MODELS": "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.8-flash",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                _model_candidates(),
+                ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
+            )
+
+    def test_guide_completion_retries_next_model_after_provider_error(self) -> None:
+        async def run():
+            with patch.dict(
+                os.environ,
+                {"GEMINI_MODEL": "primary", "GEMINI_FALLBACK_MODELS": "backup"},
+                clear=True,
+            ):
+                with patch(
+                    "backend.guide._request_gemini_completion",
+                    new=AsyncMock(
+                        side_effect=[
+                            GuideProviderError("GUIDE_MODEL_NOT_FOUND", "missing"),
+                            "Une réponse complète.",
+                        ]
+                    ),
+                ) as request:
+                    result = await generate_guide_completion(
+                        api_key="test-key", prompt="Bonjour", total_timeout=2.0
+                    )
+                    return result, request
+
+        result, request = asyncio.run(run())
+        self.assertEqual(result["text"], "Une réponse complète.")
+        self.assertEqual(result["model"], "backup")
+        self.assertTrue(result["fallback_used"])
+        self.assertEqual(request.await_count, 2)
 
     def test_chat_returns_a_clear_503_without_a_key(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
