@@ -132,15 +132,17 @@ async def search_dex_pools(
             continue
         relations = row.get("relationships", {})
         relations = relations if isinstance(relations, dict) else {}
-        base_data = relations.get("base_token", {}).get("data", {})
-        quote_data = relations.get("quote_token", {}).get("data", {})
+        base_relation = relations.get("base_token", {})
+        quote_relation = relations.get("quote_token", {})
+        base_data = base_relation.get("data", {}) if isinstance(base_relation, dict) else {}
+        quote_data = quote_relation.get("data", {}) if isinstance(quote_relation, dict) else {}
         base_token = token_names.get(str(base_data.get("id", "")), {}) if isinstance(base_data, dict) else {}
         quote_token = token_names.get(str(quote_data.get("id", "")), {}) if isinstance(quote_data, dict) else {}
         volume = attrs.get("volume_usd", {})
         change = attrs.get("price_change_percentage", {})
         items.append({
             "id": row.get("id"),
-            "network": str(row.get("id", "")).split("_", 1)[0],
+            "network": str(row.get("id", "")).rsplit("_", 1)[0],
             "address": attrs.get("address"),
             "name": attrs.get("name"),
             "dex_id": attrs.get("dex_id"),
