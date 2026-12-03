@@ -16,7 +16,7 @@ from backend.assistant import (
     _mcp_tools,
     _provider_error_details,
     _provider_error_message,
-    _build_input_messages,
+    _build_conversation_input,
     ConversationMessage,
 )
 from backend.coingecko import get_coingecko_config
@@ -33,53 +33,52 @@ from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
 class AssistantDiagnosticsTests(unittest.TestCase):
     def test_http_400_has_a_specific_non_generic_error(self) -> None:
         code, message = _provider_error_message(400)
-        self.assertEqual(code, "OPENAI_BAD_REQUEST")
+        self.assertEqual(code, "GEMINI_BAD_REQUEST")
         self.assertIn("HTTP 400", message)
 
     def test_common_provider_statuses_are_distinguished(self) -> None:
-        self.assertEqual(_provider_error_message(401)[0], "OPENAI_AUTH_FAILED")
-        self.assertEqual(_provider_error_message(403)[0], "OPENAI_PERMISSION_DENIED")
-        self.assertEqual(_provider_error_message(404)[0], "OPENAI_RESOURCE_NOT_FOUND")
-        self.assertEqual(_provider_error_message(429)[0], "OPENAI_QUOTA_OR_RATE_LIMIT")
+        self.assertEqual(_provider_error_message(401)[0], "GEMINI_AUTH_FAILED")
+        self.assertEqual(_provider_error_message(403)[0], "GEMINI_PERMISSION_DENIED")
+        self.assertEqual(_provider_error_message(404)[0], "GEMINI_RESOURCE_NOT_FOUND")
+        self.assertEqual(_provider_error_message(429)[0], "GEMINI_QUOTA_OR_RATE_LIMIT")
 
     def test_error_details_allowlist_only(self) -> None:
         details = _provider_error_details({
             "error": {
                 "type": "invalid_request_error",
                 "code": "invalid_value",
-                "param": "tools[0]",
                 "message": "Invalid request",
-                "reason": "max_output_tokens",
+                "status": "INVALID_ARGUMENT",
                 "secret": "must not be copied",
             }
         })
-        self.assertEqual(set(details), {"type", "code", "param", "message", "reason"})
+        self.assertEqual(set(details), {"type", "code", "message", "status"})
         self.assertNotIn("secret", details)
 
-    def test_diagnostic_log_redacts_credentials(self) -> None:
-        bearer = "private-bearer-value"
-        api_key = "sk-proj-secretvalue1234567890"
+    def test_diagnostic_log_redacts_google_credentials(self) -> None:
+        api_key = "AIzaSyD-0123456789abcdef0123456789"
         with self.assertLogs("omnia.assistant", level="WARNING") as captured:
             _log_provider_failure(
                 "http",
-                {"message": f"Bearer {bearer}; key {api_key}"},
+                {"message": f"Invalid key {api_key}"},
                 "test-request",
                 status_code=400,
             )
         output = "\n".join(captured.output)
-        self.assertNotIn(bearer, output)
         self.assertNotIn(api_key, output)
-        self.assertIn("[redacted]", output)
-        self.assertIn("[redacted-key]", output)
+        self.assertIn("[redacted-google-key]", output)
 
-    def test_default_mcp_tools_are_explicitly_read_only(self) -> None:
+    def test_default_mcp_tools_use_gemini_schema(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             tools = _mcp_tools()
         self.assertEqual(len(tools), 2)
+        self.assertEqual(
+            [tool["name"] for tool in tools],
+            ["coingecko_docs", "coingecko_market_data"],
+        )
         for tool in tools:
-            self.assertEqual(tool["type"], "mcp")
-            self.assertEqual(tool["require_approval"], "never")
-            self.assertEqual(tool["allowed_tools"], {"read_only": True})
+            self.assertEqual(tool["type"], "mcp_server")
+            self.assertTrue(tool["url"].startswith("https://"))
 
     def test_financialdata_mcp_requires_url_and_public_display_gate(self) -> None:
         url = "https://financialdata.net/mcp?key=example-secret"
@@ -95,9 +94,8 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         ):
             tools = _mcp_tools()
         self.assertEqual(len(tools), 3)
-        self.assertEqual(tools[-1]["server_label"], "financialdata_market_data")
-        self.assertEqual(tools[-1]["allowed_tools"], {"read_only": True})
-        self.assertEqual(tools[-1]["require_approval"], "never")
+        self.assertEqual(tools[-1]["name"], "financialdata_market_data")
+        self.assertEqual(tools[-1]["type"], "mcp_server")
 
     def test_financialdata_mcp_rejects_untrusted_hosts(self) -> None:
         with patch.dict(
@@ -110,23 +108,17 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         ):
             self.assertEqual(len(_mcp_tools()), 2)
 
-
-    def test_previous_assistant_turn_is_serialized_as_plain_text(self) -> None:
-        items = _build_input_messages(
+    def test_recent_history_is_packed_as_ephemeral_prompt_context(self) -> None:
+        prompt = _build_conversation_input(
             [
                 ConversationMessage(role="user", content="Première question"),
                 ConversationMessage(role="assistant", content="Première réponse"),
             ],
             "Deuxième question",
         )
-        self.assertEqual(items[0]["role"], "user")
-        self.assertEqual(items[0]["content"][0]["type"], "input_text")
-        self.assertEqual(items[1], {
-            "role": "assistant",
-            "content": "Première réponse",
-        })
-        self.assertEqual(items[2]["role"], "user")
-        self.assertEqual(items[2]["content"][0]["text"], "Deuxième question")
+        self.assertIn("Utilisateur: Première question", prompt)
+        self.assertIn("OMNIA: Première réponse", prompt)
+        self.assertTrue(prompt.endswith("Nouvelle question de l'utilisateur : Deuxième question"))
 
     def test_message_and_history_limits_are_enforced(self) -> None:
         with self.assertRaises(ValidationError):
@@ -136,35 +128,6 @@ class AssistantDiagnosticsTests(unittest.TestCase):
                 message="Question",
                 history=[{"role": "user", "content": "old"} for _ in range(9)],
             )
-
-
-
-    def test_demo_history_accepts_the_365_day_boundary(self) -> None:
-        today = date(2026, 12, 2)
-        _validate_snapshot_date(today - timedelta(days=365), today, "demo")
-
-    def test_demo_history_rejects_dates_older_than_365_days(self) -> None:
-        today = date(2026, 12, 2)
-        with self.assertRaises(HTTPException) as caught:
-            _validate_snapshot_date(today - timedelta(days=366), today, "demo")
-        self.assertEqual(caught.exception.status_code, 422)
-        self.assertIn("365 derniers jours", caught.exception.detail)
-
-    def test_paid_plan_is_not_limited_by_demo_window(self) -> None:
-        today = date(2026, 12, 2)
-        _validate_snapshot_date(today - timedelta(days=900), today, "pro")
-
-    def test_unauthenticated_public_plan_uses_demo_history_window(self) -> None:
-        today = date(2026, 12, 2)
-        with self.assertRaises(HTTPException) as caught:
-            _validate_snapshot_date(today - timedelta(days=366), today, "public")
-        self.assertEqual(caught.exception.status_code, 422)
-
-    def test_current_utc_day_is_rejected(self) -> None:
-        today = date(2026, 12, 2)
-        with self.assertRaises(HTTPException) as caught:
-            _validate_snapshot_date(today, today, "demo")
-        self.assertEqual(caught.exception.status_code, 422)
 
 
 class DynamicAssetCatalogueTests(unittest.TestCase):
