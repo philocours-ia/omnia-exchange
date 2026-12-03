@@ -19,8 +19,8 @@
       interrupted: "Réponse interrompue.",
       statusChecking: "Vérification du guide…",
       statusCheckingShort: "Vérification…",
-      statusReady: "Guide prêt · réponses informatives",
-      statusReadyShort: "Prêt",
+      statusReady: "Configuration présente · test réel à l'envoi",
+      statusReadyShort: "Configuré",
       statusAnswer: "Réponse produite · conversation non enregistrée",
       statusAnswerShort: "Réponse reçue",
       statusOffline: "Guide indisponible sur ce déploiement.",
@@ -255,7 +255,8 @@
         const data = await response.json();
         if (data && data.available) {
           setAvailable(true);
-          setStatus("ready", statusLabels.ready);
+          const isVerified = data.readiness === "verified";
+          setStatus(isVerified ? "ready" : "configured", statusLabels.ready);
         } else {
           setAvailable(false);
           setStatus("offline", statusLabels.offline);
