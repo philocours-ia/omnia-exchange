@@ -2,7 +2,7 @@
 
 This API is intentionally read-only in this stage:
 - health diagnostics
-- public market quotes (CoinMarketCap with CoinGecko fallback + USD/MGA reference rate)
+- public market quotes from CoinMarketCap + USD/MGA reference rate
 - sample editorial cards
 
 It does not provide accounts, orders, deposits, withdrawals, wallets, or custody.
@@ -34,11 +34,10 @@ from backend.cmc import (
     CmcConfig,
     CmcError,
     cmc_history_limit_days,
-    fetch_quotes,
+    fetch_listings,
     get_cmc_config,
     normalize_cmc_asset,
 )
-from backend.coingecko import get_coingecko_config
 
 logger = logging.getLogger("omnia.api")
 
@@ -70,23 +69,14 @@ MARKET_CACHE_TTL_SECONDS = _read_ttl("MARKET_CACHE_TTL_SECONDS", 90, 30)
 FX_CACHE_TTL_SECONDS = _read_ttl("FX_CACHE_TTL_SECONDS", 21600, 300)
 HTTP_TIMEOUT_SECONDS = 12.0
 
-ASSETS: list[dict[str, str]] = [
-    {"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "color": "#f7931a", "icon": "₿"},
-    {"id": "ethereum", "symbol": "ETH", "name": "Ethereum", "color": "#a9a9ff", "icon": "◆"},
-    {"id": "tether", "symbol": "USDT", "name": "Tether", "color": "#26a17b", "icon": "₮"},
-    {"id": "solana", "symbol": "SOL", "name": "Solana", "color": "#9b82ff", "icon": "◎"},
-    {"id": "binancecoin", "symbol": "BNB", "name": "BNB", "color": "#f3ba2f", "icon": "◆"},
-    {"id": "cardano", "symbol": "ADA", "name": "Cardano", "color": "#3b82f6", "icon": "₳"},
-]
-
-# Stable CoinMarketCap IDs for the six assets highlighted on the home page.
-FEATURED_CMC_IDS = {
-    "BTC": 1,
-    "ETH": 1027,
-    "USDT": 825,
-    "SOL": 5426,
-    "BNB": 1839,
-    "ADA": 2010,
+# Presentation-only accents. Asset identities and quotes always come from CMC.
+ASSET_STYLES: dict[str, dict[str, str]] = {
+    "BTC": {"color": "#f7931a", "icon": "₿"},
+    "ETH": {"color": "#a9a9ff", "icon": "◆"},
+    "USDT": {"color": "#26a17b", "icon": "₮"},
+    "SOL": {"color": "#9b82ff", "icon": "◎"},
+    "BNB": {"color": "#f3ba2f", "icon": "◆"},
+    "ADA": {"color": "#3b82f6", "icon": "₳"},
 }
 
 NEWS_EXAMPLES: list[dict[str, str]] = [
@@ -217,63 +207,44 @@ async def fetch_cmc_market_payload(
     client: httpx.AsyncClient,
     cmc: CmcConfig,
 ) -> dict[str, Any]:
-    """Build the highlighted market payload from CoinMarketCap quotes."""
-    rows = await fetch_quotes(client, cmc, ids=list(FEATURED_CMC_IDS.values()))
-    by_symbol = {
-        str(row.get("symbol", "")).upper(): row
-        for row in rows
-        if isinstance(row.get("symbol"), str)
-    }
-    missing = [asset["symbol"] for asset in ASSETS if asset["symbol"] not in by_symbol]
-    if missing:
-        raise CmcError(
-            502,
-            "CMC_PARTIAL_RESPONSE",
-            "CoinMarketCap n'a pas retourné tous les actifs suivis.",
-        )
+    """Build the home-market cards from CMC's latest market-cap-ranked listings."""
+    rows, _total = await fetch_listings(client, cmc, start=1, limit=6)
+    if not rows:
+        raise CmcError(502, "CMC_EMPTY_MARKET", "CoinMarketCap n'a retourné aucun actif coté.")
 
     fx = await _safe_fx_reference(client)
     fx_rate = _finite_float(fx.get("rate")) if fx else None
     if fx_rate is not None and fx_rate <= 0:
         fx_rate = None
 
-    converted_assets: list[dict[str, Any]] = []
+    assets: list[dict[str, Any]] = []
     timestamps: list[str] = []
-    for asset in ASSETS:
-        normalized = normalize_cmc_asset(by_symbol[asset["symbol"]], fx_rate)
-        if not normalized or normalized["price_usd"] is None or normalized["price_usd"] <= 0:
-            raise CmcError(
-                502,
-                "CMC_INVALID_QUOTE",
-                "CoinMarketCap n'a pas fourni de prix exploitable pour " + asset["symbol"],
-            )
-        converted_assets.append(
-            {
-                **asset,
-                "cmc_id": normalized["cmc_id"],
-                "price_mga": normalized["price_mga"],
-                "price_usd": normalized["price_usd"],
-                "change_24h": normalized["change_24h"],
-                "high_24h": normalized["high_24h"],
-                "low_24h": normalized["low_24h"],
-                "volume_24h_mga": normalized["volume_24h_mga"],
-                "market_cap_mga": normalized["market_cap_mga"],
-                "last_updated": normalized["last_updated"],
-            }
-        )
-        if isinstance(normalized["last_updated"], str) and normalized["last_updated"]:
-            timestamps.append(normalized["last_updated"])
+    for row in rows:
+        normalized = normalize_cmc_asset(row, fx_rate)
+        if not normalized:
+            continue
+        style = ASSET_STYLES.get(normalized["symbol"], {})
+        assets.append({
+            **normalized,
+            "color": style.get("color", "#777777"),
+            "icon": style.get("icon", normalized.get("icon")),
+        })
+        stamp = normalized.get("last_updated")
+        if isinstance(stamp, str) and stamp:
+            timestamps.append(stamp)
+
+    if not assets:
+        raise CmcError(502, "CMC_INVALID_MARKET", "CoinMarketCap n'a retourné aucun cours exploitable.")
 
     return {
         "demo": False,
         "provider": "CoinMarketCap",
         "provider_mode": "cmc",
         "provider_plan": cmc.plan,
-        "fallback_provider": "coingecko",
-        "coingecko_api_plan": get_coingecko_config().plan,
+        "fallback_provider": None,
         "quote_currency": "MGA" if fx_rate is not None else "USD",
         "quote_label": "Ariary" if fx_rate is not None else "USD",
-        "assets": converted_assets,
+        "assets": assets,
         "usdMgaRate": fx_rate,
         "fxDate": fx.get("date") if fx else None,
         "fxProvider": fx.get("provider") if fx else None,
@@ -284,177 +255,44 @@ async def fetch_cmc_market_payload(
             "fx": fx.get("source", "Frankfurter") if fx else None,
         },
         "notice": (
-            "Cours fournis par CoinMarketCap. La conversion en ariary utilise un taux "
-            "de référence daté Frankfurter, distinct d'un cours de change exécutable."
-            if fx_rate is not None
-            else "Cours fournis par CoinMarketCap en USD. Le taux USD/MGA est indisponible : "
-            "les équivalents en ariary restent vides."
+            "Actifs et cours fournis exclusivement par CoinMarketCap. "
+            "L'équivalent en ariary utilise un taux USD/MGA de référence daté."
         ),
     }
 
 
 async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
-    """Use CoinMarketCap when configured, otherwise keep the CoinGecko path."""
+    """Fetch public crypto quotes from CoinMarketCap only; fail closed."""
     cmc = get_cmc_config()
-    if cmc.active:
-        try:
-            return await fetch_cmc_market_payload(client, cmc)
-        except CmcError as exc:
-            logger.warning(
-                "CoinMarketCap market payload unavailable; falling back to CoinGecko code=%s status=%s",
-                exc.code,
-                exc.status_code,
-            )
-    return await fetch_coingecko_market_payload(client)
+    if not cmc.active:
+        raise CmcError(503, "CMC_NOT_CONFIGURED", "La clé CoinMarketCap n'est pas configurée.")
+    return await fetch_cmc_market_payload(client, cmc)
 
 
-async def fetch_coingecko_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
-    """Fetch crypto prices from CoinGecko and convert them into MGA."""
-    coingecko = get_coingecko_config()
-    market_url = f"{coingecko.base_url}/coins/markets"
-    headers = coingecko.headers
-
-    params = {
-        "vs_currency": "usd",
-        "ids": ",".join(asset["id"] for asset in ASSETS),
-        "order": "market_cap_desc",
-        "per_page": "100",
-        "page": "1",
-        "sparkline": "false",
-        "price_change_percentage": "24h",
-    }
-
-    crypto_rows, fx = await asyncio.gather(
-        request_json(client, market_url, params=params, headers=headers),
-        get_usd_mga_reference(client),
-    )
-
-    if not isinstance(crypto_rows, list) or not crypto_rows:
-        raise ValueError("CoinGecko returned an empty market response.")
-
-    rows_by_id = {row.get("id"): row for row in crypto_rows if isinstance(row, dict)}
-    fx_rate = _finite_float(fx.get("rate"))
-    if fx_rate is None or fx_rate <= 0:
-        raise ValueError("The USD/MGA reference rate is invalid.")
-    converted_assets: list[dict[str, Any]] = []
-
-    for asset in ASSETS:
-        row = rows_by_id.get(asset["id"])
-        if not row:
-            raise ValueError("Market data is missing for " + asset["symbol"])
-
-        current_usd = _finite_float(row.get("current_price"))
-        if current_usd is None or current_usd <= 0:
-            raise ValueError("Invalid market price for " + asset["symbol"])
-
-        high_usd = _finite_float(row.get("high_24h")) or current_usd
-        low_usd = _finite_float(row.get("low_24h")) or current_usd
-        volume_usd = _finite_float(row.get("total_volume")) or 0.0
-        market_cap_usd = _finite_float(row.get("market_cap")) or 0.0
-        change_24h = _finite_float(row.get("price_change_percentage_24h")) or 0.0
-
-        converted_assets.append(
-            {
-                **asset,
-                "price_mga": current_usd * fx_rate,
-                "price_usd": current_usd,
-                "change_24h": change_24h,
-                "high_24h": high_usd * fx_rate,
-                "low_24h": low_usd * fx_rate,
-                "volume_24h_mga": volume_usd * fx_rate,
-                "market_cap_mga": market_cap_usd * fx_rate,
-                "last_updated": row.get("last_updated"),
-            }
-        )
-
-    timestamps = [
-        row.get("last_updated")
-        for row in crypto_rows
-        if isinstance(row, dict) and row.get("last_updated")
-    ]
-
+@app.get("/api/market/status")
+async def market_provider_status() -> dict[str, Any]:
+    """Expose safe CMC configuration status; never list a secondary crypto provider."""
+    cmc = get_cmc_config()
     return {
-        "demo": False,
-        "provider": "CoinGecko",
-        "provider_mode": "coingecko",
-        "provider_plan": coingecko.plan,
-        "fallback_provider": None,
-        "coingecko_api_plan": coingecko.plan,
-        "quote_currency": "MGA",
-        "quote_label": "Ariary",
-        "assets": converted_assets,
-        "usdMgaRate": fx_rate,
-        "fxDate": fx.get("date"),
-        "fxProvider": fx.get("provider"),
-        "cryptoUpdatedAt": max(timestamps) if timestamps else None,
-        "fetchedAt": utc_now(),
-        "sources": {
-            "crypto": "CoinGecko",
-            "fx": fx.get("source", "Frankfurter"),
-        },
-    }
-
-
-@app.get("/api/coingecko/status")
-async def coingecko_status() -> dict[str, Any]:
-    """Report the active market-data provider without exposing credentials."""
-    coingecko = get_coingecko_config()
-    cmc = get_cmc_config()
-    cmc_active = cmc.active
-    coingecko_payload = {
-        "provider": "CoinGecko",
-        "plan": coingecko.plan,
-        "authenticated": coingecko.authenticated,
-        "credentials_configured": coingecko.authenticated,
-        "api_host": "pro-api.coingecko.com" if coingecko.plan == "pro" else "api.coingecko.com",
-        "authentication_header": (
-            "x-cg-pro-api-key" if coingecko.plan == "pro"
-            else "x-cg-demo-api-key" if coingecko.plan == "demo"
-            else None
-        ),
-    }
-    cmc_payload = {
+        "available": cmc.active,
+        "configured": cmc.active,
         "provider": "CoinMarketCap",
-        "configured": bool(cmc.api_key),
-        "active": cmc_active,
+        "active_provider": "cmc" if cmc.active else None,
+        "mode": "cmc",
         "plan": cmc.plan,
+        "authenticated": cmc.active,
+        "credentials_configured": cmc.active,
         "api_host": cmc.api_host,
         "authentication_header": "X-CMC_PRO_API_KEY",
+        "fallback_provider": None,
         "history_limit_days": cmc_history_limit_days(cmc),
-    }
-    return {
-        "provider": "CoinMarketCap" if cmc_active else "CoinGecko",
-        "active_provider": "cmc" if cmc_active else "coingecko",
-        "mode": "cmc" if cmc_active else "coingecko",
-        "plan": cmc.plan if cmc_active else coingecko.plan,
-        "authenticated": cmc_active or coingecko.authenticated,
-        "credentials_configured": cmc_active or coingecko.authenticated,
-        "api_host": cmc.api_host if cmc_active else coingecko_payload["api_host"],
-        "authentication_header": (
-            "X-CMC_PRO_API_KEY" if cmc_active else coingecko_payload["authentication_header"]
-        ),
-        "fallback_provider": "coingecko" if cmc_active else None,
-        "history_limit_days": (
-            cmc_history_limit_days(cmc) if cmc_active
-            else None if coingecko.plan == "pro"
-            else 365
-        ),
-        "provider_order": ["coinmarketcap", "coingecko"] if cmc_active else ["coingecko"],
-        "coingecko": coingecko_payload,
-        "coinmarketcap": cmc_payload,
+        "provider_order": ["coinmarketcap"],
+        "readiness": "configured_unverified" if cmc.active else "not_configured",
         "notice": (
-            "CoinMarketCap est actif ; CoinGecko reste le repli automatique en cas d'erreur "
-            "d'authentification, de quota ou d'indisponibilité."
-            if cmc_active
-            else (
-                "Clé Demo CoinGecko configurée : les requêtes REST utilisent le domaine Demo. "
-                "Sa validité est vérifiée à l'appel."
-                if coingecko.plan == "demo"
-                else "Clé Pro CoinGecko configurée : les requêtes REST utilisent le domaine Pro. "
-                "Sa validité est vérifiée à l'appel."
-                if coingecko.plan == "pro"
-                else "Aucune clé CoinMarketCap ni CoinGecko configurée."
-            )
+            "CoinMarketCap est le fournisseur crypto unique. Sa disponibilité réelle "
+            "est vérifiée à chaque requête ; aucune source crypto de secours n'est utilisée."
+            if cmc.active else
+            "La clé CoinMarketCap doit être configurée côté serveur."
         ),
     }
 
@@ -488,8 +326,14 @@ async def market(response: Response) -> dict[str, Any]:
             timeout = httpx.Timeout(HTTP_TIMEOUT_SECONDS, connect=5.0)
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
                 payload = await fetch_market_payload(client)
+        except CmcError as exc:
+            logger.warning("CoinMarketCap market data unavailable code=%s", exc.code)
+            raise HTTPException(
+                status_code=503,
+                detail={"code": exc.code, "message": exc.message},
+            ) from None
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            logger.warning("Public market providers unavailable: %s", type(exc).__name__)
+            logger.warning("CoinMarketCap market data unavailable: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
                 detail={
