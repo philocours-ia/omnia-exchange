@@ -62,7 +62,7 @@
     setText("exchangeStatus", payload.operating_mode);
     setText("exchangeTrust", payload.trust_score_label);
     setText("exchangeTrustRank", "Aucun classement CoinGecko attribué à OMNIA.");
-    setText("exchangeCoins", payload.coins);
+    setText("exchangeCoins", payload.coins_label || payload.coins);
     setText("exchangePairs", payload.pairs);
     setText("exchangeNotice", payload.notice);
   }
