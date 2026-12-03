@@ -46,17 +46,21 @@ Fonctionnement des données
   les recherches, 6 heures pour le taux de change et le catalogue des monnaies.
 - Historique quotidien via CoinGecko : instantané à 00:00 UTC, dernier jour
   complet disponible après 00:50 UTC le lendemain, profondeur Demo 365 jours.
+- Cotations de catalogue considérées comme fraîches pendant une heure au maximum;
+  les cours sans horodatage ou plus anciens sont masqués comme non vérifiés/périmés.
+- OHLCV via GeckoTerminal : chandeliers rattachés à une pool et à un réseau spécifiques.
 - Prix on-chain WETH sur Ethereum via CoinGecko / GeckoTerminal. WETH est un
   jeton ERC-20 distinct de l'ETH natif.
 - Les volumes et capitalisations affichés sont des données mondiales agrégées
   par CoinGecko, pas l'activité propre d'OMNIA.
 
 Sections publiques du site
-- Marchés : catalogue complet paginé, recherche, prix indicatifs en MGA.
+- Marchés : classement par capitalisation, catalogue complet paginé A–Z, recherche et prix indicatifs en MGA.
 - Historique : instantané daté d'un actif.
 - OMNIA : fiche descriptive de la plateforme.
 - On-chain : prix indicatif de WETH sur Ethereum.
-- Assistant IA : assistant de marché qui consulte des ressources CoinGecko.
+- DEX : recherche de pools décentralisées publiques et historique OHLCV par pool via GeckoTerminal.
+- Assistant IA : assistant de marché qui consulte CoinGecko et GeckoTerminal via des fonctions REST en lecture seule.
 - Convertisseur : équivalence indicative MGA / actifs.
 - Actualités : cartes éditoriales d'exemple.
 - À propos : intention et identité du projet.
