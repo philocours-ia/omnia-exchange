@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import os
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -12,12 +12,15 @@ from pydantic import ValidationError
 
 from backend.assistant import (
     AssistantChatRequest,
-    _log_provider_failure,
-    _mcp_tools,
+    _build_interaction_payload,
+    _extract_answer,
+    _extract_function_calls,
+    _function_tools,
+    _model_id,
     _provider_error_details,
     _provider_error_message,
-    _build_conversation_input,
-    ConversationMessage,
+    _retry_delay,
+    _validated_history,
 )
 from backend.coingecko import get_coingecko_config
 from backend.assets import (
@@ -31,18 +34,16 @@ from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
-    def test_http_400_has_a_specific_non_generic_error(self) -> None:
-        code, message = _provider_error_message(400)
-        self.assertEqual(code, "GEMINI_BAD_REQUEST")
-        self.assertIn("HTTP 400", message)
-
-    def test_common_provider_statuses_are_distinguished(self) -> None:
+    def test_provider_http_statuses_are_distinguished(self) -> None:
+        self.assertEqual(_provider_error_message(400)[0], "GEMINI_BAD_REQUEST")
         self.assertEqual(_provider_error_message(401)[0], "GEMINI_AUTH_FAILED")
         self.assertEqual(_provider_error_message(403)[0], "GEMINI_PERMISSION_DENIED")
-        self.assertEqual(_provider_error_message(404)[0], "GEMINI_RESOURCE_NOT_FOUND")
+        self.assertEqual(_provider_error_message(404)[0], "GEMINI_MODEL_NOT_FOUND")
         self.assertEqual(_provider_error_message(429)[0], "GEMINI_QUOTA_OR_RATE_LIMIT")
+        self.assertEqual(_provider_error_message(503)[0], "GEMINI_TEMPORARILY_OVERLOADED")
+        self.assertIn("réessayé", _provider_error_message(503)[1])
 
-    def test_error_details_allowlist_only(self) -> None:
+    def test_error_details_use_a_small_allowlist(self) -> None:
         details = _provider_error_details({
             "error": {
                 "type": "invalid_request_error",
@@ -55,70 +56,77 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         self.assertEqual(set(details), {"type", "code", "message", "status"})
         self.assertNotIn("secret", details)
 
-    def test_diagnostic_log_redacts_google_credentials(self) -> None:
-        api_key = "AIzaSyD-0123456789abcdef0123456789"
-        with self.assertLogs("omnia.assistant", level="WARNING") as captured:
-            _log_provider_failure(
-                "http",
-                {"message": f"Invalid key {api_key}"},
-                "test-request",
-                status_code=400,
-            )
-        output = "\n".join(captured.output)
-        self.assertNotIn(api_key, output)
-        self.assertIn("[redacted-google-key]", output)
-
-    def test_default_mcp_tools_use_gemini_schema(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            tools = _mcp_tools()
-        self.assertEqual(len(tools), 2)
+    def test_declared_functions_are_only_read_only_coingecko_functions(self) -> None:
+        tools = _function_tools()
         self.assertEqual(
             [tool["name"] for tool in tools],
-            ["coingecko_docs", "coingecko_market_data"],
-        )
-        for tool in tools:
-            self.assertEqual(tool["type"], "mcp_server")
-            self.assertTrue(tool["url"].startswith("https://"))
-
-    def test_financialdata_mcp_requires_url_and_public_display_gate(self) -> None:
-        url = "https://financialdata.net/mcp?key=example-secret"
-        with patch.dict(os.environ, {"FINANCIALDATA_MCP_URL": url}, clear=True):
-            self.assertEqual(len(_mcp_tools()), 2)
-        with patch.dict(
-            os.environ,
-            {
-                "FINANCIALDATA_MCP_URL": url,
-                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
-            },
-            clear=True,
-        ):
-            tools = _mcp_tools()
-        self.assertEqual(len(tools), 3)
-        self.assertEqual(tools[-1]["name"], "financialdata_market_data")
-        self.assertEqual(tools[-1]["type"], "mcp_server")
-
-    def test_financialdata_mcp_rejects_untrusted_hosts(self) -> None:
-        with patch.dict(
-            os.environ,
-            {
-                "FINANCIALDATA_MCP_URL": "https://example.com/mcp?key=test",
-                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
-            },
-            clear=True,
-        ):
-            self.assertEqual(len(_mcp_tools()), 2)
-
-    def test_recent_history_is_packed_as_ephemeral_prompt_context(self) -> None:
-        prompt = _build_conversation_input(
             [
-                ConversationMessage(role="user", content="Première question"),
-                ConversationMessage(role="assistant", content="Première réponse"),
+                "get_market_overview",
+                "search_crypto_assets",
+                "get_historical_snapshot",
+                "get_weth_onchain_snapshot",
+                "search_dex_pools",
+                "get_dex_pool_ohlcv",
             ],
-            "Deuxième question",
         )
-        self.assertIn("Utilisateur: Première question", prompt)
-        self.assertIn("OMNIA: Première réponse", prompt)
-        self.assertTrue(prompt.endswith("Nouvelle question de l'utilisateur : Deuxième question"))
+        self.assertTrue(all(tool["type"] == "function" for tool in tools))
+        self.assertFalse(any(tool["type"] == "mcp_server" for tool in tools))
+
+    def test_stateless_payload_uses_gemini_4_carbon_and_store_false(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            history = [{"type": "user_input", "content": [{"type": "text", "text": "Bonjour"}]}]
+            payload = _build_interaction_payload(history)
+        self.assertEqual(payload["model"], "gemini-4-carbon")
+        self.assertEqual(payload["input"], history)
+        self.assertIs(payload["store"], False)
+        self.assertIs(payload["stream"], False)
+        self.assertIn("lecture", payload["system_instruction"].lower())
+        self.assertTrue(all(tool["type"] == "function" for tool in payload["tools"]))
+        self.assertNotIn("agent", payload)
+        self.assertNotIn("previous_interaction_id", payload)
+
+    def test_model_id_can_be_overridden(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-carbon-test"}, clear=True):
+            self.assertEqual(_model_id(), "gemini-carbon-test")
+
+    def test_retry_after_is_bounded(self) -> None:
+        self.assertEqual(_retry_delay("0.1"), 0.5)
+        self.assertEqual(_retry_delay("90"), 2.0)
+        self.assertEqual(_retry_delay("invalid"), 0.8)
+
+    def test_complete_stateless_step_history_is_preserved(self) -> None:
+        steps = [
+            {"type": "user_input", "content": [{"type": "text", "text": "cours BTC"}]},
+            {"type": "thought", "content": "analyse"},
+            {"type": "function_call", "name": "get_market_overview", "id": "call-1", "arguments": {}},
+            {"type": "function_result", "name": "get_market_overview", "call_id": "call-1", "result": [{"type": "text", "text": "{}"}]},
+            {"type": "model_output", "content": [{"type": "text", "text": "Voici les données."}]},
+        ]
+        self.assertEqual(_validated_history(steps), steps)
+
+    def test_legacy_browser_history_is_mapped_to_step_format(self) -> None:
+        result = _validated_history([
+            {"role": "user", "content": "Première question"},
+            {"role": "assistant", "content": "Première réponse"},
+        ])
+        self.assertEqual(result[0]["type"], "user_input")
+        self.assertEqual(result[1]["type"], "model_output")
+
+    def test_model_output_text_is_extracted(self) -> None:
+        steps = [{"type": "model_output", "content": [
+            {"type": "text", "text": "Bonjour "},
+            {"type": "text", "text": "OMNIA."},
+        ]}]
+        self.assertEqual(_extract_answer(steps), "Bonjour OMNIA.")
+
+    def test_function_calls_are_detected(self) -> None:
+        steps = [
+            {"type": "thought", "content": "lookup"},
+            {"type": "function_call", "name": "search_crypto_assets", "id": "call-1", "arguments": {"query": "bitcoin"}},
+        ]
+        calls = _extract_function_calls(steps)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["name"], "search_crypto_assets")
 
     def test_message_and_history_limits_are_enforced(self) -> None:
         with self.assertRaises(ValidationError):
@@ -126,7 +134,7 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             AssistantChatRequest(
                 message="Question",
-                history=[{"role": "user", "content": "old"} for _ in range(9)],
+                history=[{"type": "user_input", "content": "old"} for _ in range(49)],
             )
 
 
@@ -143,8 +151,10 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
                 "total_volume": 100,
                 "market_cap": 1000,
                 "price_change_percentage_24h": 4.2,
+                "last_updated": "2026-12-03T11:55:00Z",
             },
             4500.0,
+            now=datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc),
         )
         self.assertIsNotNone(asset)
         self.assertEqual(asset["id"], "sample-coin")
@@ -155,6 +165,35 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertEqual(asset["volume_24h_mga"], 450000.0)
         self.assertEqual(asset["market_cap_mga"], 4500000.0)
         self.assertTrue(asset["price_available"])
+        self.assertEqual(asset["quote_status"], "fresh")
+
+    def test_stale_quotes_are_suppressed_instead_of_displayed_as_current(self) -> None:
+        asset = normalize_market_asset(
+            {
+                "id": "stale-coin",
+                "name": "Stale Coin",
+                "symbol": "old",
+                "current_price": 42.0,
+                "last_updated": "2026-12-03T10:00:00Z",
+            },
+            4500.0,
+            now=datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset["quote_status"], "stale")
+        self.assertIsNone(asset["price_usd"])
+        self.assertIsNone(asset["price_mga"])
+        self.assertFalse(asset["price_available"])
+
+    def test_quote_without_timestamp_is_unverified(self) -> None:
+        asset = normalize_market_asset(
+            {"id": "unverified", "name": "Unverified", "symbol": "uv", "current_price": 1.0},
+            4500.0,
+            now=datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset["quote_status"], "unverified")
+        self.assertIsNone(asset["price_usd"])
 
     def test_missing_quote_is_not_replaced_with_zero(self) -> None:
         asset = normalize_market_asset(
@@ -208,6 +247,8 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         paths = app.openapi()["paths"]
         self.assertIn("/api/assets", paths)
         self.assertEqual(paths["/api/assets"]["get"]["operationId"], "list_assets_api_assets_get")
+        self.assertIn("/api/dex/search/pools", paths)
+        self.assertIn("/api/dex/pools/{network}/{pool_address}/ohlcv", paths)
 
     def test_coin_ids_are_validated_before_history_requests(self) -> None:
         self.assertTrue(COIN_ID_PATTERN.fullmatch("bitcoin"))
