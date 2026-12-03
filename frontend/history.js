@@ -7,7 +7,7 @@
   const dateInput = document.getElementById("historyDate");
   const message = document.getElementById("historyMessage");
   const results = document.getElementById("historyResults");
-  // CoinGecko's daily snapshot is keyed to UTC, not the visitor's local timezone.
+  // CoinMarketCap's daily snapshot is keyed to UTC, not the visitor's local timezone.
   const now = new Date();
   const utcToday = now.toISOString().slice(0, 10);
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -22,7 +22,7 @@
   dateInput.value = yesterdayUtc;
 
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-    fetch("/api/coingecko/status", { headers: { Accept: "application/json" }, cache: "no-store" })
+    fetch("/api/market/status", { headers: { Accept: "application/json" }, cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then(status => {
         if (!status) {
@@ -100,7 +100,7 @@
         : " Taux historique USD/MGA indisponible : montants affichés en USD uniquement.";
       document.getElementById("historyDisclaimer").textContent = (payload.notice || "") + fxLine;
       results.hidden = false;
-      message.textContent = "Instantané reçu depuis " + (payload.provider || "CoinGecko") + ". Ces chiffres décrivent une date passée et ne constituent pas une recommandation.";
+      message.textContent = "Instantané reçu depuis " + (payload.provider || "CoinMarketCap") + ". Ces chiffres décrivent une date passée et ne constituent pas une recommandation.";
     } catch (error) {
       message.textContent = error.message || "La consultation historique a échoué.";
     } finally {
