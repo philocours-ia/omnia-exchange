@@ -1,8 +1,7 @@
-"""CoinMarketCap REST provider with a CoinGecko fallback.
+"""CoinMarketCap-only REST provider for public, read-only market information.
 
-CoinMarketCap is used only for public, read-only market information. The API key
-stays server-side. When no key is configured the module is inactive and callers
-keep using the existing CoinGecko paths.
+The API key stays server-side. Callers must fail closed when CMC is unavailable;
+no secondary crypto data provider is configured.
 """
 from __future__ import annotations
 
@@ -68,7 +67,7 @@ class CmcConfig:
 
 
 class CmcError(RuntimeError):
-    """A provider failure that callers may safely recover from with CoinGecko."""
+    """A CoinMarketCap provider failure; callers must not substitute another crypto source."""
 
     def __init__(self, status_code: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -418,6 +417,42 @@ async def fetch_historical(
     if quote is None:
         quote = next((item for item in quotes if isinstance(item, dict)), None)
     return coin, quote
+
+
+async def fetch_historical_series(
+    client: httpx.AsyncClient,
+    config: CmcConfig,
+    cmc_id: int | str,
+    *,
+    count: int = 7,
+    interval: str = "daily",
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Return a bounded series of historical CMC quotes for a single asset."""
+    safe_count = max(2, min(int(count), 30))
+    if interval not in {"daily", "hourly"}:
+        raise ValueError("Unsupported historical interval")
+    payload = await _request(
+        client,
+        config,
+        "/v3/cryptocurrency/quotes/historical",
+        {
+            "id": str(cmc_id),
+            "count": safe_count,
+            "interval": interval,
+            "convert": "USD",
+        },
+    )
+    data = payload.get("data")
+    coin: Any = None
+    if isinstance(data, dict):
+        coin = data.get(str(cmc_id)) or next(iter(data.values()), None)
+    elif isinstance(data, list) and data:
+        coin = data[0]
+    if not isinstance(coin, dict):
+        return None, []
+    raw_quotes = coin.get("quotes")
+    quotes = [item for item in raw_quotes if isinstance(item, dict)] if isinstance(raw_quotes, list) else []
+    return coin, quotes
 
 
 async def resolve_cmc_id(
