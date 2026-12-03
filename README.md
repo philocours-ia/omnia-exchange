@@ -125,7 +125,7 @@ Sources :
 
 L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle est configurable via `GEMINI_MODEL`; la clé `GEMINI_API_KEY` reste côté serveur uniquement.
 
-**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinGecko ni FinancialData n'est déclaré.
+**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinGecko n'est déclaré.
 
 L'assistant suit des workflows CMC structurés :
 - **Marché global** : métriques globales, dérivés, tendances narratives et événements macro disponibles.
