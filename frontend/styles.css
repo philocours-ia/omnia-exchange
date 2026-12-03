@@ -385,7 +385,7 @@ select.currency-select { cursor: pointer; }
 }
 
 
-/* Historique CoinGecko — consultation en lecture seule */
+/* Historique CoinMarketCap — consultation en lecture seule */
 .history-section { padding-top: 40px; }
 .history-badge { padding: 7px 10px; border: 1px solid rgba(255,94,80,.2); border-radius: 5px; color: #df8a80; font-size: 8px; font-weight: 850; letter-spacing: .12em; }
 .history-panel { padding: 22px; }
@@ -579,7 +579,7 @@ select.currency-select { cursor: pointer; }
 }
 
 
-/* Catalogue CoinGecko complet, paginé et consulté en lecture seule */
+/* Catalogue CoinMarketCap complet, paginé et consulté en lecture seule */
 .asset-list-controls {
   display: flex;
   align-items: center;
