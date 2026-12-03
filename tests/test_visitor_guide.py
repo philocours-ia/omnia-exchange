@@ -39,7 +39,6 @@ class GuideConfigurationTests(unittest.TestCase):
         self.assertEqual(status["provider"], "Google Gemini")
         self.assertEqual(status["languages"], ["fr", "mg", "en"])
         self.assertEqual(status["language_detection"], "automatic")
-        self.assertEqual(status["readiness"], "configured_unverified")
         self.assertIsNone(status["model"])
         self.assertEqual(status["readiness"], "not_configured")
         self.assertEqual(
@@ -55,6 +54,18 @@ class GuideConfigurationTests(unittest.TestCase):
         self.assertEqual(status["missing_configuration"], ["GEMINI_MODEL"])
         self.assertEqual(status["readiness"], "not_configured")
         self.assertIn("GEMINI_MODEL", status["notice"])
+
+    def test_configured_guide_is_not_marked_ready_before_a_real_reply(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-only", "GEMINI_MODEL": "primary"},
+            clear=True,
+        ):
+            status = asyncio.run(guide_status())
+        self.assertTrue(status["available"])
+        self.assertTrue(status["configured"])
+        self.assertEqual(status["readiness"], "configured_unverified")
+        self.assertEqual(status["fallback_models"], ["gemini-3.8-flash", "gemini-3.5-flash-lite"])
 
     def test_model_is_read_from_environment(self) -> None:
         with patch.dict(os.environ, {"GEMINI_MODEL": "test-model"}, clear=True):
