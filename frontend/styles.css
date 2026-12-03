@@ -817,3 +817,108 @@ select.currency-select { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .guide-launcher, .guide-panel { transition: none; }
 }
+
+
+/* Unified live catalogue, stale-quote indicators and DEX OHLCV explorer. */
+.catalogue-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 14px;
+}
+.catalogue-mode-switch button {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #a99d9d;
+  background: rgba(0,0,0,.18);
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.catalogue-mode-switch button:hover,
+.catalogue-mode-switch button.is-active {
+  border-color: rgba(239,48,55,.42);
+  color: #fff;
+  background: rgba(180,24,34,.14);
+}
+.asset-quote-status {
+  display: inline-block;
+  margin-left: 5px;
+  color: #e8a56c;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 700;
+}
+.asset-control-search {
+  width: 100%;
+  min-height: 39px;
+  padding: 0 11px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 7px;
+  color: #eee;
+  background: rgba(0,0,0,.22);
+  font: inherit;
+  font-size: 11px;
+}
+.asset-control-search:focus {
+  outline: 0;
+  border-color: rgba(239,48,55,.65);
+  box-shadow: 0 0 0 3px rgba(239,48,55,.08);
+}
+.converter-search { margin: 0 0 12px; }
+.dex-panel { padding: 22px; }
+.dex-search-form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.dex-ohlcv-form {
+  grid-template-columns: .7fr 1.5fr .7fr auto;
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255,255,255,.07);
+}
+.dex-search-form .history-field {
+  display: grid;
+  gap: 7px;
+  color: #aaa;
+  font-size: 10px;
+}
+.dex-pool-results {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 9px;
+  margin: 12px 0 20px;
+}
+.dex-pool-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #ddd;
+  background: rgba(0,0,0,.18);
+  text-align: left;
+  cursor: pointer;
+}
+.dex-pool-card:hover,
+.dex-pool-card:focus-visible {
+  outline: 0;
+  border-color: rgba(239,48,55,.45);
+  background: rgba(180,24,34,.10);
+}
+.dex-pool-card strong { font-size: 11px; }
+.dex-pool-card span { color: #a69b9b; font-size: 9px; }
+.dex-pool-card small { color: #777; font-size: 9px; }
+@media (max-width: 760px) {
+  .dex-search-form,
+  .dex-ohlcv-form { grid-template-columns: 1fr; }
+  .dex-pool-results { grid-template-columns: 1fr; }
+  .catalogue-mode-switch { padding-inline: 15px; }
+  .catalogue-mode-switch button { flex: 1 1 100%; }
+}
