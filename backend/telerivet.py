@@ -94,9 +94,8 @@ async def whatsapp_status() -> dict[str, object]:
         "phone_number": WHATSAPP_PUBLIC_NUMBER,
         "contact_url": WHATSAPP_CONTACT_URL,
         "outbound_messaging": configured,
-        "inbound_webhook_secret_configured": bool(
-            os.getenv("TELERIVET_WHATSAPP_WEBHOOK_SECRET", "").strip()
-        ),
+        "inbound_webhook_mode": "WhatsApp route-ID allowlist; no message persistence",
+        "inbound_messages_forwarded_to_ai": False,
         "free_form_window": "24 hours after the customer's last message",
         "template_messages_required_outside_window": True,
     }
@@ -235,15 +234,9 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
 
     values = parse_qs(decoded_body, keep_blank_values=True)
     supplied_secret = _form_value(values, "secret")
-    if not supplied_secret or not any(
-        hmac.compare_digest(supplied_secret, expected)
-        for expected in webhook_secrets
-    ):
-        raise HTTPException(status_code=403, detail="Invalid webhook secret.")
-
     event = _form_value(values, "event")
     incoming_project_id = _form_value(values, "project_id")
-    if incoming_project_id and incoming_project_id != project_id:
+    if incoming_project_id != project_id:
         raise HTTPException(status_code=403, detail="Unexpected Telerivet project.")
 
     if event != "incoming_message":
@@ -253,14 +246,25 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
     phone_id = _form_value(values, "phone_id")
     whatsapp_phone_id = os.getenv("TELERIVET_WHATSAPP_PHONE_ID", "").strip()
 
-    # WhatsApp conversations belong to the support channel, not the payment
-    # receipts table. The route ID is the reliable discriminator even when
-    # Telerivet reports a generic text message type for a chat message.
+    # The Telerivet application connection does not permit writing its webhook
+    # secret field. The approved service therefore sends an empty secret. Permit
+    # that narrowly for this exact WhatsApp route only: WhatsApp events are
+    # acknowledged and discarded here, never written as payment receipts.
     is_whatsapp_route = bool(
         whatsapp_phone_id
         and phone_id
         and hmac.compare_digest(phone_id, whatsapp_phone_id)
     )
+    valid_secret = bool(
+        supplied_secret
+        and any(
+            hmac.compare_digest(supplied_secret, expected)
+            for expected in webhook_secrets
+        )
+    )
+    if not valid_secret and not (is_whatsapp_route and not supplied_secret):
+        raise HTTPException(status_code=403, detail="Invalid Telerivet webhook authentication.")
+
     if is_whatsapp_route or message_type in {"chat", "whatsapp"}:
         return {
             "ok": True,

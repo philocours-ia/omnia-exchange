@@ -129,6 +129,25 @@ class TelerivetWebhookTests(unittest.TestCase):
         self.assertEqual(len(_FakeAsyncClient.calls), 1)
         self.assertEqual(_FakeAsyncClient.calls[0]["method"], "GET")
 
+    def test_whatsapp_message_without_service_secret_is_allowlisted_and_not_a_receipt(self) -> None:
+        response = self.client.post(
+            "/api/webhooks/telerivet/incoming-message",
+            data={
+                "secret": "",
+                "event": "incoming_message",
+                "id": "MSG-WA-0",
+                "message_type": "text",
+                "phone_id": "PN-whatsapp",
+                "project_id": "PJ-test",
+                "content": "Bonjour OMNIA",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ignored"])
+        self.assertEqual(response.json()["reason"], "whatsapp_support_channel")
+        self.assertFalse(response.json()["stored_as_payment_receipt"])
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
     def test_whatsapp_message_uses_whatsapp_secret_and_is_not_a_payment_receipt(self) -> None:
         response = self.client.post(
             "/api/webhooks/telerivet/incoming-message",
@@ -148,19 +167,19 @@ class TelerivetWebhookTests(unittest.TestCase):
         self.assertFalse(response.json()["stored_as_payment_receipt"])
         self.assertEqual(_FakeAsyncClient.calls, [])
 
-    def test_chat_message_type_is_not_saved_as_receipt(self) -> None:
+    def test_chat_message_without_whatsapp_route_id_is_rejected_without_secret(self) -> None:
         response = self.client.post(
             "/api/webhooks/telerivet/incoming-message",
             data={
-                "secret": "test-webhook-secret",
+                "secret": "",
                 "event": "incoming_message",
                 "id": "MSG-WA-2",
                 "message_type": "chat",
+                "phone_id": "PN-unknown",
                 "project_id": "PJ-test",
             },
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()["ignored"])
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(_FakeAsyncClient.calls, [])
 
     def test_whatsapp_status_exposes_public_contact_and_configuration_only(self) -> None:
