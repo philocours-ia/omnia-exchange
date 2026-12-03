@@ -83,7 +83,7 @@
       const data = await response.json();
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "Clé Gemini configurée · ressources CoinGecko déclarées";
+        statusNode.textContent = "Agent Antigravity configuré · ressources CoinGecko prêtes";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -166,7 +166,7 @@
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
         statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + completion.created_at;
       } else {
-        statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · conversation non enregistrée";
+        statusNode.textContent = "Réponse produite par " + (completion.agent || "Antigravity") + " · conversation non enregistrée";
       }
       messagesNode.scrollTop = messagesNode.scrollHeight;
     } catch (error) {
