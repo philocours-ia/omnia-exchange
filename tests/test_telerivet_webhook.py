@@ -11,15 +11,19 @@ from backend.main import app
 
 
 class _FakeResponse:
+    def __init__(self, payload: dict[str, object]) -> None:
+        self.payload = payload
+
     def raise_for_status(self) -> None:
         return None
 
     def json(self) -> dict[str, object]:
-        return {"rows": [{"id": "DR-test-receipt"}]}
+        return self.payload
 
 
 class _FakeAsyncClient:
-    last_call: dict[str, object] | None = None
+    calls: list[dict[str, object]] = []
+    existing_rows: list[dict[str, object]] = []
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         pass
@@ -30,9 +34,13 @@ class _FakeAsyncClient:
     async def __aexit__(self, *args: object) -> None:
         return None
 
+    async def get(self, url: str, **kwargs: object) -> _FakeResponse:
+        type(self).calls.append({"method": "GET", "url": url, **kwargs})
+        return _FakeResponse({"data": type(self).existing_rows})
+
     async def post(self, url: str, **kwargs: object) -> _FakeResponse:
-        type(self).last_call = {"url": url, **kwargs}
-        return _FakeResponse()
+        type(self).calls.append({"method": "POST", "url": url, **kwargs})
+        return _FakeResponse({"id": "DR-test-receipt"})
 
 
 class TelerivetWebhookTests(unittest.TestCase):
@@ -50,27 +58,20 @@ class TelerivetWebhookTests(unittest.TestCase):
         self.env.start()
         self.async_client = patch("backend.telerivet.httpx.AsyncClient", _FakeAsyncClient)
         self.async_client.start()
-        _FakeAsyncClient.last_call = None
+        _FakeAsyncClient.calls = []
+        _FakeAsyncClient.existing_rows = []
 
     def tearDown(self) -> None:
         self.async_client.stop()
         self.env.stop()
 
-    def test_rejects_invalid_secret(self) -> None:
-        response = self.client.post(
-            "/api/webhooks/telerivet/incoming-message",
-            data={"secret": "wrong", "event": "incoming_message", "id": "MSG-1"},
-        )
-        self.assertEqual(response.status_code, 403)
-        self.assertIsNone(_FakeAsyncClient.last_call)
-
-    def test_stores_verified_message_as_pending_review(self) -> None:
-        response = self.client.post(
+    def _incoming(self, message_id: str = "MSG-1"):
+        return self.client.post(
             "/api/webhooks/telerivet/incoming-message",
             data={
                 "secret": "test-webhook-secret",
                 "event": "incoming_message",
-                "id": "MSG-1",
+                "id": message_id,
                 "message_type": "sms",
                 "content": "MVola: paiement reçu 25 000 Ar",
                 "from_number": "+261340000000",
@@ -79,18 +80,53 @@ class TelerivetWebhookTests(unittest.TestCase):
                 "time_created": "1796310000",
             },
         )
+
+    def test_rejects_invalid_secret(self) -> None:
+        response = self.client.post(
+            "/api/webhooks/telerivet/incoming-message",
+            data={"secret": "wrong", "event": "incoming_message", "id": "MSG-1"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
+    def test_stores_verified_message_as_pending_review(self) -> None:
+        response = self._incoming()
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["stored"])
         self.assertEqual(response.json()["verification_status"], "PENDING_REVIEW")
         self.assertFalse(response.json()["automatic_crypto_credit"])
+        self.assertEqual(len(_FakeAsyncClient.calls), 2)
+        self.assertEqual(_FakeAsyncClient.calls[0]["method"], "GET")
         self.assertEqual(
-            _FakeAsyncClient.last_call["url"],
-            "https://api.telerivet.com/v1/projects/PJ-test/tables/DT-test/import_rows",
+            _FakeAsyncClient.calls[0]["url"],
+            "https://api.telerivet.com/v1/projects/PJ-test/tables/DT-test/rows",
         )
-        payload = _FakeAsyncClient.last_call["json"]
-        self.assertEqual(payload["lookup_key"], "vars.telerivet_msg_id")
-        self.assertEqual(payload["rows"][0]["vars"]["telerivet_msg_id"], "MSG-1")
-        self.assertEqual(payload["rows"][0]["vars"]["verification_status"], "PENDING_REVIEW")
+        self.assertEqual(
+            _FakeAsyncClient.calls[0]["params"]["vars[telerivet_msg_id]"],
+            "MSG-1",
+        )
+        insert = _FakeAsyncClient.calls[1]
+        self.assertEqual(insert["method"], "POST")
+        self.assertEqual(
+            insert["url"],
+            "https://api.telerivet.com/v1/projects/PJ-test/tables/DT-test/rows",
+        )
+        payload = insert["json"]
+        self.assertEqual(payload["vars"]["telerivet_msg_id"], "MSG-1")
+        self.assertEqual(payload["vars"]["verification_status"], "PENDING_REVIEW")
+        self.assertEqual(payload["from_number"], "+261340000000")
+
+    def test_duplicate_telerivet_message_reuses_existing_row(self) -> None:
+        _FakeAsyncClient.existing_rows = [{
+            "id": "DR-already-stored",
+            "vars": {"verification_status": "PENDING_REVIEW"},
+        }]
+        response = self._incoming()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["duplicate"])
+        self.assertEqual(response.json()["receipt_row_id"], "DR-already-stored")
+        self.assertEqual(len(_FakeAsyncClient.calls), 1)
+        self.assertEqual(_FakeAsyncClient.calls[0]["method"], "GET")
 
     def test_ignores_non_incoming_events_after_secret_validation(self) -> None:
         response = self.client.post(
@@ -99,7 +135,7 @@ class TelerivetWebhookTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ignored"])
-        self.assertIsNone(_FakeAsyncClient.last_call)
+        self.assertEqual(_FakeAsyncClient.calls, [])
 
 
 if __name__ == "__main__":
