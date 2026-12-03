@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="Guide visiteur OMNIA EXCHANGE — objectifs, fonctionnement, données et limites de la plateforme.">
+  <title>Guide OMNIA EXCHANGE — Objectifs et fonctionnement</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/guide-widget.js" defer></script>
+</head>
+<body class="guide-page-body">
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="site-header guide-page-header">
+    <a class="brand" href="/" aria-label="OMNIA EXCHANGE, accueil">
+      <span class="brand-mark"><span>O</span><i></i></span>
+      <span class="brand-name">OMNIA<span>EXCHANGE</span></span>
+    </a>
+    <nav class="guide-page-nav" aria-label="Navigation du guide">
+      <a href="/">Accueil</a>
+      <a href="/#markets">Marchés</a>
+      <a href="/#about">À propos</a>
+    </nav>
+    <a class="button button-primary button-small" href="/">Retour au site <span>↗</span></a>
+  </header>
+
+  <main class="guide-page shell">
+    <section class="guide-page-intro" aria-labelledby="guidePageTitle">
+      <div class="eyebrow"><span class="eyebrow-line"></span> GUIDE VISITEUR</div>
+      <h1>Comprendre <span class="text-red">OMNIA Exchange.</span></h1>
+      <p>
+        Posez vos questions sur les objectifs, le fonctionnement, les données et les limites
+        de la plateforme. Le guide répond en français, en malagasy ou en anglais, et ne
+        fournit ni conseil financier ni cotation en direct.
+      </p>
+    </section>
+
+    <section class="guide-page-panel" id="guideChatApp" data-guide-page="chat" aria-label="Guide OMNIA">
+      <noscript>
+        <p class="guide-noscript">Activez JavaScript pour utiliser le guide conversationnel OMNIA.</p>
+      </noscript>
+    </section>
+
+    <p class="guide-page-note">
+      Réponses informatives et pédagogiques. OMNIA EXCHANGE est un portail de consultation
+      en lecture seule : aucun ordre, dépôt, retrait, portefeuille ou conservation d'actifs.
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-main">
+      <a class="brand" href="/" aria-label="OMNIA EXCHANGE, accueil">
+        <span class="brand-mark"><span>O</span><i></i></span>
+        <span class="brand-name">OMNIA<span>EXCHANGE</span></span>
+      </a>
+      <p>Les marchés numériques, avec l'ariary au premier plan.</p>
+      <div class="footer-links">
+        <a href="/">Accueil</a>
+        <a href="/#markets">Marchés</a>
+        <a href="/#about">À propos</a>
+      </div>
+    </div>
+    <div class="shell footer-bottom">
+      <span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span>
+      <span>Prototype d'interface — aucune opération financière réelle.</span>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById("currentYear").textContent = String(new Date().getFullYear());
+  </script>
+</body>
+</html>

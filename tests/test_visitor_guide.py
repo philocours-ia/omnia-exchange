@@ -1,0 +1,185 @@
+"""Offline tests for the OMNIA visitor guide (no network, no real API key)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend.guide import (
+    GuideChatRequest,
+    GuideMessage,
+    SlidingWindowLimiter,
+    _build_conversation_input,
+    _extract_text_delta,
+    _model,
+    _provider_error_details,
+    _provider_error_message,
+    _sse,
+    _system_prompt,
+    guide_chat,
+    guide_status,
+)
+from backend.main import app
+
+
+class GuideConfigurationTests(unittest.TestCase):
+    def test_status_is_unavailable_without_a_key(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            status = asyncio.run(guide_status())
+        self.assertFalse(status["available"])
+        self.assertFalse(status["configured"])
+        self.assertEqual(status["provider"], "Google Gemini")
+        self.assertEqual(status["languages"], ["fr", "mg", "en"])
+        self.assertEqual(status["language_detection"], "automatic")
+        self.assertIsNone(status["model"])
+        self.assertEqual(
+            status["missing_configuration"], ["GEMINI_API_KEY", "GEMINI_MODEL"]
+        )
+        self.assertIn("GEMINI_MODEL", status["notice"])
+        self.assertNotIn("AIza", json.dumps(status))
+
+    def test_status_requires_a_model_even_with_a_key(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only"}, clear=True):
+            status = asyncio.run(guide_status())
+        self.assertFalse(status["available"])
+        self.assertEqual(status["missing_configuration"], ["GEMINI_MODEL"])
+        self.assertIn("GEMINI_MODEL", status["notice"])
+
+    def test_model_is_read_from_environment(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_MODEL": "test-model"}, clear=True):
+            self.assertEqual(_model(), "test-model")
+
+    def test_chat_returns_a_clear_503_without_a_key(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as captured:
+                asyncio.run(guide_chat(GuideChatRequest(message="Bonjour"), None))
+        self.assertEqual(captured.exception.status_code, 503)
+        self.assertEqual(captured.exception.detail["code"], "GUIDE_NOT_CONFIGURED")
+
+    def test_chat_requires_a_model_even_with_a_key(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only"}, clear=True):
+            with self.assertRaises(HTTPException) as captured:
+                asyncio.run(guide_chat(GuideChatRequest(message="Bonjour"), None))
+        self.assertEqual(captured.exception.status_code, 503)
+        self.assertIn("GEMINI_MODEL", captured.exception.detail["message"])
+
+    def test_chat_rejects_a_whitespace_only_message_before_calling_anyone(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-only", "GEMINI_MODEL": "test-model"},
+            clear=True,
+        ):
+            with self.assertRaises(HTTPException) as captured:
+                asyncio.run(guide_chat(GuideChatRequest(message="   "), None))
+        self.assertEqual(captured.exception.status_code, 422)
+
+    def test_status_route_is_registered(self) -> None:
+        paths = app.openapi()["paths"]
+        self.assertIn("/api/guide/status", paths)
+        self.assertIn("/api/guide/chat", paths)
+
+    def test_dedicated_chat_page_route_is_registered(self) -> None:
+        paths = [getattr(route, "path", "") for route in app.routes]
+        self.assertIn("/chat", paths)
+
+
+class GuidePromptTests(unittest.TestCase):
+    def test_prompt_is_grounded_in_repository_facts_and_languages(self) -> None:
+        prompt = _system_prompt().lower()
+        for fact in (
+            "lecture seule",
+            "mga",
+            "coingecko",
+            "frankfurter",
+            "français",
+            "malagasy",
+            "anglais",
+            "conseil financier",
+            "n'invente",
+            "ne révèle jamais",
+        ):
+            self.assertIn(fact, prompt)
+
+    def test_history_is_compacted_and_explicitly_untrusted(self) -> None:
+        prompt = _build_conversation_input(
+            [
+                GuideMessage(role="user", content="Première question"),
+                GuideMessage(role="assistant", content="Première réponse"),
+            ],
+            "Deuxième question",
+        )
+        self.assertIn("non fiable", prompt)
+        self.assertIn("Visiteur: Première question", prompt)
+        self.assertIn("Guide OMNIA: Première réponse", prompt)
+        self.assertTrue(prompt.endswith("Nouvelle question du visiteur : Deuxième question"))
+
+
+class GuideValidationTests(unittest.TestCase):
+    def test_message_and_history_limits_are_enforced(self) -> None:
+        with self.assertRaises(ValidationError):
+            GuideChatRequest(message="x" * 801)
+        with self.assertRaises(ValidationError):
+            GuideChatRequest(
+                message="Question",
+                history=[{"role": "user", "content": "old"} for _ in range(7)],
+            )
+        with self.assertRaises(ValidationError):
+            GuideMessage(role="system", content="not allowed")
+
+    def test_text_delta_is_extracted_only_for_text_steps(self) -> None:
+        self.assertEqual(
+            _extract_text_delta(
+                {"event_type": "step.delta", "delta": {"type": "text", "text": "Bonjour"}}
+            ),
+            "Bonjour",
+        )
+        self.assertIsNone(
+            _extract_text_delta(
+                {"event_type": "step.delta", "delta": {"type": "image", "text": "x"}}
+            )
+        )
+        self.assertIsNone(_extract_text_delta({"event_type": "interaction.completed"}))
+
+    def test_sse_frame_is_parseable(self) -> None:
+        frame = _sse("delta", {"delta": "Bonjour"})
+        self.assertTrue(frame.startswith("event: delta\n"))
+        data_line = [line for line in frame.splitlines() if line.startswith("data:")][0]
+        self.assertEqual(json.loads(data_line[5:].strip()), {"delta": "Bonjour"})
+
+
+class GuideGuardrailTests(unittest.TestCase):
+    def test_sliding_window_limiter_blocks_after_the_limit(self) -> None:
+        limiter = SlidingWindowLimiter(2, 60)
+        self.assertTrue(limiter.allow("client", now=0))
+        self.assertTrue(limiter.allow("client", now=1))
+        self.assertFalse(limiter.allow("client", now=2))
+        self.assertTrue(limiter.allow("client", now=62))
+
+    def test_provider_error_details_use_an_allowlist(self) -> None:
+        details = _provider_error_details(
+            {
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "invalid_value",
+                    "message": "Invalid request",
+                    "secret": "must not be copied",
+                }
+            }
+        )
+        self.assertEqual(set(details), {"type", "code", "message"})
+        self.assertNotIn("secret", details)
+
+    def test_common_provider_statuses_are_mapped(self) -> None:
+        self.assertEqual(_provider_error_message(401)[0], "GUIDE_AUTH_FAILED")
+        self.assertEqual(_provider_error_message(404)[0], "GUIDE_MODEL_NOT_FOUND")
+        self.assertEqual(_provider_error_message(429)[0], "GUIDE_QUOTA_EXCEEDED")
+        self.assertEqual(_provider_error_message(503)[0], "GUIDE_PROVIDER_UNAVAILABLE")
+
+
+if __name__ == "__main__":
+    unittest.main()
