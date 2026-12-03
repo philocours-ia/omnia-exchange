@@ -1,6 +1,7 @@
 """Offline regression tests for OMNIA's CMC-only read-only API."""
 from __future__ import annotations
 
+import asyncio
 import math
 import os
 import unittest
