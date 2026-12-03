@@ -21,6 +21,7 @@ from backend.assistant import (
     _provider_error_message,
     _retry_delay,
     _validated_history,
+    _market_row,
 )
 from backend.coingecko import get_coingecko_config
 from backend.assets import (
@@ -34,6 +35,26 @@ from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
+    def test_assistant_suppresses_stale_market_prices(self) -> None:
+        old_timestamp = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        asset = _market_row(
+            {
+                "id": "stale-coin",
+                "name": "Stale Coin",
+                "symbol": "old",
+                "current_price": 12.0,
+                "market_cap": 1000.0,
+                "total_volume": 100.0,
+                "last_updated": old_timestamp,
+            },
+            {"rate": 4500.0, "date": "2026-12-03", "provider": "BFM"},
+        )
+        self.assertEqual(asset["quote_status"], "stale")
+        self.assertFalse(asset["price_available"])
+        self.assertIsNone(asset["price_usd"])
+        self.assertIsNone(asset["market_cap_usd"])
+        self.assertIsNone(asset["volume_24h_usd"])
+
     def test_provider_http_statuses_are_distinguished(self) -> None:
         self.assertEqual(_provider_error_message(400)[0], "GEMINI_BAD_REQUEST")
         self.assertEqual(_provider_error_message(401)[0], "GEMINI_AUTH_FAILED")
