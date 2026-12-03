@@ -17,6 +17,10 @@ from backend.assistant import (
     _provider_error_details,
     _provider_error_message,
     _build_conversation_input,
+    _agent_environment,
+    _agent_id,
+    _build_interaction_payload,
+    _retry_delay,
     ConversationMessage,
 )
 from backend.coingecko import get_coingecko_config
@@ -41,6 +45,8 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         self.assertEqual(_provider_error_message(403)[0], "GEMINI_PERMISSION_DENIED")
         self.assertEqual(_provider_error_message(404)[0], "GEMINI_RESOURCE_NOT_FOUND")
         self.assertEqual(_provider_error_message(429)[0], "GEMINI_QUOTA_OR_RATE_LIMIT")
+        self.assertEqual(_provider_error_message(503)[0], "GEMINI_TEMPORARILY_OVERLOADED")
+        self.assertIn("réessayé", _provider_error_message(503)[1])
 
     def test_error_details_allowlist_only(self) -> None:
         details = _provider_error_details({
@@ -96,6 +102,33 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         self.assertEqual(len(tools), 3)
         self.assertEqual(tools[-1]["name"], "financialdata_market_data")
         self.assertEqual(tools[-1]["type"], "mcp_server")
+
+    def test_managed_antigravity_payload_mounts_rules_and_keeps_storage_disabled(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            payload = _build_interaction_payload("Question de test")
+
+        self.assertEqual(payload["agent"], "antigravity-preview-09-2026")
+        self.assertEqual(payload["environment"]["type"], "remote")
+        self.assertEqual(
+            payload["environment"]["sources"][0]["target"],
+            "/workspace/AGENTS.md",
+        )
+        self.assertIn("lecture seule", payload["environment"]["sources"][0]["content"])
+        self.assertEqual(payload["agent_config"]["type"], "antigravity")
+        self.assertEqual(payload["tools"][0]["type"], "mcp_server")
+        self.assertIs(payload["store"], False)
+        self.assertIs(payload["stream"], True)
+        self.assertNotIn("model", payload)
+        self.assertNotIn("generation_config", payload)
+
+    def test_agent_id_can_be_overridden_without_exposing_a_secret(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_AGENT": "antigravity-preview-test"}, clear=True):
+            self.assertEqual(_agent_id(), "antigravity-preview-test")
+
+    def test_retry_after_is_bounded(self) -> None:
+        self.assertEqual(_retry_delay("0.1"), 0.5)
+        self.assertEqual(_retry_delay("90"), 2.0)
+        self.assertEqual(_retry_delay("invalid"), 0.8)
 
     def test_financialdata_mcp_rejects_untrusted_hosts(self) -> None:
         with patch.dict(
