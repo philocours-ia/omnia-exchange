@@ -53,14 +53,11 @@ CoinGecko reste le repli pour `/api/market`, `/api/assets` et `/api/history`. Sa
 
 ## Sources et serveurs MCP
 
-- CoinMarketCap MCP : `https://mcp.coinmarketcap.com/mcp`, en-tête `X-CMC-MCP-API-KEY`. Déclaré seulement si `CMC_API_KEY` est présente. Le schéma `mcp_server` de l'API Interactions Gemini accepte `type`, `name`, `url`, `headers` et `allowed_tools` : aucun client MCP local n'est requis.
-- Documentation CoinGecko : https://docs.coingecko.com/mcp (recherche documentaire uniquement).
-- CoinGecko API MCP public : https://mcp.api.coingecko.com/mcp (données de marché, bêta publique soumise à quotas).
-- Documentation index : https://docs.coingecko.com/llms.txt
-- Guide Agent SKILL : https://github.com/coingecko/skills
-- Documentation d'API : https://docs.coingecko.com/
+- CoinMarketCap MCP : `https://mcp.coinmarketcap.com/mcp`, en-tête `X-CMC-MCP-API-KEY`. C'est l'unique serveur MCP déclaré à Gemini lorsque `CMC_API_KEY` est présente.
+- Aucun serveur MCP CoinGecko n'est déclaré à l'assistant. CoinGecko est uniquement un repli REST pour les routes publiques.
+- Documentation de repli REST CoinGecko : https://docs.coingecko.com/
 
-Le serveur Docs MCP ne fournit pas de cotations en temps réel. Le serveur API MCP et le serveur CoinMarketCap sont distincts des clés REST configurées pour les routes FastAPI. Sans `CMC_API_KEY`, l'assistant conserve exactement les deux serveurs CoinGecko.
+Le Skill Hub OAuth connecté dans ChatGPT et le serveur MCP utilisé par OMNIA sont deux connexions distinctes. OMNIA ne réutilise pas les jetons OAuth privés de ChatGPT : son backend se connecte au serveur CMC standard avec sa propre variable Vercel `CMC_API_KEY`.
 
 ## Flux de données utilisés par OMNIA
 
