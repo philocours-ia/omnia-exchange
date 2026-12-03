@@ -1,6 +1,6 @@
 # Référentiel des fournisseurs de données de l'agent OMNIA
 
-Ce document est le contexte technique interne d'OMNIA EXCHANGE. Il décrit l'ordre des fournisseurs de données, les règles d'authentification et les points d'intégration utilisés par les routes FastAPI et l'assistant Gemini. Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documentations officielles, sans les remplacer.
+Ce document conserve les détails du fournisseur REST de repli. CoinMarketCap est la source crypto principale d'OMNIA ; CoinGecko n'est pas connecté comme serveur MCP à l'assistant Gemini.
 
 ## Ordre de priorité des fournisseurs
 
