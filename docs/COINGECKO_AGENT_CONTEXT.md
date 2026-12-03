@@ -54,7 +54,7 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 - Les règles métier et de sécurité sont montées dans l'environnement distant sous `/workspace/AGENTS.md`.
 - CoinGecko Docs MCP et CoinGecko API MCP sont connectés comme outils distants de l'agent Antigravity, en lecture seule.
 - L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
-- Les secrets sont configurés dans Vercel comme variables Sensitive, jamais dans le dépôt.
+- Les secrets sont configurés dans Vercel comme variables Secret, jamais dans le dépôt.
 
 ## Modèle API et configuration
 
