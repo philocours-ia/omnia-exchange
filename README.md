@@ -20,14 +20,14 @@ La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI cô
 Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
-- `GET /api/coingecko/status` — fournisseur de marché actif (CoinMarketCap ou CoinGecko), mode, forfait et profondeur historique, sans exposer de clé.
+- `GET /api/coingecko/status` — état du fournisseur REST (CoinMarketCap prioritaire, CoinGecko en repli technique), sans exposer de clé.
 - `GET /api/market` — aperçu des six actifs mis en avant, servis par CoinMarketCap et convertis en MGA (repli CoinGecko).
 - `GET /api/assets?page=1&per_page=100` — catalogue paginé des monnaies actives (CoinMarketCap, repli CoinGecko), cours inclus lorsqu'ils sont disponibles.
 - `GET /api/assets?q=bitcoin` — recherche d'actifs par nom, symbole ou identifiant (CoinMarketCap, repli CoinGecko).
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`), CoinMarketCap puis repli CoinGecko.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/assistant/status` — état de configuration de l'assistant et du MCP CoinMarketCap, sans exposer de secrets.
-- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinMarketCap et CoinGecko.
+- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec CoinMarketCap MCP comme unique source MCP de données crypto.
 - `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
 - `POST /api/guide/chat` — guide visiteur Gemini en streaming (FR/MG/EN), sans outil de marché.
 - `GET /chat` — page dédiée du guide visiteur.
@@ -36,7 +36,7 @@ Routes disponibles :
 
 ## Données de marché
 
-FastAPI interroge un fournisseur principal, **CoinMarketCap**, puis bascule automatiquement vers **CoinGecko** si CoinMarketCap refuse la clé, atteint son quota ou reste indisponible. Trois sources publiques sont utilisées en lecture seule :
+FastAPI utilise **CoinMarketCap en source principale** pour les cours, le catalogue, la recherche et l'historique. CoinGecko REST demeure uniquement un repli technique pour préserver la disponibilité des routes publiques si CMC est temporairement inaccessible ; les données ne sont jamais fusionnées sans traçabilité. Le moteur conversationnel, lui, n'utilise que CoinMarketCap MCP. Les services publics en lecture seule sont :
 
 1. **CoinMarketCap Pro API** (`CMC_API_KEY`) : cours, variations, volumes, capitalisations, catalogue et historique quotidien.
 2. **CoinGecko** : repli automatique pour les mêmes flux REST. Sans clé CoinMarketCap, CoinGecko reste l'unique fournisseur et le comportement précédent est conservé.
@@ -123,39 +123,29 @@ Sources :
 
 ## Assistant conversationnel Google Gemini
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle par défaut est `gemini-3.8-flash`, configurable via `GEMINI_MODEL`. La clé créée dans Google AI Studio est lue uniquement côté serveur depuis `GEMINI_API_KEY` ; elle ne doit jamais apparaître dans le frontend, les journaux ou le dépôt GitHub.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle est configurable via `GEMINI_MODEL`; la clé `GEMINI_API_KEY` reste côté serveur uniquement.
 
-Les serveurs MCP distants suivants sont déclarés :
-- **CoinMarketCap MCP** : `https://mcp.coinmarketcap.com/mcp`, ajouté en priorité uniquement lorsque `CMC_API_KEY` est configurée. La clé est transmise par l'en-tête `X-CMC-MCP-API-KEY` ; le schéma `mcp_server` de l'API Interactions Gemini accepte explicitement un objet `headers`, donc aucun connecteur local n'est nécessaire.
-- CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
-- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché, conservé en complément ou en repli. Cette bêta publique peut appliquer des quotas partagés.
+**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinGecko ni FinancialData n'est déclaré.
 
-Sans `CMC_API_KEY`, le serveur CoinMarketCap n'est pas déclaré et l'assistant conserve exactement les outils CoinGecko existants. L'API Interactions de Gemini prend en charge les serveurs MCP distants. OMNIA ne déclare aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, de vendre ou de conserver un actif et ne prédit pas les prix. `GET /api/assistant/status` indique le fournisseur de marché principal et l'état du MCP CoinMarketCap, jamais la clé.
+L'assistant suit des workflows CMC structurés :
+- **Marché global** : métriques globales, dérivés, tendances narratives et événements macro disponibles.
+- **Analyse d'un actif** : résolution préalable de l'identité via la recherche CMC, puis cotations, informations, métriques de détenteurs, analyse technique et actualités selon la demande.
+- **Explication d'un mouvement** : comparaison avec le marché global, le secteur, les actualités datées et les données disponibles ; les limites et données manquantes sont signalées.
+- **Recherche documentaire** : consultation des contenus publiés par le projet crypto lorsqu'ils sont disponibles dans CMC.
 
-### Source complémentaire optionnelle : FinancialData.Net
-
-Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net.
-
-L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
-- `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
-- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — garde-fou à activer uniquement après confirmation par le responsable du compte que le contrat applicable autorise l'affichage externe et la redistribution des données sur OMNIA.
-
-Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
-
-**Flux de données :** lorsqu'il est activé, l'URL MCP complète est transmise à Google Gemini dans la configuration de l'outil afin que Google puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique OMNIA peut encore utiliser CoinGecko REST comme repli de disponibilité, mais ce repli n'est pas exposé à l'assistant et ne remplace pas CMC dans ses analyses.
 
 Variables Vercel :
-- `GEMINI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `GEMINI_MODEL` — facultative, par défaut `gemini-3.8-flash`.
-- `CMC_API_KEY` — facultative, type Sensitive ; active le MCP CoinMarketCap et le fournisseur de marché prioritaire.
-- `CMC_MCP_URL` — facultative, URL du serveur MCP CoinMarketCap.
-- `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
-- `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
-- `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` — facultatives, sous réserve des droits d'affichage.
+- `GEMINI_API_KEY` — clé Gemini, type Sensitive, côté serveur.
+- `GEMINI_MODEL` — identifiant du modèle Gemini autorisé pour la clé.
+- `CMC_API_KEY` — clé CoinMarketCap, type Sensitive ; active les appels REST et CoinMarketCap MCP.
+- `CMC_API_HOST` — hôte REST HTTPS CoinMarketCap.
+- `CMC_API_PLAN` — profondeur historique correspondant au forfait réellement souscrit.
+- `CMC_MCP_URL` — endpoint MCP CoinMarketCap (valeur par défaut ci-dessus).
 
-Les appels Interactions utilisent `store: false` : les interactions ne sont pas conservées pour récupération ultérieure par OMNIA. Les derniers messages restent dans la mémoire de la page et sont renvoyés comme contexte textuel à chaque requête. Recharger la page efface cet historique local. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+Les appels Gemini utilisent `store: false`. L'historique récent est renvoyé comme contexte éphémère depuis le navigateur ; recharger la page efface cet historique local. Les réponses restent informatives : aucun ordre, dépôt, retrait, transfert ou service de garde n'est exposé.
 
-Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
+Référentiel d'implémentation : [docs/CMC_AGENT_CONTEXT.md](docs/CMC_AGENT_CONTEXT.md). La documentation officielle CMC reste la référence pour les outils, les quotas, la couverture et les droits du forfait.
 
 ## Guide visiteur (chatbot)
 
