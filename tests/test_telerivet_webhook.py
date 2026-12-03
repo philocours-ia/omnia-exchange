@@ -266,7 +266,7 @@ class TelerivetWebhookTests(unittest.TestCase):
     def test_ignores_non_incoming_events_after_secret_validation(self) -> None:
         response = self.client.post(
             "/api/webhooks/telerivet/incoming-message",
-            data={"secret": "test-webhook-secret", "event": "send_status"},
+            data={"secret": "test-webhook-secret", "event": "send_status", "project_id": "PJ-test"},
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ignored"])
