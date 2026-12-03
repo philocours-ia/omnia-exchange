@@ -15,6 +15,8 @@ import httpx
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from backend.guide import SlidingWindowLimiter, generate_whatsapp_reply
+
 logger = logging.getLogger("omnia.telerivet")
 router = APIRouter()
 
@@ -88,14 +90,27 @@ async def whatsapp_status() -> dict[str, object]:
             "TELERIVET_WHATSAPP_PHONE_ID",
         )
     )
+    ai_reply_configured = all(
+        os.getenv(name, "").strip()
+        for name in (
+            "TELERIVET_WHATSAPP_WEBHOOK_TOKEN",
+            "GEMINI_API_KEY",
+            "GEMINI_MODEL",
+        )
+    )
     return {
         "provider": "Telerivet WhatsApp Business",
         "configured": configured,
         "phone_number": WHATSAPP_PUBLIC_NUMBER,
         "contact_url": WHATSAPP_CONTACT_URL,
         "outbound_messaging": configured,
-        "inbound_webhook_mode": "WhatsApp route-ID allowlist; no message persistence",
-        "inbound_messages_forwarded_to_ai": False,
+        "inbound_webhook_mode": (
+            "Authenticated WhatsApp webhook with Gemini guide replies"
+            if ai_reply_configured
+            else "WhatsApp contact link; automated replies not configured"
+        ),
+        "inbound_messages_forwarded_to_ai": ai_reply_configured,
+        "conversation_storage": "disabled",
         "free_form_window": "24 hours after the customer's last message",
         "template_messages_required_outside_window": True,
     }
@@ -205,15 +220,62 @@ async def send_whatsapp_message(
     }
 
 
-@router.post("/api/webhooks/telerivet/incoming-message")
-async def receive_telerivet_incoming_message(request: Request) -> dict[str, object]:
-    """Verify Telerivet webhooks; store payment receipts, ignore WhatsApp chats."""
-    webhook_secrets = _valid_webhook_secrets()
+async def _send_whatsapp_reply(to_number: str, message: str) -> bool:
+    """Send one reply in the customer's open WhatsApp service window."""
+    api_key = os.getenv("TELERIVET_API_KEY", "").strip()
+    project_id = os.getenv("TELERIVET_PROJECT_ID", "").strip()
+    phone_id = os.getenv("TELERIVET_WHATSAPP_PHONE_ID", "").strip()
+    if not all((api_key, project_id, phone_id)):
+        return False
+
+    endpoint = f"{TELERIVET_API_BASE}/projects/{project_id}/messages/send"
+    request_body = {
+        "message_type": "chat",
+        "to_number": to_number,
+        "content": _safe_text(message, 3500),
+        "route_id": phone_id,
+    }
+    try:
+        timeout = httpx.Timeout(3.0, connect=1.5)
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(
+                endpoint,
+                auth=(api_key, ""),
+                json=request_body,
+            )
+            response.raise_for_status()
+            result = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Telerivet WhatsApp auto-reply failed type=%s", type(exc).__name__)
+        return False
+
+    if not isinstance(result, dict) or not result.get("id"):
+        logger.warning("Telerivet WhatsApp auto-reply was not accepted")
+        return False
+    return True
+
+
+_whatsapp_limiter = SlidingWindowLimiter(5, window_seconds=60.0)
+_WHATSAPP_FALLBACK_REPLY = (
+    "Merci pour votre message. Le guide automatique d’OMNIA rencontre actuellement "
+    "une difficulté. Vous pouvez aussi consulter notre guide en ligne : "
+    "https://omnia-exchange-topaz.vercel.app/chat"
+)
+
+
+async def _handle_telerivet_incoming_message(
+    request: Request,
+    webhook_token: str | None = None,
+) -> dict[str, object]:
+    """Authenticate incoming events and keep chats separate from payment receipts."""
     api_key = os.getenv("TELERIVET_API_KEY", "").strip()
     project_id = os.getenv("TELERIVET_PROJECT_ID", "").strip()
     table_id = os.getenv("TELERIVET_RECEIPTS_TABLE_ID", "").strip()
 
-    if not all((webhook_secrets, api_key, project_id, table_id)):
+    if not api_key or not project_id:
         logger.error("Telerivet webhook configuration is incomplete")
         raise HTTPException(
             status_code=503,
@@ -223,7 +285,6 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
     raw_body = await request.body()
     if len(raw_body) > 64 * 1024:
         raise HTTPException(status_code=413, detail="Webhook payload too large.")
-
     try:
         decoded_body = raw_body.decode("utf-8")
     except UnicodeDecodeError:
@@ -238,40 +299,100 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
     incoming_project_id = _form_value(values, "project_id")
     if incoming_project_id != project_id:
         raise HTTPException(status_code=403, detail="Unexpected Telerivet project.")
-
     if event != "incoming_message":
         return {"ok": True, "ignored": True, "reason": "unsupported_event"}
 
     message_type = (_form_value(values, "message_type") or "sms").lower()
     phone_id = _form_value(values, "phone_id")
     whatsapp_phone_id = os.getenv("TELERIVET_WHATSAPP_PHONE_ID", "").strip()
-
-    # The Telerivet application connection does not permit writing its webhook
-    # secret field. The approved service therefore sends an empty secret. Permit
-    # that narrowly for this exact WhatsApp route only: WhatsApp events are
-    # acknowledged and discarded here, never written as payment receipts.
     is_whatsapp_route = bool(
         whatsapp_phone_id
         and phone_id
         and hmac.compare_digest(phone_id, whatsapp_phone_id)
     )
+
     valid_secret = bool(
         supplied_secret
         and any(
             hmac.compare_digest(supplied_secret, expected)
-            for expected in webhook_secrets
+            for expected in _valid_webhook_secrets()
         )
     )
-    if not valid_secret and not (is_whatsapp_route and not supplied_secret):
+
+    if webhook_token is not None:
+        expected_token = os.getenv("TELERIVET_WHATSAPP_WEBHOOK_TOKEN", "").strip()
+        token_valid = bool(
+            expected_token
+            and hmac.compare_digest(webhook_token, expected_token)
+        )
+        if not token_valid or not is_whatsapp_route:
+            raise HTTPException(status_code=403, detail="Invalid WhatsApp webhook authentication.")
+    elif not valid_secret:
         raise HTTPException(status_code=403, detail="Invalid Telerivet webhook authentication.")
 
-    if is_whatsapp_route or message_type in {"chat", "whatsapp"}:
+    if is_whatsapp_route:
+        sender = (
+            _form_value(values, "from_number_e164")
+            or _form_value(values, "from_number")
+        )
+        if not sender:
+            return {
+                "ok": True,
+                "ignored": True,
+                "reason": "missing_whatsapp_sender",
+                "stored_as_payment_receipt": False,
+            }
+        normalized_sender = _normalize_whatsapp_number(sender)
+        message_id = _form_value(values, "id")
+        incoming_text = _safe_text(_form_value(values, "content"), 800).strip()
+
+        if not _whatsapp_limiter.allow(normalized_sender):
+            reply = (
+                "Vous avez envoyé plusieurs messages en peu de temps. "
+                "Merci de patienter une minute avant de réessayer."
+            )
+            ai_generated = False
+        else:
+            try:
+                reply = await generate_whatsapp_reply(
+                    incoming_text or "Bonjour, pouvez-vous me présenter OMNIA EXCHANGE ?"
+                )
+                ai_generated = True
+            except Exception as exc:
+                logger.warning(
+                    "OMNIA WhatsApp guide fallback message_id=%s type=%s",
+                    message_id[:34],
+                    type(exc).__name__,
+                )
+                reply = _WHATSAPP_FALLBACK_REPLY
+                ai_generated = False
+
+        sent = await _send_whatsapp_reply(normalized_sender, reply)
+        return {
+            "ok": True,
+            "whatsapp_reply_sent": sent,
+            "ai_generated": ai_generated,
+            "stored_as_payment_receipt": False,
+            "conversation_storage": "disabled",
+        }
+
+    if webhook_token is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="The WhatsApp webhook token cannot authorize non-WhatsApp events.",
+        )
+    if message_type in {"chat", "whatsapp"}:
         return {
             "ok": True,
             "ignored": True,
-            "reason": "whatsapp_support_channel",
+            "reason": "non_omnia_whatsapp_route",
             "stored_as_payment_receipt": False,
         }
+    if not table_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Telerivet receipt storage is not configured.",
+        )
 
     message_id = _form_value(values, "id")
     if not message_id or len(message_id) > 34:
@@ -282,7 +403,6 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
 
     from_number = _form_value(values, "from_number")
     content = _form_value(values, "content")
-
     row_vars: dict[str, str | int] = {
         "telerivet_msg_id": message_id,
         "source": "TELERIVET",
@@ -312,8 +432,6 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
             timeout=timeout,
             follow_redirects=False,
         ) as client:
-            # Telerivet retries webhooks if an earlier delivery did not receive
-            # a timely 2xx response. Query first to avoid duplicate receipt rows.
             existing_response = await client.get(
                 table_url,
                 auth=(api_key, ""),
@@ -381,3 +499,20 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
         "verification_status": "PENDING_REVIEW",
         "automatic_crypto_credit": False,
     }
+
+
+@router.post("/api/webhooks/telerivet/incoming-message")
+async def receive_telerivet_incoming_message(request: Request) -> dict[str, object]:
+    """Authenticated legacy webhook for payment receipts."""
+    return await _handle_telerivet_incoming_message(request)
+
+
+@router.post("/api/webhooks/telerivet/incoming-message/{webhook_token}")
+async def receive_telerivet_whatsapp_message(
+    request: Request,
+    webhook_token: str,
+) -> dict[str, object]:
+    """Token-authenticated WhatsApp webhook with a Gemini guide reply."""
+    return await _handle_telerivet_incoming_message(request, webhook_token)
+
+
