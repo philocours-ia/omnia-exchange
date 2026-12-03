@@ -319,7 +319,7 @@ async def _tool_search_dex_pools(client: httpx.AsyncClient, query: str) -> dict[
             continue
         volume = attrs.get("volume_usd", {})
         pools.append({
-            "network": str(row.get("id", "")).split("_", 1)[0],
+            "network": str(row.get("id", "")).rsplit("_", 1)[0],
             "address": attrs.get("address"),
             "name": attrs.get("name"),
             "dex_id": attrs.get("dex_id"),
