@@ -12,6 +12,7 @@
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
   <script src="./onchain.js" defer></script>
+  <script src="./dex.js" defer></script>
   <script src="./assistant.js" defer></script>
   <script src="./guide-widget.js" defer></script>
 </head>
@@ -134,6 +135,10 @@
           <div><span class="panel-kicker">CATALOGUE COMPLET COINGECKO · COTATIONS EN ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
           <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher par nom ou symbole…" aria-label="Rechercher un actif dans le catalogue"></label>
         </div>
+        <div class="catalogue-mode-switch" role="group" aria-label="Mode d'affichage du catalogue">
+          <button type="button" data-asset-sort="ranked" aria-pressed="true" class="is-active">Classement par capitalisation</button>
+          <button type="button" data-asset-sort="name" aria-pressed="false">Catalogue complet A–Z</button>
+        </div>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
@@ -164,6 +169,9 @@
       </div>
       <div class="panel history-panel">
         <form id="historyForm" class="history-controls">
+          <label class="history-field">Rechercher un actif
+            <input id="historyAssetSearch" type="search" class="asset-control-search" placeholder="Nom, symbole ou identifiant…" autocomplete="off">
+          </label>
           <label class="history-field">Actif
             <select id="historyCoin">
               <option value="bitcoin">Bitcoin (BTC)</option>
@@ -279,6 +287,51 @@
       </div>
     </section>
 
+    <section class="section shell dex-section" id="dex">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> EXPLORATION DES MARCHÉS DÉCENTRALISÉS</div>
+          <h2>Explorer les <span class="text-red">pools DEX.</span></h2>
+          <p class="section-subtitle">Recherchez des pools publiques et consultez leurs séries OHLCV. Les résultats sont fournis par GeckoTerminal et restent informatifs.</p>
+        </div>
+        <span class="onchain-badge">LECTURE SEULE · OHLCV</span>
+      </div>
+      <div class="panel dex-panel">
+        <form id="dexSearchForm" class="dex-search-form">
+          <label class="history-field" for="dexSearch">Nom, symbole ou adresse du token
+            <input id="dexSearch" type="search" class="asset-control-search" minlength="2" maxlength="80" placeholder="Ex. WETH, USDC…" required>
+          </label>
+          <button class="button button-primary" type="submit">Rechercher les pools <span>⌕</span></button>
+        </form>
+        <p id="dexSearchStatus" class="history-message" role="status" aria-live="polite">Les pools disponibles dépendent du réseau et de l'indexation du fournisseur.</p>
+        <div id="dexPoolResults" class="dex-pool-results" aria-live="polite"></div>
+        <form id="dexOhlcvForm" class="dex-search-form dex-ohlcv-form">
+          <label class="history-field" for="dexNetwork">Réseau
+            <input id="dexNetwork" type="text" class="asset-control-search" value="eth" maxlength="40" pattern="[a-z0-9-]+" required>
+          </label>
+          <label class="history-field" for="dexPoolAddress">Adresse de la pool sélectionnée
+            <input id="dexPoolAddress" type="text" class="asset-control-search" placeholder="Adresse de pool GeckoTerminal" maxlength="120" required>
+          </label>
+          <label class="history-field" for="dexTimeframe">Période
+            <select id="dexTimeframe" class="asset-control-search">
+              <option value="hour">Horaire</option>
+              <option value="day">Journalière</option>
+              <option value="minute">Minute</option>
+            </select>
+          </label>
+          <button class="button button-primary" type="submit">Charger OHLCV <span>↗</span></button>
+        </form>
+        <p id="dexOhlcvStatus" class="history-message" role="status" aria-live="polite">Sélectionnez une pool pour consulter ses chandeliers OHLCV (ouverture, plus haut, plus bas, clôture et volume).</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Date UTC</th><th>Ouverture USD</th><th>Plus haut USD</th><th>Plus bas USD</th><th>Clôture USD</th><th>Volume USD</th></tr></thead>
+            <tbody id="dexOhlcvRows"><tr><td colspan="6" class="empty-state">Aucune série chargée.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="table-footnote"><span>ⓘ</span> GeckoTerminal est une API publique en version bêta, avec des limites de fréquence. Les chandeliers décrivent une pool précise, pas l'ensemble d'un actif sur tous les marchés.</p>
+      </div>
+    </section>
+
 
     <section class="section shell assistant-section" id="assistant">
       <div class="section-heading">
@@ -287,7 +340,7 @@
           <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
           <p class="section-subtitle">Un assistant pédagogique qui consulte les ressources CoinGecko pour expliquer les données publiques et les notions du marché.</p>
         </div>
-        <span class="assistant-badge">GEMINI · COINGECKO MCP</span>
+        <span class="assistant-badge">GEMINI · COINGECKO REST · GECKOTERMINAL</span>
       </div>
       <div class="panel assistant-panel">
         <div class="assistant-panel-top">
@@ -339,6 +392,8 @@
           </div>
           <div class="conversion-divider"><span>↓</span></div>
           <label class="field-label" for="cryptoSelect">Équivalent indicatif</label>
+          <label class="field-label" for="cryptoSearch">Rechercher une cryptomonnaie dans tout le catalogue</label>
+          <input id="cryptoSearch" class="asset-control-search converter-search" type="search" placeholder="Nom, symbole ou identifiant…" autocomplete="off">
           <div class="converter-input-wrap">
             <output id="cryptoAmount" class="conversion-output">—</output>
             <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie">
