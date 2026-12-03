@@ -1,13 +1,11 @@
-"""Offline regression tests for OMNIA's read-only API and assistant safeguards."""
+"""Offline regression tests for OMNIA's CMC-only read-only API."""
 from __future__ import annotations
 
 import math
 import os
 import unittest
-from datetime import date, timedelta
 from unittest.mock import patch
 
-from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.assistant import (
@@ -19,16 +17,10 @@ from backend.assistant import (
     _build_conversation_input,
     ConversationMessage,
 )
-from backend.coingecko import get_coingecko_config
-from backend.assets import (
-    normalize_market_asset,
-    _normalize_coin_list,
-    _select_coin_page,
-    _merge_catalogue_with_market_data,
-    _select_cmc_catalogue_page,
-)
+from backend.assets import _ranked_catalogue, _search_cmc_catalogue
+from backend.cmc import normalize_cmc_asset
 from backend.main import _finite_float, _read_ttl, app
-from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
+from backend.history import COIN_ID_PATTERN
 
 
 class AssistantDiagnosticsTests(unittest.TestCase):
@@ -109,34 +101,34 @@ class AssistantDiagnosticsTests(unittest.TestCase):
 
 
 class DynamicAssetCatalogueTests(unittest.TestCase):
-    def test_market_row_is_normalized_and_converted_to_mga(self) -> None:
-        asset = normalize_market_asset(
+    def test_cmc_market_row_is_normalized_and_converted_to_mga(self) -> None:
+        asset = normalize_cmc_asset(
             {
-                "id": "sample-coin",
+                "id": 1,
+                "slug": "sample-coin",
                 "name": "Sample Coin",
                 "symbol": "smp",
-                "current_price": 2.5,
-                "high_24h": 3.0,
-                "low_24h": 2.0,
-                "total_volume": 100,
-                "market_cap": 1000,
-                "price_change_percentage_24h": 4.2,
+                "cmc_rank": 7,
+                "quote": {"USD": {
+                    "price": 2.5,
+                    "volume_24h": 100,
+                    "market_cap": 1000,
+                    "percent_change_24h": 4.2,
+                }},
             },
             4500.0,
         )
         self.assertIsNotNone(asset)
         self.assertEqual(asset["id"], "sample-coin")
         self.assertEqual(asset["symbol"], "SMP")
+        self.assertEqual(asset["market_cap_rank"], 7)
         self.assertEqual(asset["price_mga"], 11250.0)
-        self.assertEqual(asset["high_24h"], 13500.0)
-        self.assertEqual(asset["low_24h"], 9000.0)
         self.assertEqual(asset["volume_24h_mga"], 450000.0)
         self.assertEqual(asset["market_cap_mga"], 4500000.0)
-        self.assertTrue(asset["price_available"])
 
-    def test_missing_quote_is_not_replaced_with_zero(self) -> None:
-        asset = normalize_market_asset(
-            {"id": "new-coin", "name": "New Coin", "symbol": "new"},
+    def test_missing_cmc_quote_is_not_replaced_with_zero(self) -> None:
+        asset = normalize_cmc_asset(
+            {"id": 2, "slug": "new-coin", "name": "New Coin", "symbol": "NEW"},
             None,
         )
         self.assertIsNotNone(asset)
@@ -145,57 +137,34 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertFalse(asset["price_available"])
 
     def test_invalid_provider_rows_are_skipped(self) -> None:
-        self.assertIsNone(normalize_market_asset({"id": "missing-fields"}, 4500.0))
+        self.assertIsNone(normalize_cmc_asset({"id": 1, "slug": "missing"}, 4500.0))
 
-    def test_coin_list_normalizes_deduplicates_and_sorts_all_active_assets(self) -> None:
-        coins = _normalize_coin_list([
-            {"id": "zulu-coin", "name": "Zulu Coin", "symbol": "zulu"},
-            {"id": "alpha-coin", "name": "Alpha Coin", "symbol": "alp"},
-            {"id": "alpha-coin", "name": "Alpha Coin", "symbol": "ALP"},
-            {"id": None, "name": "Invalid", "symbol": "bad"},
-        ])
-        self.assertEqual([coin["id"] for coin in coins], ["alpha-coin", "zulu-coin"])
-        self.assertEqual(coins[0]["symbol"], "ALP")
-
-    def test_complete_coin_catalogue_is_paginated_without_truncating(self) -> None:
-        coins = [{"id": f"coin-{index}", "name": f"Coin {index}", "symbol": f"C{index}"} for index in range(1, 251)]
-        first_page = _select_coin_page(coins, 1, 100)
-        second_page = _select_coin_page(coins, 2, 100)
-        third_page = _select_coin_page(coins, 3, 100)
-        self.assertEqual(len(first_page), 100)
-        self.assertEqual(len(second_page), 100)
-        self.assertEqual(len(third_page), 50)
-        self.assertEqual(first_page[0]["id"], "coin-1")
-        self.assertEqual(third_page[-1]["id"], "coin-250")
-
-    def test_unpriced_catalogue_assets_are_preserved_in_market_merge(self) -> None:
-        catalogue = [
-            {"id": "quoted", "name": "Quoted", "symbol": "Q"},
-            {"id": "new-listing", "name": "New Listing", "symbol": "NEW"},
+    def test_ranked_cmc_listings_appear_before_remaining_active_map(self) -> None:
+        active_map = [
+            {"id": 1, "name": "Bitcoin", "symbol": "BTC"},
+            {"id": 2, "name": "Unranked Coin", "symbol": "UNR"},
+            {"id": 3, "name": "Ethereum", "symbol": "ETH"},
         ]
-        merged = _merge_catalogue_with_market_data(
-            catalogue,
-            [{"id": "quoted", "current_price": 1.5}],
-        )
-        self.assertEqual([row["id"] for row in merged], ["quoted", "new-listing"])
-        self.assertIsNone(merged[1].get("current_price"))
+        listings = [
+            {"id": 3, "name": "Ethereum", "symbol": "ETH", "cmc_rank": 2},
+            {"id": 1, "name": "Bitcoin", "symbol": "BTC", "cmc_rank": 1},
+        ]
+        ordered = _ranked_catalogue(active_map, listings)
+        self.assertEqual([row["id"] for row in ordered], [3, 1, 2])
 
-    def test_catalogue_and_search_routes_are_registered(self) -> None:
-        # Inspect FastAPI's canonical OpenAPI path map rather than relying on
-        # internal route wrapper objects, whose shape differs across versions.
+    def test_search_uses_the_full_cmc_map_and_ranks_exact_names_first(self) -> None:
+        rows = [
+            {"id": 3, "name": "Bitcoin Cash", "symbol": "BCH", "slug": "bitcoin-cash", "cmc_rank": 20},
+            {"id": 1, "name": "Bitcoin", "symbol": "BTC", "slug": "bitcoin", "cmc_rank": 1},
+        ]
+        matches = _search_cmc_catalogue(rows, "bitcoin")
+        self.assertEqual(matches[0]["id"], 1)
+
+    def test_catalogue_market_and_series_routes_are_registered(self) -> None:
         paths = app.openapi()["paths"]
         self.assertIn("/api/assets", paths)
-        self.assertEqual(paths["/api/assets"]["get"]["operationId"], "list_assets_api_assets_get")
-
-    def test_cmc_catalogue_paginates_beyond_the_old_top_5000_limit(self) -> None:
-        catalogue = [
-            {"id": index, "name": f"Coin {index}", "symbol": f"C{index}", "cmc_rank": index}
-            for index in range(1, 5201)
-        ]
-        page = _select_cmc_catalogue_page(catalogue, page=21, per_page=250)
-        self.assertEqual(len(page), 200)
-        self.assertEqual(page[0]["id"], 5001)
-        self.assertEqual(page[-1]["id"], 5200)
+        self.assertIn("/api/market/status", paths)
+        self.assertIn("/api/history/series/{coin_id}", paths)
 
     def test_coin_ids_are_validated_before_history_requests(self) -> None:
         self.assertTrue(COIN_ID_PATTERN.fullmatch("bitcoin"))
@@ -203,18 +172,8 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         self.assertFalse(COIN_ID_PATTERN.fullmatch("../admin"))
         self.assertFalse(COIN_ID_PATTERN.fullmatch("token/name"))
 
-class BackendConfigurationTests(unittest.TestCase):
-    def test_pro_key_takes_precedence_over_demo_key(self) -> None:
-        with patch.dict(
-            os.environ,
-            {"COINGECKO_PRO_API_KEY": "pro-test", "COINGECKO_DEMO_API_KEY": "demo-test"},
-            clear=True,
-        ):
-            config = get_coingecko_config()
-        self.assertEqual(config.plan, "pro")
-        self.assertEqual(config.base_url, "https://pro-api.coingecko.com/api/v3")
-        self.assertEqual(config.headers.get("x-cg-pro-api-key"), "pro-test")
 
+class BackendConfigurationTests(unittest.TestCase):
     def test_numeric_validation_rejects_non_finite_values(self) -> None:
         self.assertIsNone(_finite_float("NaN"))
         self.assertIsNone(_finite_float("Infinity"))
