@@ -17,6 +17,8 @@ let assetSearchTimer = null;
 let converterSearchTimer = null;
 let historySearchTimer = null;
 let assetSort = "ranked";
+const converterAssetCache = new Map();
+const historyAssetCache = new Map();
 let toastTimer;
 const ASSET_PAGE_SIZE = 100;
 
@@ -109,12 +111,16 @@ function updateConverterOptions(assets) {
   const select = document.getElementById("cryptoSelect");
   if (!select || !assets.length) return;
   const current = select.value;
-  select.innerHTML = assets.map((asset) =>
+  assets.forEach((asset) => { if (asset.id) converterAssetCache.set(asset.id, asset); });
+  const combined = new Map(assets.map((asset) => [asset.id || asset.symbol, asset]));
+  converterAssetCache.forEach((asset, id) => combined.set(id, asset));
+  const options = Array.from(combined.values());
+  select.innerHTML = options.map((asset) =>
     '<option value="' + escapeHtml(asset.id || asset.symbol) + '">' +
     escapeHtml(asset.symbol) + ' — ' + escapeHtml(asset.name) + '</option>'
   ).join("");
-  const preserved = assets.find((asset) => (asset.id || asset.symbol) === current);
-  const preferred = assets.find((asset) => asset.symbol === "USDT") || assets[0];
+  const preserved = options.find((asset) => (asset.id || asset.symbol) === current);
+  const preferred = options.find((asset) => asset.symbol === "USDT") || options[0];
   select.value = preserved ? current : (preferred.id || preferred.symbol);
   updateConverter();
 }
@@ -123,12 +129,16 @@ function updateHistoryOptions(assets) {
   const select = document.getElementById("historyCoin");
   if (!select || !assets.length) return;
   const current = select.value;
-  select.innerHTML = assets.map((asset) =>
+  assets.forEach((asset) => { if (asset.id) historyAssetCache.set(asset.id, asset); });
+  const combined = new Map(assets.map((asset) => [asset.id, asset]));
+  historyAssetCache.forEach((asset, id) => combined.set(id, asset));
+  const options = Array.from(combined.values());
+  select.innerHTML = options.map((asset) =>
     '<option value="' + escapeHtml(asset.id) + '">' +
     escapeHtml(asset.name) + ' (' + escapeHtml(asset.symbol) + ')</option>'
   ).join("");
-  const preserved = assets.find((asset) => asset.id === current);
-  select.value = preserved ? current : assets[0].id;
+  const preserved = options.find((asset) => asset.id === current);
+  select.value = preserved ? current : options[0].id;
 }
 
 function updateAssetPagination(payload, query, sort) {
@@ -283,7 +293,8 @@ function drawCharts() {
 function updateConverter() {
   const amount = Number(document.getElementById("mgaAmount").value);
   const selected = document.getElementById("cryptoSelect").value;
-  const asset = marketAssets.find((item) => (item.id || item.symbol) === selected || item.symbol === selected);
+  const asset = marketAssets.find((item) => (item.id || item.symbol) === selected || item.symbol === selected)
+    || converterAssetCache.get(selected);
   const priceMga = asset ? Number(asset.price_mga) : NaN;
   const output = document.getElementById("cryptoAmount");
   const rate = document.getElementById("conversionRate");
@@ -519,11 +530,22 @@ function init() {
         return;
       }
       if (selectId === "cryptoSelect") {
-        const byId = new Map(marketAssets.map((asset) => [asset.id, asset]));
-        items.forEach((asset) => byId.set(asset.id, asset));
-        marketAssets = Array.from(byId.values());
+        items.forEach((asset) => converterAssetCache.set(asset.id, asset));
+      } else {
+        items.forEach((asset) => historyAssetCache.set(asset.id, asset));
       }
-      select.value = items.some((asset) => asset.id === previous) ? previous : items[0].id;
+      const combined = new Map(items.map((asset) => [asset.id, asset]));
+      const stored = selectId === "cryptoSelect" ? converterAssetCache : historyAssetCache;
+      stored.forEach((asset, id) => combined.set(id, asset));
+      const options = Array.from(combined.values());
+      select.replaceChildren();
+      options.forEach((asset) => {
+        const option = document.createElement("option");
+        option.value = asset.id;
+        option.textContent = asset.symbol + " — " + asset.name;
+        select.appendChild(option);
+      });
+      select.value = options.some((asset) => asset.id === previous) ? previous : items[0].id;
       if (selectId === "cryptoSelect") updateConverter();
     } catch (error) {
       input.dataset.lastQuery = "";
