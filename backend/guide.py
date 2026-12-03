@@ -12,6 +12,7 @@ ever stored in code, sent to the browser, or written to logs.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -260,6 +261,115 @@ def _log_provider_failure(
         (request_ref or "unavailable")[:120],
         message or "no provider message",
     )
+
+
+async def generate_whatsapp_reply(message: str) -> str:
+    """Generate one short, stateless WhatsApp reply using the visitor guide.
+
+    The webhook has a short provider timeout, so this call has a strict budget.
+    No WhatsApp transcript is stored by OMNIA.
+    """
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = _model()
+    clean_message = message.strip()[:MAX_MESSAGE_CHARS]
+    if not api_key or not model or not clean_message:
+        raise RuntimeError("WhatsApp guide is not configured.")
+
+    request_payload = {
+        "model": model,
+        "input": _build_conversation_input([], clean_message),
+        "system_instruction": _system_prompt(),
+        "generation_config": {"max_output_tokens": 180},
+        "stream": True,
+        "store": False,
+    }
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+    }
+    chunks: list[str] = []
+    completed = False
+
+    try:
+        async with asyncio.timeout(5.5):
+            timeout = httpx.Timeout(5.0, connect=2.0)
+            async with httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+            ) as client:
+                async with client.stream(
+                    "POST",
+                    GEMINI_INTERACTIONS_URL,
+                    headers=headers,
+                    json=request_payload,
+                ) as upstream:
+                    if upstream.status_code < 200 or upstream.status_code >= 300:
+                        raw_body = await upstream.aread()
+                        try:
+                            provider_payload = json.loads(raw_body)
+                        except (json.JSONDecodeError, UnicodeDecodeError):
+                            provider_payload = {}
+                        details = _provider_error_details(provider_payload)
+                        _log_provider_failure(
+                            "whatsapp_http",
+                            details,
+                            upstream.headers.get("x-request-id")
+                            or upstream.headers.get("x-goog-request-id"),
+                            status_code=upstream.status_code,
+                        )
+                        raise RuntimeError("Gemini rejected the WhatsApp guide request.")
+
+                    async for line in upstream.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw_data = line[5:].strip()
+                        if not raw_data or raw_data == "[DONE]":
+                            continue
+                        try:
+                            item = json.loads(raw_data)
+                        except json.JSONDecodeError:
+                            continue
+                        if not isinstance(item, dict):
+                            continue
+
+                        delta = _extract_text_delta(item)
+                        if delta:
+                            chunks.append(delta)
+                            continue
+
+                        event_type = item.get("event_type") or item.get("type")
+                        if event_type == "interaction.completed":
+                            interaction = item.get("interaction") or {}
+                            status = (
+                                interaction.get("status", "completed")
+                                if isinstance(interaction, dict)
+                                else "completed"
+                            )
+                            if status != "completed":
+                                raise RuntimeError("Gemini WhatsApp response did not complete.")
+                            completed = True
+                            break
+                        if event_type in {"error", "interaction.failed"}:
+                            details = _provider_error_details(item.get("error") or item)
+                            _log_provider_failure(
+                                "whatsapp_stream",
+                                details,
+                                upstream.headers.get("x-request-id")
+                                or upstream.headers.get("x-goog-request-id"),
+                            )
+                            raise RuntimeError("Gemini WhatsApp response failed.")
+    except (httpx.TimeoutException, TimeoutError) as exc:
+        logger.warning("Gemini WhatsApp guide timed out type=%s", type(exc).__name__)
+        raise RuntimeError("Gemini WhatsApp guide timed out.") from None
+    except httpx.HTTPError as exc:
+        logger.warning("Gemini WhatsApp guide transport failed type=%s", type(exc).__name__)
+        raise RuntimeError("Gemini WhatsApp guide is unavailable.") from None
+
+    answer = "".join(chunks).strip()
+    if not completed or not answer:
+        raise RuntimeError("Gemini returned no complete WhatsApp guide reply.")
+    return answer[:1300]
 
 
 @router.get("/status")
