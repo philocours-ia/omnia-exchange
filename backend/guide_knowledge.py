@@ -38,13 +38,13 @@ Statut actuel
 - Les actualités présentées sont des exemples éditoriaux de démonstration.
 
 Fonctionnement des données
-- Cours crypto en USD fournis exclusivement par CoinMarketCap.
+- Cours, catalogue, recherche et historique crypto fournis exclusivement par CoinMarketCap.
 - Taux de référence USD/MGA fourni par Frankfurter, avec le fournisseur BFM
   demandé en priorité et un taux agrégé en secours.
 - Conversion indicative : prix USD x taux USD/MGA = équivalent en MGA.
 - Caches serveur d'environ 90 secondes pour l'aperçu du marché, 5 minutes pour
   les recherches, 6 heures pour le taux de change et le catalogue des monnaies.
-- Historique quotidien via CoinGecko : instantané à 00:00 UTC, dernier jour
+- Historique quotidien via CoinMarketCap : instantané à 00:00 UTC, dernier jour
   complet disponible après 00:50 UTC le lendemain, profondeur Demo 365 jours.
 - Les volumes et capitalisations affichés sont des données mondiales agrégées
   par CoinMarketCap, pas l'activité propre d'OMNIA.
