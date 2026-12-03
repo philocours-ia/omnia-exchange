@@ -94,7 +94,7 @@ class GuidePromptTests(unittest.TestCase):
         for fact in (
             "lecture seule",
             "mga",
-            "coingecko",
+            "coinmarketcap",
             "frankfurter",
             "français",
             "malagasy",
