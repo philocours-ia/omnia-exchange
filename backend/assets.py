@@ -228,8 +228,6 @@ def _normalize_coin_list(rows: Any) -> list[dict[str, str]]:
             continue
         if not COIN_ID_PATTERN.fullmatch(coin_id.strip().lower()):
             continue
-        if not any(character.isalnum() for character in symbol):
-            continue
         by_id[coin_id] = {
             "id": coin_id,
             "name": name.strip(),
