@@ -117,38 +117,36 @@ Sources :
 - Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
 
 
-## Assistant conversationnel Google Gemini · Antigravity
+## Assistant conversationnel Google Gemini · mode sans stockage
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'agent géré **Antigravity** via l'API Interactions de Google. L'agent est appelé avec `agent=antigravity-preview-09-2026` et un environnement distant. Cette architecture est nécessaire pour connecter les serveurs MCP distants : un appel direct à un modèle Gemini 3 ne prend pas en charge ces serveurs MCP.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise directement le modèle **Gemini 4 Carbon** via l'API Interactions de Google (`model=gemini-4-carbon` par défaut). L'implémentation n'utilise pas l'agent géré Antigravity ni de serveur MCP distant.
 
-Les règles de comportement d'OMNIA sont montées dans l'environnement distant sous `/workspace/AGENTS.md`. Les conversations restent éphémères : `store: false`, les huit derniers messages sont renvoyés depuis la mémoire de la page et un rechargement efface cet historique local.
+### Mode sans stockage (stateless)
 
-Deux serveurs MCP distants sont déclarés :
-- CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour les références techniques, et non pour les prix en direct.
-- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour les données de marché et on-chain.
+Chaque requête à l'API Interactions transmet explicitement `store: false`. Google ne conserve donc pas l'interaction dans le stockage serveur de l'API Interactions. Le client conserve temporairement les étapes complètes de la conversation dans la mémoire JavaScript de l'onglet, puis les transmet avec la requête suivante. Un rechargement ou une fermeture de la page efface cet historique local. OMNIA ne crée ni session de conversation ni historique conversationnel en base de données.
 
-L'agent Antigravity accepte les MCP distants via **Streamable HTTP** ; le transport MCP SSE n'est pas pris en charge. Les serveurs sont limités à la consultation et OMNIA n'expose aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, vendre ou conserver un actif et ne prédit pas les prix.
+Les messages sont néanmoins transmis à Google pour produire les réponses. Le réglage `store: false` désactive le stockage serveur des interactions ; il ne signifie pas que les messages ne quittent pas le navigateur.
 
-### Source complémentaire optionnelle : FinancialData.Net
+### Fonctions de données en lecture seule
 
-Le connecteur FinancialData.Net est désactivé par défaut et exige deux variables Vercel :
-- `FINANCIALDATA_MCP_URL` — URL MCP fournie par FinancialData.Net, conservée uniquement côté serveur.
-- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — autorisation explicite avant tout affichage de données à des utilisateurs externes.
+Le modèle peut demander au backend d'exécuter exclusivement les fonctions autorisées suivantes :
+- `get_market_overview` : aperçu CoinGecko BTC, ETH, USDT, SOL, BNB et ADA.
+- `search_crypto_assets` : recherche d'actifs CoinGecko par nom, symbole ou identifiant.
+- `get_historical_snapshot` : instantané historique CoinGecko à une date passée.
+- `get_weth_onchain_snapshot` : données publiques on-chain de WETH sur Ethereum.
 
-Le serveur FinancialData.Net peut être soumis à des conditions de licence particulières. Vérifier les conditions contractuelles et les droits de données avant toute activation. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+Le backend exécute ces fonctions avec des requêtes HTTP GET vers CoinGecko et, lorsque disponible, Frankfurter pour le taux de référence USD/MGA. Aucune fonction de portefeuille, d'ordre, d'achat, de vente, de dépôt, de retrait ou de transfert n'est déclarée. La documentation CoinGecko n'est pas connectée en direct : l'assistant ne doit pas prétendre avoir consulté sa documentation pendant une réponse.
 
-**Flux de données :** lorsqu'il est activé, l'URL MCP complète est transmise à Google dans la configuration de l'outil afin que l'agent géré puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur.
+### Configuration Vercel
 
-Variables Vercel :
-- `GEMINI_API_KEY` — obligatoire, type Secret, Production et Preview.
-- `GEMINI_AGENT` — facultative, agent géré Google ; par défaut `antigravity-preview-09-2026`.
-- `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
-- `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
-- `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` — facultatives, sous réserve des droits d'affichage.
+- `GEMINI_API_KEY` — obligatoire, variable Secret côté serveur, pour Preview et Production.
+- `GEMINI_MODEL` — facultative ; modèle par défaut : `gemini-4-carbon`.
 
-La configuration `agent_servers` contenant `agy_acp_server.exe` sert à lancer Antigravity comme agent local dans un éditeur compatible ACP/Android Studio. Ce chemin Windows n'est pas accessible depuis Vercel et n'est donc pas utilisé par le déploiement web. OMNIA utilise l'agent Antigravity géré par Google, accessible par l'API Interactions.
+Les clés CoinGecko existantes restent configurées exclusivement côté backend : `COINGECKO_PRO_API_KEY` (prioritaire) ou `COINGECKO_DEMO_API_KEY`. OMNIA ne demande jamais ces clés dans le chat et ne les expose pas au navigateur.
 
-Les erreurs réseau temporaires 502/503/504 font l'objet d'une nouvelle tentative courte. Les erreurs de quota ou d'autorisation sont signalées explicitement et ne sont pas masquées.
+La configuration locale `agent_servers` avec `agy_acp_server.exe` correspond à un processus Antigravity ACP lancé sur un ordinateur par un éditeur compatible. Elle n'est pas utilisée par le déploiement Vercel.
+
+Les erreurs réseau temporaires HTTP 502/503/504 font l'objet d'une nouvelle tentative courte. Les erreurs de quota, d'autorisation et de données indisponibles sont signalées sans inventer de valeurs.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 
