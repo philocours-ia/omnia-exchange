@@ -38,7 +38,7 @@ class AssistantDiagnosticsTests(unittest.TestCase):
     def test_http_400_has_a_specific_non_generic_error(self) -> None:
         code, message = _provider_error_message(400)
         self.assertEqual(code, "GEMINI_BAD_REQUEST")
-        self.assertIn("HTTP 400", message)
+        self.assertIn("configuration", message)
 
     def test_common_provider_statuses_are_distinguished(self) -> None:
         self.assertEqual(_provider_error_message(401)[0], "GEMINI_AUTH_FAILED")
