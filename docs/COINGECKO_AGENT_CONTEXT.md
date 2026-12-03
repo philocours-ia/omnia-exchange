@@ -1,67 +1,68 @@
-# Référentiel de l'agent CoinGecko pour OMNIA
+# Référentiel des données de marché OMNIA EXCHANGE
 
-Ce document est le contexte technique interne d'OMNIA EXCHANGE. Il synthétise les règles de travail utiles du [CoinGecko Agent SKILL](https://github.com/coingecko/skills) sans remplacer la documentation officielle, qui reste la référence lorsque les endpoints, paramètres ou quotas changent.
+Ce document décrit l'architecture active de consultation des données. Il remplace les anciens essais MCP : l'assistant de marché utilise désormais des fonctions REST côté serveur, sans connexion à FinancialData.Net ni serveur MCP distant.
 
-## Sources et serveurs MCP
+## Sources actives
 
-- Documentation CoinGecko (recherche documentaire uniquement) : https://docs.coingecko.com/mcp
-- CoinGecko API MCP public (données de marché, bêta publique sans clé dédiée) : https://mcp.api.coingecko.com/mcp
-- Documentation index : https://docs.coingecko.com/llms.txt
-- Guide Agent SKILL : https://github.com/coingecko/skills
-- Documentation d'API : https://docs.coingecko.com/
+- **CoinGecko API REST** : liste d'actifs, recherche, cours, capitalisations, volumes, historiques quotidiens et données on-chain.
+- **Frankfurter** : taux de référence USD/MGA. OMNIA demande prioritairement le fournisseur BFM; si ce taux n'est pas disponible, le taux agrégé Frankfurter peut servir de repli.
+- **GeckoTerminal API V2** : recherche des pools DEX publiques et séries OHLCV par pool, réseau et période.
 
-Le serveur Docs MCP aide à retrouver les endpoints, paramètres, guides et limites. Il ne fournit pas de cotations en temps réel. Le serveur API MCP interroge les données publiques ; sa bêta gratuite peut appliquer des limites partagées et variables. Ne pas la confondre avec la clé Demo REST configurée pour les routes FastAPI d'OMNIA.
+Les cours USD sont convertis en MGA uniquement lorsqu'un taux de référence valide est disponible. Cette conversion est informative et n'est pas un prix d'exécution.
 
-## Authentification REST Demo et Pro
+## Catalogue CoinGecko
 
-La configuration partagée `backend/coingecko.py` sélectionne le plan et adapte automatiquement l'hôte et l'en-tête :
+- `GET /coins/list` fournit la liste légère des identifiants actifs. Elle est dédupliquée, validée et mise en cache six heures.
+- `GET /coins/markets` fournit les cotations et indicateurs par page.
+- `GET /search` retrouve un actif par nom, symbole ou identifiant.
+- `GET /api/assets?sort=ranked` affiche les résultats du endpoint de marché classés par capitalisation.
+- `GET /api/assets?sort=name` affiche la liste complète CoinGecko par ordre alphabétique.
+- La taille d'une page OMNIA est comprise entre 1 et 250 lignes.
+- Les nouvelles inscriptions deviennent visibles après leur indexation chez CoinGecko. Le catalogue ne prétend pas couvrir tous les contrats et pools DEX existants.
 
-| Plan | Variable serveur Sensitive | Base URL | En-tête |
-|---|---|---|---|
-| Pro | `COINGECKO_PRO_API_KEY` | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` |
-| Demo | `COINGECKO_DEMO_API_KEY` | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` |
+Les cours sont affichés uniquement lorsque leur horodatage est présent et ne dépasse pas une heure. Les cours anciens ou non horodatés restent dans le catalogue, mais leurs valeurs de prix sont neutralisées et leur état est signalé. Aucun chiffre absent n'est remplacé par zéro.
 
-La clé Pro est prioritaire lorsqu'elle est présente. Sinon, OMNIA continue d'utiliser la clé Demo. Une clé Demo n'est pas une clé Pro et ne fonctionne pas simplement en changeant le nom de la variable. Une clé Pro nécessite le forfait payant approprié et doit être générée depuis le Developer Dashboard CoinGecko.
+## Données DEX GeckoTerminal
 
-Les routes marché, historique et WETH utilisent le même résolveur. `GET /api/coingecko/status` affiche le plan et l'hôte sélectionnés sans jamais révéler le secret.
+- `GET /search/pools?query=...` recherche les pools publiques.
+- `GET /networks/{network}/pools/{pool_address}/ohlcv/{timeframe}` fournit les chandeliers OHLCV.
+- Les périodes acceptées par OMNIA sont `minute`, `hour` et `day`.
+- Chaque série décrit une pool spécifique, pas une cotation consolidée de l'actif sur l'ensemble des marchés.
+- Le cache côté OMNIA est d'environ 60 secondes. Une limite locale best-effort évite les rafales, mais elle n'est pas une limite globale entre toutes les instances Vercel.
 
-La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les journaux, les commits ou une réponse API. Le client navigateur appelle exclusivement les routes FastAPI d'OMNIA. Ne pas réintroduire l'ancien nom `COIN_GECKO_DEMO_API`.
+GeckoTerminal documente une API publique en bêta et des limites de fréquence variables. Les quotas et formats peuvent évoluer : vérifier la documentation officielle avant une modification de l'intégration.
 
-## Flux de données utilisés par OMNIA
+Documentation : https://api.geckoterminal.com/docs/index.html
 
-1. Marché agrégé : `/coins/markets` pour les cours USD, variations, capitalisations, volumes et extrêmes des six actifs suivis (BTC, ETH, USDT, SOL, BNB et ADA).
-2. Historique : `/coins/{id}/history`. Le navigateur envoie une date ISO `YYYY-MM-DD`, que le backend convertit au format CoinGecko `DD-MM-YYYY`. Le point de données est un instantané quotidien UTC, pas un flux tick par tick.
-3. On-chain : `/onchain/simple/networks/{network}/token_price/{addresses}`. Le prototype affiche WETH Ethereum en distinguant explicitement Wrapped Ether (ERC-20) de l'ETH natif.
-4. Conversion : les montants USD sont convertis en MGA uniquement lorsqu'un taux de référence daté est disponible. Afficher le fournisseur et la date de ce taux.
+## Historique et on-chain
 
-## Règles obligatoires de l'agent
+L'instantané historique CoinGecko `/coins/{id}/history` est quotidien et correspond à 00:00 UTC. Il fournit prix, capitalisation et volume du jour, mais **n'est pas un historique OHLCV**.
 
-- Interroger une source live pour une donnée présentée comme actuelle.
-- Indiquer le fournisseur, la date et l'heure lorsque l'API les renvoie.
-- Ne jamais inventer prix, volumes, capitalisations, dates, classements, pools, réserves ou citations.
-- Si la source est absente, limitée, en erreur ou hors quota, annoncer explicitement l'indisponibilité.
-- Distinguer les volumes mondiaux agrégés de l'activité propre d'OMNIA : la plateforme n'exécute aucun ordre.
-- Distinguer les prix USD, leurs équivalents indicatifs MGA et un cours de change exécutable.
-- Respecter les différences entre endpoints, plans, formats de date, unités et fuseaux horaires.
-- Pour toute évolution d'intégration, vérifier d'abord la documentation officielle à jour et ne pas supposer qu'un endpoint est accessible avec Demo.
-- Limiter les outils de l'assistant aux opérations en lecture seule. Aucun portefeuille, ordre, dépôt, retrait, transaction, signature ou garde d'actifs.
-- L'assistant explique les concepts et les données de manière pédagogique ; il ne donne pas de recommandation personnalisée d'achat, de vente ou de conservation, ni de prévision de prix.
+Les chandeliers OHLCV proviennent de GeckoTerminal pour une pool DEX déterminée. Il ne faut pas mélanger ces deux types d'historique ni présenter un instantané journalier comme un chandelier.
 
-## Architecture applicative
+WETH est interrogé sur le réseau Ethereum via l'API on-chain CoinGecko/GeckoTerminal. WETH est un jeton Wrapped Ether ERC-20, distinct de l'actif natif ETH.
 
-- FastAPI conserve les clés et relaie les requêtes côté serveur.
-- Google Gemini Interactions API est le moteur conversationnel ; les réponses sont transmises en streaming et `store: false` est demandé.
-- CoinGecko Docs MCP apporte la référence technique.
-- CoinGecko API MCP apporte des consultations publiques de données, soumis à ses propres quotas.
-- L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
-- Les secrets sont configurés dans Vercel comme variables Sensitive, jamais dans le dépôt.
+## Assistant Gemini stateless
 
-## Modèle API et configuration
+L'assistant utilise directement l'API Interactions de Google Gemini avec des fonctions locales de consultation CoinGecko et GeckoTerminal. Chaque requête fixe explicitement `store: false`.
 
-Le modèle par défaut est `gemini-3.8-flash`, via l'API Interactions de Google AI Studio. Les variables suivantes peuvent être adaptées côté Vercel :
+- Les étapes d'historique de la conversation restent en mémoire du navigateur.
+- Les messages sont transmis à Google pour générer les réponses.
+- OMNIA ne conserve pas de transcript côté serveur ou en base de données.
+- Recharger/fermer la page efface l'historique local.
+- Aucun outil de transaction, portefeuille, ordre, dépôt, retrait ou transfert n'est déclaré.
+- L'assistant ne donne pas de conseil financier personnalisé, ne recommande pas l'achat ou la vente et ne prédit pas les prix.
 
-- `GEMINI_MODEL` : identifiant du modèle API, par défaut `gemini-3.8-flash`.
-- `COINGECKO_DOCS_MCP_URL` : URL du serveur Docs MCP.
-- `COINGECKO_API_MCP_URL` : URL du serveur API MCP.
+Variables serveur :
+- `GEMINI_API_KEY` : clé Google AI Studio, Sensitive.
+- `GEMINI_MODEL` : identifiant du modèle activé pour la clé.
 
-La variable secrète obligatoire pour activer l'assistant est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Sensitive dans Vercel, uniquement côté serveur, et ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
+FinancialData.Net n'est pas configuré ni connecté dans l'architecture active. Les anciennes variables `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` ne sont plus utilisées par l'assistant.
+
+## Intégrité et séparation des données
+
+- Les prix, volumes et capitalisations sont des statistiques mondiales du fournisseur, pas des chiffres propres à OMNIA.
+- La fiche OMNIA décrit uniquement le produit réel; elle ne fabrique pas de Trust Score, de classement d'exchange, de paire ou de volume propre.
+- Les actualités restent des contenus d'exemple tant qu'elles ne sont pas remplacées par des articles sourcés et horodatés.
+- Les données manquantes restent nulles et l'interface les présente comme indisponibles.
+- Les fonctions publiques restent exclusivement en lecture seule.
