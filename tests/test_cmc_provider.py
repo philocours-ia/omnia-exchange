@@ -22,7 +22,6 @@ from backend.cmc import (
     get_cmc_config,
     normalize_cmc_asset,
 )
-from backend.onchain import _defillama_result
 
 
 def _client(handler) -> httpx.AsyncClient:
@@ -410,32 +409,6 @@ class CmcFallbackTests(unittest.TestCase):
         self.assertEqual(payload["mode"], "coingecko")
         self.assertIsNone(payload["fallback_provider"])
         self.assertEqual(payload["provider_order"], ["coingecko"])
-
-
-class DefiLlamaResultTests(unittest.TestCase):
-    def test_missing_market_metrics_stay_empty(self) -> None:
-        coin = {
-            "decimals": 18,
-            "symbol": "WETH",
-            "price": 3000.0,
-            "timestamp": 1764547200,
-            "confidence": 0.98,
-        }
-        result = _defillama_result(coin, {"usd_mga": 4500.0, "date": "2026-12-01", "provider": "BFM"})
-        market = result["market_data"]
-        self.assertEqual(result["provider"], "DefiLlama")
-        self.assertEqual(market["price_usd"], 3000.0)
-        self.assertEqual(market["price_mga"], 13_500_000.0)
-        self.assertIsNone(market["market_cap_usd"])
-        self.assertIsNone(market["volume_24h_usd"])
-        self.assertIsNone(market["total_reserve_usd"])
-        self.assertIsNotNone(market["price_timestamp"])
-        self.assertEqual(market["price_confidence"], 0.98)
-
-    def test_missing_fx_leaves_mga_values_empty(self) -> None:
-        result = _defillama_result({"price": 100.0}, None)
-        self.assertIsNone(result["market_data"]["price_mga"])
-        self.assertIsNone(result["exchange_rate"])
 
 
 if __name__ == "__main__":

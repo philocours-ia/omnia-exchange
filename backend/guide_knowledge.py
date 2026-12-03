@@ -46,8 +46,6 @@ Fonctionnement des données
   les recherches, 6 heures pour le taux de change et le catalogue des monnaies.
 - Historique quotidien via CoinGecko : instantané à 00:00 UTC, dernier jour
   complet disponible après 00:50 UTC le lendemain, profondeur Demo 365 jours.
-- Prix on-chain WETH sur Ethereum via CoinGecko / GeckoTerminal. WETH est un
-  jeton ERC-20 distinct de l'ETH natif.
 - Les volumes et capitalisations affichés sont des données mondiales agrégées
   par CoinGecko, pas l'activité propre d'OMNIA.
 
@@ -55,7 +53,6 @@ Sections publiques du site
 - Marchés : catalogue complet paginé, recherche, prix indicatifs en MGA.
 - Historique : instantané daté d'un actif.
 - OMNIA : fiche descriptive de la plateforme.
-- On-chain : prix indicatif de WETH sur Ethereum.
 - Assistant IA : assistant de marché qui consulte des ressources CoinGecko.
 - Convertisseur : équivalence indicative MGA / actifs.
 - Actualités : cartes éditoriales d'exemple.

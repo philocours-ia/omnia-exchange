@@ -6,9 +6,7 @@ Ce document est le contexte technique interne d'OMNIA EXCHANGE. Il décrit l'ord
 
 1. **CoinMarketCap Pro API** pour le marché, le catalogue et l'historique, lorsque `CMC_API_KEY` est configurée.
 2. **CoinGecko REST** en repli automatique pour les mêmes flux. C'est l'unique fournisseur lorsque `CMC_API_KEY` est absente : le comportement antérieur reste inchangé.
-3. **DefiLlama** pour le prix on-chain WETH, sans clé.
-4. **CoinGecko Onchain / GeckoTerminal** en repli pour WETH.
-5. **Frankfurter** pour le taux de référence USD/MGA. CoinMarketCap ne fournit pas de MGA.
+3. **Frankfurter** pour le taux de référence USD/MGA. CoinMarketCap ne fournit pas de MGA.
 
 Un repli ne doit jamais masquer une indisponibilité : la réponse indique le fournisseur réellement utilisé (`provider`, `provider_mode`, `fallback_provider`).
 
@@ -51,14 +49,7 @@ Normalisation : une cotation absente reste vide (`price_usd = null`), aucune val
 
 La clé Pro est prioritaire. Une clé Demo n'est pas une clé Pro et ne fonctionne pas en changeant le nom de la variable. La clé ne doit jamais apparaître dans le navigateur, les journaux ou le dépôt. Ne pas réintroduire l'ancien nom `COIN_GECKO_DEMO_API`.
 
-CoinGecko reste le repli pour `/api/market`, `/api/assets`, `/api/history` et `/api/onchain/eth/weth`. Sans clé, les endpoints publics sont tentés sous réserve des quotas.
-
-## On-chain WETH
-
-- Primaire : `GET https://coins.llama.fi/prices/current/ethereum:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2`. DefiLlama renvoie un prix, un horodatage et une confiance. Il ne fournit ni capitalisation ni volume : ces champs restent nuls.
-- Repli : `GET {CoinGecko}/onchain/simple/networks/eth/token_price/{addresses}` avec les indicateurs de marché facultatifs.
-- WETH est Wrapped Ether (ERC-20), distinct de l'ETH natif.
-- Cache serveur 10 secondes. Les données restent des repères informatifs, jamais des prix d'exécution.
+CoinGecko reste le repli pour `/api/market`, `/api/assets` et `/api/history`. Sans clé, les endpoints publics sont tentés sous réserve des quotas.
 
 ## Sources et serveurs MCP
 
@@ -76,14 +67,13 @@ Le serveur Docs MCP ne fournit pas de cotations en temps réel. Le serveur API M
 1. Marché agrégé : CoinMarketCap `quotes/latest` pour les six actifs suivis, avec repli CoinGecko `/coins/markets`.
 2. Catalogue : CoinMarketCap `listings/latest` et `map`, avec repli CoinGecko `/coins/list` + `/coins/markets`.
 3. Historique : CoinMarketCap `quotes/historical` (intervalle daily), avec repli CoinGecko `/coins/{id}/history` au format `DD-MM-YYYY`. Le point de données est un instantané quotidien UTC, pas un flux tick par tick.
-4. On-chain : DefiLlama `prices/current`, avec repli CoinGecko Onchain.
-5. Conversion : les montants USD sont convertis en MGA uniquement lorsqu'un taux de référence daté Frankfurter est disponible. Afficher le fournisseur et la date de ce taux.
+4. Conversion : les montants USD sont convertis en MGA uniquement lorsqu'un taux de référence daté Frankfurter est disponible. Afficher le fournisseur et la date de ce taux.
 
 ## Règles obligatoires de l'agent
 
 - Interroger une source live pour une donnée présentée comme actuelle.
 - Indiquer le fournisseur, la date et l'heure lorsque l'API les renvoie. Ne pas attribuer à CoinGecko une valeur servie par CoinMarketCap, ni l'inverse.
-- Ne jamais inventer prix, volumes, capitalisations, dates, classements, pools, réserves ou citations.
+- Ne jamais inventer prix, volumes, capitalisations, dates, classements ou citations.
 - Si la source principale est absente, limitée, en erreur ou hors quota, utiliser le repli documenté puis annoncer explicitement une indisponibilité si les deux échouent.
 - Distinguer les volumes mondiaux agrégés de l'activité propre d'OMNIA : la plateforme n'exécute aucun ordre.
 - Distinguer les prix USD, leurs équivalents indicatifs MGA et un cours de change exécutable.

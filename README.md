@@ -26,7 +26,6 @@ Routes disponibles :
 - `GET /api/assets?q=bitcoin` — recherche d'actifs par nom, symbole ou identifiant (CoinMarketCap, repli CoinGecko).
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`), CoinMarketCap puis repli CoinGecko.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
-- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum via DefiLlama, repli CoinGecko/GeckoTerminal, converti en MGA si le taux de référence est disponible.
 - `GET /api/assistant/status` — état de configuration de l'assistant et du MCP CoinMarketCap, sans exposer de secrets.
 - `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinMarketCap et CoinGecko.
 - `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
@@ -37,12 +36,11 @@ Routes disponibles :
 
 ## Données de marché
 
-FastAPI interroge un fournisseur principal, **CoinMarketCap**, puis bascule automatiquement vers **CoinGecko** si CoinMarketCap refuse la clé, atteint son quota ou reste indisponible. Quatre sources publiques sont utilisées en lecture seule :
+FastAPI interroge un fournisseur principal, **CoinMarketCap**, puis bascule automatiquement vers **CoinGecko** si CoinMarketCap refuse la clé, atteint son quota ou reste indisponible. Trois sources publiques sont utilisées en lecture seule :
 
 1. **CoinMarketCap Pro API** (`CMC_API_KEY`) : cours, variations, volumes, capitalisations, catalogue et historique quotidien.
 2. **CoinGecko** : repli automatique pour les mêmes flux REST. Sans clé CoinMarketCap, CoinGecko reste l'unique fournisseur et le comportement précédent est conservé.
-3. **DefiLlama** : prix on-chain WETH sans clé, avec repli CoinGecko/GeckoTerminal.
-4. **Frankfurter** : taux de référence USD/MGA, en demandant en priorité le fournisseur BFM (Banky Foiben'i Madagasikara). Si le couple ou la source BFM est momentanément indisponible, l'API utilise le taux agrégé Frankfurter et signale le fournisseur effectivement employé.
+3. **Frankfurter** : taux de référence USD/MGA, en demandant en priorité le fournisseur BFM (Banky Foiben'i Madagasikara). Si le couple ou la source BFM est momentanément indisponible, l'API utilise le taux agrégé Frankfurter et signale le fournisseur effectivement employé.
 
 La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA = équivalence indicative en MGA. Ce résultat n'est ni un taux de change exécutable ni une offre d'achat ou de vente. CoinMarketCap ne fournit pas de conversion MGA : elle est toujours calculée à partir de Frankfurter.
 
@@ -83,7 +81,7 @@ OMNIA sélectionne automatiquement le bon hôte et le bon en-tête en fonction d
 
 Pour configurer Pro : Vercel → Project → Settings → Environment Variables → ajouter `COINGECKO_PRO_API_KEY` comme variable **Sensitive** pour Preview et Production, puis redéployer. La clé Pro doit être générée dans le Developer Dashboard CoinGecko avec un forfait API payant. Une clé Demo ne peut pas être convertie en clé Pro en changeant simplement son nom : la clé, le domaine et l'en-tête doivent correspondre au type d'abonnement.
 
-Les flux REST OMNIA de repli — marché, catalogue, historique et prix On-chain WETH — utilisent le même résolveur sécurisé et basculent ensemble vers Pro lorsque `COINGECKO_PRO_API_KEY` est présente. Sans clé Pro, la configuration Demo actuelle continue de fonctionner. Le endpoint `/api/coingecko/status` indique le fournisseur actif, le plan et le domaine, jamais la valeur de la clé.
+Les flux REST OMNIA de repli — marché, catalogue et historique — utilisent le même résolveur sécurisé et basculent ensemble vers Pro lorsque `COINGECKO_PRO_API_KEY` est présente. Sans clé Pro, la configuration Demo actuelle continue de fonctionner. Le endpoint `/api/coingecko/status` indique le fournisseur actif, le plan et le domaine, jamais la valeur de la clé.
 
 **Sécurité :** utiliser l'en-tête recommandé, jamais le paramètre de clé dans l'URL. Ne jamais publier de clé dans le chat, les captures d'écran, le frontend, les journaux, GitHub ou les fichiers de configuration versionnés. Après une modification d'une variable Vercel, lancer un nouveau déploiement.
 
@@ -99,41 +97,13 @@ La conversion en MGA utilise le taux USD/MGA historique correspondant à la date
 
 
 
-### Prix on-chain WETH sur Ethereum (DefiLlama, repli CoinGecko)
-
-La rubrique « On-chain » interroge d’abord **DefiLlama**, sans clé :
-`GET https://coins.llama.fi/prices/current/ethereum:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2`.
-La réponse fournit un prix USD, un horodatage et un indice de confiance. DefiLlama ne fournit ni capitalisation ni volume pour ce jeton : ces champs restent vides, sans valeur inventée.
-
-Si DefiLlama ne répond pas ou ne renvoie pas de prix exploitable, le backend utilise l’endpoint CoinGecko / GeckoTerminal :
-`GET https://api.coingecko.com/api/v3/onchain/simple/networks/eth/token_price/{addresses}`.
-
-OMNIA demande l’adresse du contrat Wrapped Ether sur Ethereum :
-`0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2`.
-**WETH est Wrapped Ether (jeton ERC-20), et non l’actif natif ETH** ; l’interface le nomme explicitement pour éviter de confondre les deux.
-
-Le repli CoinGecko fonctionne avec Demo ou Pro. Le résolveur sélectionne le domaine et l'en-tête adaptés : `api.coingecko.com` + `x-cg-demo-api-key` en Demo, ou `pro-api.coingecko.com` + `x-cg-pro-api-key` en Pro. Une clé Pro est prioritaire si elle est configurée. Sans aucune clé CoinGecko, DefiLlama suffit à afficher le prix ; si les deux sources échouent, la route renvoie une indisponibilité explicite.
-
-Le backend demande les indicateurs facultatifs suivants :
-- `include_market_cap=true` : capitalisation vérifiée si disponible ;
-- `include_24hr_vol=true` : volume sur 24 heures ;
-- `include_24hr_price_change=true` : variation de prix sur 24 heures ;
-- `include_total_reserve_in_usd=true` : réserves agrégées des pools en USD ;
-- `mcap_fdv_fallback=false` : ne remplace pas une capitalisation absente par la valorisation entièrement diluée (FDV).
-
-La réponse comprend aussi le dernier cours USD et, lorsqu’il est fourni, l’horodatage de la dernière transaction. Les valeurs en MGA sont calculées uniquement si un taux USD/MGA de Frankfurter est disponible ; sinon les données restent visibles en USD.
-
-CoinGecko/GeckoTerminal sélectionne automatiquement le pool jugé le plus pertinent pour le prix à partir de la liquidité et de l’activité. Le pool retenu peut évoluer. Une adresse qui n’est pas reconnue par GeckoTerminal peut être omise de la réponse. La capitalisation peut être absente si elle n’est pas vérifiée. Le backend OMNIA met la réponse en cache 10 secondes afin de maîtriser les appels Demo. Ces données sont des repères informatifs, pas des prix d’exécution.
-
-**Configuration :** `COINGECKO_DEMO_API_KEY` ou `COINGECKO_PRO_API_KEY` est stockée comme variable Sensitive côté serveur Vercel pour Preview et Production. Le résolveur n'expose jamais leur valeur au navigateur. DefiLlama ne nécessite aucune clé.
-
 ### Fiche propre à OMNIA EXCHANGE
 
 La section « OMNIA » utilise `GET /api/platform/profile` et décrit notre produit tel qu’il existe aujourd’hui : un portail malgache d’information et de consultation des marchés numériques, en lecture seule. Le pays est Madagascar et la devise de référence de l’interface est le MGA (ariary).
 
 Les chiffres propres à une bourse de négociation ne sont pas inventés : OMNIA n’est pas présentée comme une plateforme de trading opérationnelle, ne passe aucun ordre, ne détient aucun actif et ne possède actuellement aucune paire de négociation. Son Trust Score CoinGecko et son rang sont donc indiqués « non évalués / non répertoriés », et son volume de transactions propre n’est pas applicable.
 
-L'aperçu supérieur conserve six actifs mis en avant (BTC, ETH, USDT, SOL, BNB et ADA). Le tableau principal utilise le répertoire des monnaies actives du fournisseur courant : CoinMarketCap `listings/latest` (et la table `map` pour la recherche) lorsque `CMC_API_KEY` est présente, sinon CoinGecko `/coins/list` et `/coins/markets`. `per_page` est limité à 250 ; OMNIA demande 100 lignes par défaut. Le répertoire des identifiants est rafraîchi toutes les six heures en mémoire serveur. Le paramètre `q` interroge le catalogue du fournisseur courant pour retrouver un actif qui n'est pas sur la page courante. Le convertisseur et le sélecteur d'instantané historique se synchronisent avec la page ou les résultats de recherche courants. Les nouvelles monnaies apparaissent après leur inscription dans la liste officielle, sans ajout manuel dans le code. Une monnaie sans cours reste visible avec des valeurs « — », jamais avec un prix inventé. La couverture correspond aux monnaies actives référencées par le fournisseur courant; elle ne garantit pas chaque contrat ou pool DEX non référencé. Les volumes sont ceux des marchés mondiaux agrégés par le fournisseur, pas des transactions effectuées sur OMNIA.
+L'aperçu supérieur conserve six actifs mis en avant (BTC, ETH, USDT, SOL, BNB et ADA). Le tableau principal utilise le répertoire des monnaies actives du fournisseur courant : CoinMarketCap `listings/latest` (et la table `map` pour la recherche) lorsque `CMC_API_KEY` est présente, sinon CoinGecko `/coins/list` et `/coins/markets`. `per_page` est limité à 250 ; OMNIA demande 100 lignes par défaut. Le répertoire des identifiants est rafraîchi toutes les six heures en mémoire serveur. Le paramètre `q` interroge le catalogue du fournisseur courant pour retrouver un actif qui n'est pas sur la page courante. Le convertisseur et le sélecteur d'instantané historique se synchronisent avec la page ou les résultats de recherche courants. Les nouvelles monnaies apparaissent après leur inscription dans la liste officielle, sans ajout manuel dans le code. Une monnaie sans cours reste visible avec des valeurs « — », jamais avec un prix inventé. La couverture correspond aux monnaies actives référencées par le fournisseur courant; elle ne garantit pas chaque actif non référencé. Les volumes sont ceux des marchés mondiaux agrégés par le fournisseur, pas des transactions effectuées sur OMNIA.
 
 L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
 
@@ -147,7 +117,6 @@ Ces deux variables doivent être de type Sensitive et être ajoutées uniquement
 Sources :
 - CoinMarketCap API : https://coinmarketcap.com/api/documentation/v1/
 - CoinGecko API : https://www.coingecko.com/en/api
-- DefiLlama Coins API : https://coins.llama.fi/
 - Frankfurter API : https://frankfurter.dev/
 - Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
 
@@ -159,7 +128,7 @@ L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'AP
 Les serveurs MCP distants suivants sont déclarés :
 - **CoinMarketCap MCP** : `https://mcp.coinmarketcap.com/mcp`, ajouté en priorité uniquement lorsque `CMC_API_KEY` est configurée. La clé est transmise par l'en-tête `X-CMC-MCP-API-KEY` ; le schéma `mcp_server` de l'API Interactions Gemini accepte explicitement un objet `headers`, donc aucun connecteur local n'est nécessaire.
 - CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
-- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain, conservé en complément ou en repli. Cette bêta publique peut appliquer des quotas partagés.
+- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché, conservé en complément ou en repli. Cette bêta publique peut appliquer des quotas partagés.
 
 Sans `CMC_API_KEY`, le serveur CoinMarketCap n'est pas déclaré et l'assistant conserve exactement les outils CoinGecko existants. L'API Interactions de Gemini prend en charge les serveurs MCP distants. OMNIA ne déclare aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, de vendre ou de conserver un actif et ne prédit pas les prix. `GET /api/assistant/status` indique le fournisseur de marché principal et l'état du MCP CoinMarketCap, jamais la clé.
 
