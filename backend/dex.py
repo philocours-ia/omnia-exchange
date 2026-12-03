@@ -18,7 +18,7 @@ API_ACCEPT = "application/json;version=20230203"
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 CACHE_TTL_SECONDS = 60
 MAX_LIMIT = 500
-NETWORK_PATTERN = re.compile(r"^[a-z0-9-]{2,40}$")
+NETWORK_PATTERN = re.compile(r"^[a-z0-9_-]{2,40}$")
 POOL_PATTERN = re.compile(r"^[A-Za-z0-9x:_-]{8,120}$")
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -142,7 +142,7 @@ async def search_dex_pools(
         change = attrs.get("price_change_percentage", {})
         items.append({
             "id": row.get("id"),
-            "network": str(row.get("id", "")).rsplit("_", 1)[0],
+            "network": str(row.get("id", "")).split("_", 1)[0],
             "address": attrs.get("address"),
             "name": attrs.get("name"),
             "dex_id": attrs.get("dex_id"),
@@ -210,6 +210,14 @@ async def dex_pool_ohlcv(
         return cached
 
     _rate_limit(request)
+    allowed_aggregates = {"minute": {1, 5, 15}, "hour": {1, 4, 12}, "day": {1}}
+    if aggregate not in allowed_aggregates[timeframe]:
+        allowed = ", ".join(str(value) for value in sorted(allowed_aggregates[timeframe]))
+        raise HTTPException(
+            status_code=422,
+            detail=f"Pour la période {timeframe}, les agrégations autorisées sont : {allowed}.",
+        )
+
     url = f"{BASE_URL}/networks/{network}/pools/{pool_address}/ohlcv/{timeframe}"
     try:
         payload = await _get_json(
