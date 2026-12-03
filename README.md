@@ -120,7 +120,7 @@ L'assistant suit des workflows CMC structurés :
 - **Explication d'un mouvement** : comparaison avec le marché global, le secteur, les actualités datées et les données disponibles ; les limites et données manquantes sont signalées.
 - **Recherche documentaire** : consultation des contenus publiés par le projet crypto lorsqu'ils sont disponibles dans CMC.
 
-Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique OMNIA peut encore utiliser CoinMarketCap REST comme repli de disponibilité, mais ce repli n'est pas exposé à l'assistant et ne remplace pas CMC dans ses analyses.
+Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique utilise CoinMarketCap REST ; l'assistant utilise séparément CoinMarketCap MCP. Aucun fournisseur crypto secondaire n'est utilisé.
 
 Variables Vercel :
 - `GEMINI_API_KEY` — clé Gemini, type Sensitive, côté serveur.
@@ -218,6 +218,6 @@ Puis ouvrir http://127.0.0.1:8000.
 ## Sécurité et limites
 
 - Aucune fonction d'achat, vente, ordre, dépôt, retrait, wallet ou garde d'actifs n'est exposée.
-- Aucun secret API n'est placé dans le frontend. Les clés CoinMarketCap restent dans des variables serveur Sensitive (`CMC_API_KEY`, `COINGECKO_PRO_API_KEY` ou `COINGECKO_DEMO_API_KEY`).
+- Aucun secret API n'est placé dans le frontend. La clé CoinMarketCap reste dans la variable serveur Sensitive `CMC_API_KEY`.
 - Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
 - Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
