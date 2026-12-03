@@ -110,7 +110,9 @@
       if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Historique OHLCV indisponible.");
       const candles = Array.isArray(payload.candles) ? payload.candles : [];
       if (!candles.length) {
-        rowsNode.appendChild(makeText("tr", "", ""));
+        const emptyRow = document.createElement("tr");
+        emptyRow.appendChild(makeText("td", "empty-state", "Aucun chandelier disponible pour cette pool et cette période."));
+        rowsNode.appendChild(emptyRow);
         setStatus(ohlcvStatus, "Aucun chandelier disponible pour cette pool et cette période.");
         return;
       }
