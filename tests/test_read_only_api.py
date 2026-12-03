@@ -68,45 +68,22 @@ class AssistantDiagnosticsTests(unittest.TestCase):
         self.assertNotIn(api_key, output)
         self.assertIn("[redacted-google-key]", output)
 
-    def test_default_mcp_tools_use_gemini_schema(self) -> None:
+    def test_assistant_uses_only_cmc_mcp_and_requires_a_key(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(_mcp_tools(), [])
+
+        with patch.dict(os.environ, {"CMC_API_KEY": "unit-test-key"}, clear=True):
             tools = _mcp_tools()
-        self.assertEqual(len(tools), 2)
+
+        self.assertEqual(len(tools), 1)
+        self.assertEqual(tools[0]["type"], "mcp_server")
+        self.assertEqual(tools[0]["name"], "coinmarketcap")
+        self.assertEqual(tools[0]["url"], "https://mcp.coinmarketcap.com/mcp")
         self.assertEqual(
-            [tool["name"] for tool in tools],
-            ["coingecko_docs", "coingecko_market_data"],
+            tools[0]["headers"]["X-CMC-MCP-API-KEY"],
+            "unit-test-key",
         )
-        for tool in tools:
-            self.assertEqual(tool["type"], "mcp_server")
-            self.assertTrue(tool["url"].startswith("https://"))
-
-    def test_financialdata_mcp_requires_url_and_public_display_gate(self) -> None:
-        url = "https://financialdata.net/mcp?key=example-secret"
-        with patch.dict(os.environ, {"FINANCIALDATA_MCP_URL": url}, clear=True):
-            self.assertEqual(len(_mcp_tools()), 2)
-        with patch.dict(
-            os.environ,
-            {
-                "FINANCIALDATA_MCP_URL": url,
-                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
-            },
-            clear=True,
-        ):
-            tools = _mcp_tools()
-        self.assertEqual(len(tools), 3)
-        self.assertEqual(tools[-1]["name"], "financialdata_market_data")
-        self.assertEqual(tools[-1]["type"], "mcp_server")
-
-    def test_financialdata_mcp_rejects_untrusted_hosts(self) -> None:
-        with patch.dict(
-            os.environ,
-            {
-                "FINANCIALDATA_MCP_URL": "https://example.com/mcp?key=test",
-                "FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED": "true",
-            },
-            clear=True,
-        ):
-            self.assertEqual(len(_mcp_tools()), 2)
+        self.assertNotIn("unit-test-key", tools[0]["url"])
 
     def test_recent_history_is_packed_as_ephemeral_prompt_context(self) -> None:
         prompt = _build_conversation_input(
