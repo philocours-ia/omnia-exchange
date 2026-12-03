@@ -1,4 +1,5 @@
 let marketAssets = [];
+let marketChartPoints = [];
 let marketIsLive = false;
 let marketProvider = "CoinMarketCap";
 let catalogueProvider = "CoinMarketCap";
@@ -298,6 +299,7 @@ async function drawCharts(asset) {
     if (context) context.clearRect(0, 0, target.width, target.height);
   };
   if (!asset || !asset.id) {
+    marketChartPoints = [];
     clearCanvas(canvas);
     clearCanvas(spark);
     if (label) label.textContent = "HISTORIQUE CMC INDISPONIBLE";
@@ -314,8 +316,9 @@ async function drawCharts(asset) {
     }
     const points = payload.points.filter(point => Number.isFinite(Number(point.price_usd))).map(point => Number(point.price_usd));
     if (points.length < 2) throw new Error("CoinMarketCap n'a pas retourné assez de points historiques.");
-    drawLineChart(canvas, points);
-    drawLineChart(spark, points, { spark: true });
+    marketChartPoints = points;
+    drawLineChart(canvas, marketChartPoints);
+    drawLineChart(spark, marketChartPoints, { spark: true });
     if (label) label.textContent = "COINMARKETCAP · " + points.length + " POINTS RÉELS";
     if (kicker) kicker.textContent = "ÉVOLUTION SUR 7 JOURS · USD";
     if (axis) {
@@ -324,6 +327,7 @@ async function drawCharts(asset) {
       axis.innerHTML = "<span>" + escapeHtml(first) + "</span><span>Données quotidiennes</span><span>" + escapeHtml(last) + "</span>";
     }
   } catch (_) {
+    marketChartPoints = [];
     clearCanvas(canvas);
     clearCanvas(spark);
     if (label) label.textContent = "HISTORIQUE COINMARKETCAP INDISPONIBLE";
@@ -627,7 +631,12 @@ function init() {
   window.setInterval(() => {
     if (!assetQuery) loadAssetCatalogue(assetPage, "");
   }, 5 * 60 * 1000);
-  window.addEventListener("resize", () => window.requestAnimationFrame(drawCharts));
+  window.addEventListener("resize", () => window.requestAnimationFrame(() => {
+    if (marketChartPoints.length >= 2) {
+      drawLineChart(document.getElementById("marketChart"), marketChartPoints);
+      drawLineChart(document.getElementById("heroSparkline"), marketChartPoints, { spark: true });
+    }
+  }));
 }
 
 document.addEventListener("DOMContentLoaded", init);
