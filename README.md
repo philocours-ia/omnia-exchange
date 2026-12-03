@@ -20,11 +20,11 @@ La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI cô
 Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
-- `GET /api/coingecko/status` — état du fournisseur REST (CoinMarketCap prioritaire, CoinGecko en repli technique), sans exposer de clé.
-- `GET /api/market` — aperçu des six actifs mis en avant, servis par CoinMarketCap et convertis en MGA (repli CoinGecko).
-- `GET /api/assets?page=1&per_page=100` — catalogue paginé des monnaies actives (CoinMarketCap, repli CoinGecko), cours inclus lorsqu'ils sont disponibles.
-- `GET /api/assets?q=bitcoin` — recherche d'actifs par nom, symbole ou identifiant (CoinMarketCap, repli CoinGecko).
-- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`), CoinMarketCap puis repli CoinGecko.
+- `GET /api/coinmarketcap/status` — état du fournisseur REST (CoinMarketCap prioritaire, CoinMarketCap en repli technique), sans exposer de clé.
+- `GET /api/market` — aperçu des six actifs mis en avant, servis par CoinMarketCap et convertis en MGA (repli CoinMarketCap).
+- `GET /api/assets?page=1&per_page=100` — catalogue paginé des monnaies actives (CoinMarketCap, repli CoinMarketCap), cours inclus lorsqu'ils sont disponibles.
+- `GET /api/assets?q=bitcoin` — recherche d'actifs par nom, symbole ou identifiant (CoinMarketCap, repli CoinMarketCap).
+- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`), CoinMarketCap puis repli CoinMarketCap.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/assistant/status` — état de configuration de l'assistant et du MCP CoinMarketCap, sans exposer de secrets.
 - `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec CoinMarketCap MCP comme unique source MCP de données crypto.
@@ -72,96 +72,47 @@ Variables Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEI
 
 ## Données de marché
 
-FastAPI utilise **CoinMarketCap en source principale** pour les cours, le catalogue, la recherche et l'historique. CoinGecko REST demeure uniquement un repli technique pour préserver la disponibilité des routes publiques si CMC est temporairement inaccessible ; les données ne sont jamais fusionnées sans traçabilité. Le moteur conversationnel, lui, n'utilise que CoinMarketCap MCP. Les services publics en lecture seule sont :
+OMNIA EXCHANGE utilise **CoinMarketCap comme source crypto unique** pour les cotations, le catalogue, la recherche et les données historiques. Aucun repli vers CoinMarketCap, FinancialData ou une autre source crypto n'est autorisé. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
 
-1. **CoinMarketCap Pro API** (`CMC_API_KEY`) : cours, variations, volumes, capitalisations, catalogue et historique quotidien.
-2. **CoinGecko** : repli automatique pour les mêmes flux REST. Sans clé CoinMarketCap, CoinGecko reste l'unique fournisseur et le comportement précédent est conservé.
-3. **Frankfurter** : taux de référence USD/MGA, en demandant en priorité le fournisseur BFM (Banky Foiben'i Madagasikara). Si le couple ou la source BFM est momentanément indisponible, l'API utilise le taux agrégé Frankfurter et signale le fournisseur effectivement employé.
+Routes publiques :
+- `GET /api/market` — principaux actifs classés par marché, cotations CoinMarketCap.
+- `GET /api/market/status` — état de configuration CMC sans exposer la clé.
+- `GET /api/assets?page=1&per_page=100` — catalogue actif CMC, paginé.
+- `GET /api/assets?q=bitcoin` — recherche dans le catalogue actif CMC.
+- `GET /api/history/series/bitcoin?days=7` — série historique quotidienne réelle pour les graphiques.
+- `GET /api/history/bitcoin?date=YYYY-MM-DD` — instantané quotidien historique.
 
-La conversion d'affichage est : prix crypto USD × taux de référence USD/MGA = équivalence indicative en MGA. Ce résultat n'est ni un taux de change exécutable ni une offre d'achat ou de vente. CoinMarketCap ne fournit pas de conversion MGA : elle est toujours calculée à partir de Frankfurter.
+### Catalogue
 
-Le backend met l'aperçu et les pages du catalogue en cache environ 90 secondes, les recherches environ 5 minutes et le taux USD/MGA environ 6 heures par instance. Côté CoinMarketCap, les listes paginées sont mises en cache 60 secondes et la table des identifiants 6 heures. Le cache Vercel/CDN complète ces caches. Les sources peuvent évoluer, limiter ou refuser les requêtes ; dans ce cas, l'API tente le repli CoinGecko puis, en dernier recours, renvoie une erreur de disponibilité que l'interface signale clairement.
+Le catalogue est fondé sur la carte complète des cryptomonnaies actives publiée par CoinMarketCap. Les actifs disposant d'un classement récent sont présentés en premier selon les listings CMC classés par capitalisation ; les autres actifs actifs sont ensuite accessibles par pagination et recherche. Les métriques absentes restent vides. Un actif sans cotation ne reçoit jamais de prix fictif.
 
-## Fournisseur principal : CoinMarketCap Pro API
+### Devises
 
-Le module `backend/cmc.py` centralise la configuration, les appels REST, la normalisation et le cache. Il reste **inactif tant que `CMC_API_KEY` est vide** : aucune requête CoinMarketCap n'est alors envoyée et toutes les routes conservent le chemin CoinGecko existant.
+Les données crypto restent en USD à la source. Les équivalents en ariary utilisent le taux USD/MGA daté de BFM lorsque disponible, avec Frankfurter comme solution de secours **pour le taux de change seulement**. Frankfurter n'est jamais utilisé comme source de prix crypto.
 
-| Variable | Rôle | Défaut |
-|---|---|---|
-| `CMC_API_KEY` | Clé Pro CoinMarketCap, **Sensitive**, côté serveur uniquement. | aucune (module inactif) |
-| `CMC_API_HOST` | Hôte de l'API ; doit être en HTTPS. | `https://pro-api.coinmarketcap.com` |
-| `CMC_API_PLAN` | Forfait utilisé pour la profondeur historique. | `basic` |
-| `CMC_MCP_URL` | Serveur MCP distant de l'assistant, utilisé seulement si la clé est présente. | `https://mcp.coinmarketcap.com/mcp` |
+### Configuration serveur
 
-L'authentification passe par l'en-tête `X-CMC_PRO_API_KEY`, jamais par l'URL. Toutes les réponses REST sont normalisées : une cotation absente reste vide, aucune valeur n'est inventée, et la conversion MGA reste vide si le taux Frankfurter est indisponible.
+- `CMC_API_KEY` : clé API CoinMarketCap, Sensitive dans Vercel.
+- `CMC_API_HOST` : hôte API HTTPS, par défaut `https://pro-api.coinmarketcap.com`.
+- `CMC_API_PLAN` : nom du forfait CMC utilisé pour appliquer les limites historiques.
+- `CMC_MCP_URL` : serveur MCP CMC utilisé par l'assistant.
+- `GEMINI_API_KEY` et `GEMINI_MODEL` : moteur conversationnel, uniquement côté serveur.
 
-| Route | Endpoint CoinMarketCap | Repli |
-|---|---|---|
-| `/api/market` | `GET /v3/cryptocurrency/quotes/latest` (IDs stables des six actifs) | CoinGecko `/coins/markets` |
-| `/api/assets` (catalogue) | Table complète `/v1/cryptocurrency/map` des actifs actifs, pages enrichies par `quotes/latest` | CoinGecko `/coins/list` + `/coins/markets` |
-| `/api/assets?q=` | `GET /v1/cryptocurrency/map` en cache, puis `quotes/latest` pour les résultats | Recherche CoinGecko |
-| `/api/history/{id}` | `GET /v3/cryptocurrency/quotes/historical`, intervalle `daily` | CoinGecko `/coins/{id}/history` |
+La clé CMC n'est jamais exposée au navigateur. Après toute modification des variables Vercel, un nouveau déploiement est nécessaire.
 
-Profondeur historique CoinMarketCap : **Basic 365 jours**, Builder 3 ans, Startup/Growth/Professional/Enterprise 5 ans. Une date au-delà de la fenêtre du forfait n'est pas envoyée à CoinMarketCap : la route bascule vers CoinGecko, qui applique sa propre limite (365 jours en Demo/public). Une date postérieure à hier en UTC est refusée avant tout appel.
+### Historique et graphiques
 
-`GET /api/coingecko/status` conserve son nom pour compatibilité mais décrit désormais le fournisseur actif : `provider`, `mode`, `plan`, `api_host`, `authentication_header`, `fallback_provider`, `history_limit_days`, `provider_order`, ainsi que des blocs `coinmarketcap` et `coingecko`. Aucune clé n'y est exposée.
-
-## Authentification CoinGecko Demo et Pro (fournisseur de repli)
-
-OMNIA sélectionne automatiquement le bon hôte et le bon en-tête en fonction de la variable configurée. Si les deux clés sont présentes, **Pro est prioritaire**.
-
-| Plan | Variable Vercel Sensitive | API root | En-tête |
-|---|---|---|---|
-| Pro (abonnement payant) | `COINGECKO_PRO_API_KEY` | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` |
-| Demo | `COINGECKO_DEMO_API_KEY` | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` |
-
-Pour configurer Pro : Vercel → Project → Settings → Environment Variables → ajouter `COINGECKO_PRO_API_KEY` comme variable **Sensitive** pour Preview et Production, puis redéployer. La clé Pro doit être générée dans le Developer Dashboard CoinGecko avec un forfait API payant. Une clé Demo ne peut pas être convertie en clé Pro en changeant simplement son nom : la clé, le domaine et l'en-tête doivent correspondre au type d'abonnement.
-
-Les flux REST OMNIA de repli — marché, catalogue et historique — utilisent le même résolveur sécurisé et basculent ensemble vers Pro lorsque `COINGECKO_PRO_API_KEY` est présente. Sans clé Pro, la configuration Demo actuelle continue de fonctionner. Le endpoint `/api/coingecko/status` indique le fournisseur actif, le plan et le domaine, jamais la valeur de la clé.
-
-**Sécurité :** utiliser l'en-tête recommandé, jamais le paramètre de clé dans l'URL. Ne jamais publier de clé dans le chat, les captures d'écran, le frontend, les journaux, GitHub ou les fichiers de configuration versionnés. Après une modification d'une variable Vercel, lancer un nouveau déploiement.
-
-### Historique CoinGecko (API publique / Demo et Pro)
-
-La section « Explorer le passé » utilise l’endpoint public `https://api.coingecko.com/api/v3/coins/{id}/history`. CoinGecko attend une date au format `DD-MM-YYYY` (ex. `02-12-2026`) et `localization=false` afin d’alléger la réponse. Le backend OMNIA reçoit la date du navigateur en ISO `YYYY-MM-DD`, puis la convertit au format attendu par CoinGecko.
-
-Le fournisseur renvoie un instantané à **00:00 UTC** comprenant notamment l’identifiant, le nom, le symbole, les images, le prix, la capitalisation et le volume 24 h. Les valeurs peuvent être révisées pendant deux jours après la date concernée. Le dernier jour UTC complet devient disponible après **00:50 UTC le lendemain** ; le sélecteur de date limite donc la recherche à hier en UTC. Depuis le 28 août 2026, les objets `community_data` et `developer_data` ne sont plus renvoyés.
-
-Une clé CoinGecko Demo est recommandée pour l’API publique. Dans Vercel → Project → Settings → Environment Variables, configurer `COINGECKO_DEMO_API_KEY`. Si aucune clé n’est présente, le backend tente l’appel public sans clé, sous réserve des règles et quotas de CoinGecko. La clé reste exclusivement côté serveur. D’après le guide CoinGecko mis à jour en avril 2026, le forfait Demo permet de consulter l’historique jusqu’à 365 jours en arrière ; les forfaits supérieurs donnent accès à une profondeur historique plus importante.
-
-La conversion en MGA utilise le taux USD/MGA historique correspondant à la date demandée, lorsqu’il est disponible. Sinon, les valeurs en USD restent visibles sans conversion artificielle au taux du jour.
-
-
+Les graphiques utilisent la série réelle `/v3/cryptocurrency/quotes/historical` de CoinMarketCap (points quotidiens pour la vue de sept jours). La fiche historique par date utilise le même fournisseur. La disponibilité et la profondeur de l'historique dépendent du forfait CMC configuré ; en cas de refus du fournisseur, l'interface indique l'indisponibilité et n'affiche pas de courbe simulée.
 
 ### Fiche propre à OMNIA EXCHANGE
 
-La section « OMNIA » utilise `GET /api/platform/profile` et décrit notre produit tel qu’il existe aujourd’hui : un portail malgache d’information et de consultation des marchés numériques, en lecture seule. Le pays est Madagascar et la devise de référence de l’interface est le MGA (ariary).
-
-Les chiffres propres à une bourse de négociation ne sont pas inventés : OMNIA n’est pas présentée comme une plateforme de trading opérationnelle, ne passe aucun ordre, ne détient aucun actif et ne possède actuellement aucune paire de négociation. Son Trust Score CoinGecko et son rang sont donc indiqués « non évalués / non répertoriés », et son volume de transactions propre n’est pas applicable.
-
-L'aperçu supérieur conserve six actifs mis en avant (BTC, ETH, USDT, SOL, BNB et ADA). Avec `CMC_API_KEY`, le tableau principal est construit à partir de la table CMC `/v1/cryptocurrency/map` paginée sur les actifs actifs, puis chaque page est enrichie par lots avec les cotations CMC. La pagination du map va jusqu'au nombre total retourné par CMC (avec un garde-fou de sécurité élevé) ; le catalogue n'est donc plus limité au top 5 000 de `listings/latest`. `per_page` est limité à 250 ; OMNIA demande 100 lignes par défaut. Le répertoire des identifiants est rafraîchi toutes les six heures en mémoire serveur. Le paramètre `q` recherche dans ce même catalogue CMC. Le convertisseur et le sélecteur d'instantané historique se synchronisent avec la page ou les résultats de recherche courants. Les nouvelles monnaies apparaissent après leur inscription dans la liste active CMC, sans ajout manuel dans le code. Une monnaie sans cours reste visible avec des valeurs « — », jamais avec un prix inventé. La couverture vise tous les actifs que CMC déclare actifs et retourne dans son endpoint map ; elle ne peut pas inclure les actifs non référencés par CMC. Les volumes sont ceux des marchés mondiaux agrégés par le fournisseur, pas des transactions effectuées sur OMNIA.
-
-L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
-
-### Variables de clés CoinGecko
-
-- `COINGECKO_PRO_API_KEY` : facultative, clé issue d'un forfait API CoinGecko payant. Prioritaire lorsqu'elle est configurée.
-- `COINGECKO_DEMO_API_KEY` : clé du forfait Demo, utilisée en l'absence de clé Pro.
-
-Ces deux variables doivent être de type Sensitive et être ajoutées uniquement côté serveur Vercel. Le nom de la variable ne change pas le type de clé : une clé Demo ne fonctionne pas avec le domaine Pro. La clé doit rester dans les variables d'environnement côté serveur. **Ne jamais la mettre dans `frontend/`, dans GitHub, dans le HTML ou dans JavaScript.** Redéployer après avoir ajouté ou modifié la variable.
-
-Sources :
-- CoinMarketCap API : https://coinmarketcap.com/api/documentation/v1/
-- CoinGecko API : https://www.coingecko.com/en/api
-- Frankfurter API : https://frankfurter.dev/
-- Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
-
+OMNIA est actuellement un portail informatif en lecture seule : il ne passe aucun ordre, ne détient aucun actif et n'a pas de paires de négociation propres. Les cours et volumes visibles sont des données mondiales CoinMarketCap, pas l'activité commerciale d'OMNIA.
 
 ## Assistant conversationnel Google Gemini
 
 L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle est configurable via `GEMINI_MODEL`; la clé `GEMINI_API_KEY` reste côté serveur uniquement.
 
-**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinGecko n'est déclaré.
+**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinMarketCap n'est déclaré.
 
 L'assistant suit des workflows CMC structurés :
 - **Marché global** : métriques globales, dérivés, tendances narratives et événements macro disponibles.
@@ -169,7 +120,7 @@ L'assistant suit des workflows CMC structurés :
 - **Explication d'un mouvement** : comparaison avec le marché global, le secteur, les actualités datées et les données disponibles ; les limites et données manquantes sont signalées.
 - **Recherche documentaire** : consultation des contenus publiés par le projet crypto lorsqu'ils sont disponibles dans CMC.
 
-Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique OMNIA peut encore utiliser CoinGecko REST comme repli de disponibilité, mais ce repli n'est pas exposé à l'assistant et ne remplace pas CMC dans ses analyses.
+Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique OMNIA peut encore utiliser CoinMarketCap REST comme repli de disponibilité, mais ce repli n'est pas exposé à l'assistant et ne remplace pas CMC dans ses analyses.
 
 Variables Vercel :
 - `GEMINI_API_KEY` — clé Gemini, type Sensitive, côté serveur.
@@ -267,6 +218,6 @@ Puis ouvrir http://127.0.0.1:8000.
 ## Sécurité et limites
 
 - Aucune fonction d'achat, vente, ordre, dépôt, retrait, wallet ou garde d'actifs n'est exposée.
-- Aucun secret API n'est placé dans le frontend. Les clés CoinMarketCap et CoinGecko restent dans des variables serveur Sensitive (`CMC_API_KEY`, `COINGECKO_PRO_API_KEY` ou `COINGECKO_DEMO_API_KEY`).
+- Aucun secret API n'est placé dans le frontend. Les clés CoinMarketCap restent dans des variables serveur Sensitive (`CMC_API_KEY`, `COINGECKO_PRO_API_KEY` ou `COINGECKO_DEMO_API_KEY`).
 - Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
 - Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
