@@ -20,6 +20,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.cmc import cmc_mcp_tool, get_cmc_config
+
 router = APIRouter(prefix="/api/assistant", tags=["omnia-assistant"])
 logger = logging.getLogger("omnia.assistant")
 
@@ -73,20 +75,33 @@ def _build_conversation_input(
 def _system_instructions() -> str:
     """Build instructions at request time so the reference date never goes stale."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    financialdata_guidance = (
-        "Le serveur MCP FinancialData.Net est activé : utilise-le uniquement pour les "
-        "historiques OHLCV et les données financières disponibles selon l'abonnement. "
-        "Indique toujours la source, la date et la granularité. "
-        if _financialdata_mcp_url()
-        else "Le serveur MCP FinancialData.Net n'est pas activé : n'affirme jamais y avoir accès "
-        "et ne fabrique aucune donnée qui en proviendrait. "
-    )
+    if _financialdata_mcp_url():
+        guidance = (
+            "Le serveur MCP FinancialData.Net est activé : utilise-le uniquement pour les "
+            "historiques OHLCV et les données financières disponibles selon l'abonnement. "
+            "Indique toujours la source, la date et la granularité. "
+        )
+    else:
+        guidance = (
+            "Le serveur MCP FinancialData.Net n'est pas activé : n'affirme jamais y avoir accès "
+            "et ne fabrique aucune donnée qui en proviendrait. "
+        )
+    if get_cmc_config().active:
+        market_guidance = (
+            "Le serveur MCP CoinMarketCap est activé : privilégie-le pour les cours, capitalisations, "
+            "volumes et classements, puis utilise les outils CoinGecko en complément ou en repli. "
+        )
+    else:
+        market_guidance = (
+            "Le serveur MCP CoinMarketCap n'est pas activé : utilise uniquement les outils CoinGecko disponibles. "
+        )
     return f"""Tu es l'assistant pédagogique et informatif d'OMNIA EXCHANGE, un portail malgache de consultation des marchés numériques.
 Réponds en français clair et professionnel, en vouvoyant l'utilisateur, sauf s'il écrit dans une autre langue.
 Ton rôle est d'expliquer les notions, d'aider à lire les données publiques et de décrire les caractéristiques des actifs et des marchés.
-Pour toute question sur un cours actuel, une capitalisation, un volume, une tendance ou des données on-chain, interroge les outils CoinGecko disponibles plutôt que de deviner. Précise la source et l'heure de collecte si elles sont fournies. Distingue les statistiques mondiales d'une activité propre à OMNIA.
+Pour toute question sur un cours actuel, une capitalisation, un volume, une tendance ou des données on-chain, interroge les outils de données de marché disponibles plutôt que de deviner. Précise la source et l'heure de collecte si elles sont fournies. Distingue les statistiques mondiales d'une activité propre à OMNIA.
+{market_guidance}
 Utilise CoinGecko Docs MCP pour les questions relatives aux endpoints, paramètres, formats, quotas et à l'authentification de l'API. Ce serveur documente l'API et ne constitue pas une source de prix en direct.
-{financialdata_guidance}
+{guidance}
 Si une source est indisponible, dis-le clairement et ne fabrique aucun chiffre, graphique, date ou citation. Distingue USD, MGA et taux de change de référence.
 Explique les risques et les mécanismes de façon neutre et pédagogique. Ne recommande jamais d'acheter, de vendre ou de conserver un actif, ne prédis pas les prix et ne fournis pas de conseil financier personnalisé.
 OMNIA est un portail informatif en lecture seule : aucune transaction, aucun ordre, aucun dépôt, retrait, portefeuille ou conservation d'actifs ne sont possibles.
@@ -158,24 +173,35 @@ def _financialdata_mcp_url() -> str | None:
 
 def _mcp_tools() -> list[dict[str, Any]]:
     """Declare Gemini-compatible remote MCP servers, all used for data retrieval."""
-    tools: list[dict[str, Any]] = [
-        {
-            "type": "mcp_server",
-            "name": "coingecko_docs",
-            "url": os.getenv(
-                "COINGECKO_DOCS_MCP_URL",
-                "https://docs.coingecko.com/mcp",
-            ).strip(),
-        },
-        {
-            "type": "mcp_server",
-            "name": "coingecko_market_data",
-            "url": os.getenv(
-                "COINGECKO_API_MCP_URL",
-                "https://mcp.api.coingecko.com/mcp",
-            ).strip(),
-        },
-    ]
+    tools: list[dict[str, Any]] = []
+
+    # CoinMarketCap is declared first when its key is present. Gemini receives
+    # the key through the X-CMC-MCP-API-KEY header; the value never leaves the
+    # server-side request payload.
+    cmc_tool = cmc_mcp_tool()
+    if cmc_tool:
+        tools.append(cmc_tool)
+
+    tools.extend(
+        [
+            {
+                "type": "mcp_server",
+                "name": "coingecko_docs",
+                "url": os.getenv(
+                    "COINGECKO_DOCS_MCP_URL",
+                    "https://docs.coingecko.com/mcp",
+                ).strip(),
+            },
+            {
+                "type": "mcp_server",
+                "name": "coingecko_market_data",
+                "url": os.getenv(
+                    "COINGECKO_API_MCP_URL",
+                    "https://mcp.api.coingecko.com/mcp",
+                ).strip(),
+            },
+        ]
+    )
 
     financialdata_url = _financialdata_mcp_url()
     if financialdata_url:
@@ -295,13 +321,22 @@ async def assistant_status() -> dict[str, Any]:
     """Expose configuration state only; never expose credentials."""
     configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
     model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    cmc_configured = get_cmc_config().active
     return {
         "available": configured,
         "configured": configured,
         "provider": "Google AI Studio · Gemini Interactions API",
         "model": model,
         "knowledge_server": "CoinGecko Docs MCP",
-        "data_server": "CoinGecko public API MCP",
+        "data_server": "CoinMarketCap MCP" if cmc_configured else "CoinGecko public API MCP",
+        "market_data_primary": "coinmarketcap" if cmc_configured else "coingecko",
+        "coinmarketcap_mcp": {
+            "configured": cmc_configured,
+            "url_configured": bool(os.getenv("CMC_MCP_URL", "").strip()),
+            "authentication_header": "X-CMC-MCP-API-KEY" if cmc_configured else None,
+            "fallback": "coingecko_market_data",
+            "access_mode": "read_only",
+        },
         "financialdata_mcp": {
             "configured": bool(_financialdata_mcp_url()),
             "url_configured": bool(os.getenv("FINANCIALDATA_MCP_URL", "").strip()),

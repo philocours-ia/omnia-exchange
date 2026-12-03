@@ -94,7 +94,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
           <h2>Les actifs <span class="text-red">à suivre.</span></h2>
-          <p class="section-subtitle">Toutes les cryptomonnaies actives répertoriées par CoinGecko, y compris celles sans cours disponible. Parcourez le catalogue par pages ou recherchez un actif par nom et symbole.</p>
+          <p class="section-subtitle">Toutes les cryptomonnaies actives répertoriées par notre fournisseur de données de marché, y compris celles sans cours disponible. Parcourez le catalogue par pages ou recherchez un actif par nom et symbole.</p>
         </div>
         <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
       </div>
@@ -141,7 +141,7 @@
           </table>
         </div>
         <div class="asset-list-controls">
-          <span id="assetResultSummary" role="status" aria-live="polite">Chargement du catalogue CoinGecko…</span>
+          <span id="assetResultSummary" role="status" aria-live="polite">Chargement du catalogue…</span>
           <nav class="asset-pagination" aria-label="Pagination du catalogue">
             <button id="assetRefresh" type="button">Actualiser</button>
             <button id="assetPrev" type="button" disabled>← Précédent</button>
@@ -179,7 +179,7 @@
           </label>
           <button class="button button-primary history-submit" type="submit">Consulter l'instantané <span>↗</span></button>
         </form>
-        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La consultation dépend des droits d'accès et des quotas du fournisseur CoinGecko.</p>
+        <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La consultation dépend des droits d'accès et des quotas du fournisseur de données de marché.</p>
         <div class="history-results" id="historyResults" hidden>
           <div class="history-result-heading">
             <div class="history-coin-title"><img id="historyImage" alt="" width="34" height="34"><div><strong id="historyName"></strong><small id="historySymbol"></small></div></div>
@@ -236,7 +236,7 @@
             </table>
           </div>
         </div>
-        <p class="exchange-notice" id="exchangeNotice">Les cours et volumes affichés sont des indicateurs mondiaux fournis par CoinGecko. Ils ne représentent pas l'activité propre d'OMNIA.</p>
+        <p class="exchange-notice" id="exchangeNotice">Les cours et volumes affichés sont des indicateurs mondiaux fournis par notre fournisseur de données de marché. Ils ne représentent pas l'activité propre d'OMNIA.</p>
         <p class="exchange-source">OMNIA EXCHANGE · Madagascar · Devise d'affichage : ariary (MGA). Portail informatif en lecture seule.</p>
       </div>
     </section>
@@ -246,7 +246,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> DONNÉES ON-CHAIN · ETHEREUM</div>
           <h2>Prix de <span class="text-red">Wrapped Ether.</span></h2>
-          <p class="section-subtitle">Un instantané informatif du jeton WETH sur Ethereum, fourni par CoinGecko / GeckoTerminal.</p>
+          <p class="section-subtitle">Un instantané informatif du jeton WETH sur Ethereum, fourni par DefiLlama avec repli CoinGecko / GeckoTerminal.</p>
         </div>
         <span class="onchain-badge">LECTURE SEULE · SOURCE DEX</span>
       </div>
@@ -272,7 +272,7 @@
           <article><span>RÉSERVES DES POOLS</span><strong id="wethReserveUsd">—</strong><small id="wethReserveMga">En ariary : —</small></article>
         </div>
         <div class="onchain-status-row">
-          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Configurez une clé CoinGecko Demo ou Pro côté serveur pour activer ce flux.</span>
+          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Le flux on-chain se charge automatiquement.</span>
           <span id="wethLastTrade">Dernière transaction du pool : —</span>
         </div>
         <p class="onchain-notice" id="wethNotice">WETH est Wrapped Ether, un jeton ERC-20, à distinguer de l'actif natif ETH. Le prix on-chain dépend du pool sélectionné par le fournisseur et ne constitue pas un prix d'exécution.</p>
@@ -285,7 +285,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
           <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
-          <p class="section-subtitle">Un assistant pédagogique qui consulte les ressources CoinGecko pour expliquer les données publiques et les notions du marché.</p>
+          <p class="section-subtitle">Un assistant pédagogique qui consulte les sources de données de marché (CoinMarketCap, CoinGecko) pour expliquer les données publiques et les notions du marché.</p>
         </div>
         <span class="assistant-badge">GEMINI · COINGECKO MCP</span>
       </div>
@@ -310,7 +310,7 @@
         <div class="assistant-suggestions" aria-label="Questions proposées">
           <button type="button" data-assistant-prompt="Quelle est la différence entre ETH et WETH ?">Différence ETH / WETH</button>
           <button type="button" data-assistant-prompt="Comment interpréter la capitalisation et le volume sur 24 heures ?">Comprendre les indicateurs</button>
-          <button type="button" data-assistant-prompt="Quelles sont les principales données fournies par CoinGecko ?">Explorer CoinGecko</button>
+          <button type="button" data-assistant-prompt="Quelles sont les principales données de marché disponibles et leurs sources ?">Explorer les données de marché</button>
         </div>
         <form class="assistant-form" id="assistantForm">
           <label class="sr-only" for="assistantInput">Votre question à l'assistant OMNIA</label>
@@ -385,7 +385,7 @@
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
       <div class="footer-links"><a href="#markets">Marchés</a><a href="#news">Actualités</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a></div>
     </div>
-    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
+    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>
 
   <dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">

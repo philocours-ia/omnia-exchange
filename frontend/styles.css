@@ -275,6 +275,7 @@ select.currency-select { cursor: pointer; }
 .footer-links a { color: #928989; font-size: 9px; }
 .footer-links a:hover { color: #fff; }
 .footer-bottom { display: flex; justify-content: space-between; gap: 15px; padding: 15px 0 19px; border-top: 1px solid rgba(255,255,255,.05); color: #625d5d; font-size: 8px; }
+.footer-attribution { color: #555050; font-size: 8px; letter-spacing: .04em; }
 .auth-dialog { position: fixed; width: min(430px, calc(100% - 32px)); padding: 30px; border: 1px solid rgba(255,88,75,.25); border-radius: 16px; color: #eee; background: linear-gradient(145deg, #211516, #0d0c0c 70%); box-shadow: 0 30px 100px rgba(0,0,0,.7), 0 0 50px rgba(188,23,32,.16); }
 .auth-dialog::backdrop { background: rgba(0,0,0,.78); backdrop-filter: blur(7px); }
 .dialog-close-form { position: absolute; top: 12px; right: 12px; }
