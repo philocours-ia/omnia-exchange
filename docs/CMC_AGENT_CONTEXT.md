@@ -8,7 +8,7 @@ Ce document définit le comportement attendu de l'assistant et les règles de do
 - **CoinMarketCap MCP** : unique serveur MCP de données crypto déclaré au moteur Gemini.
 - **Google Gemini Interactions API** : orchestration conversationnelle en streaming, avec `store: false`.
 - **Frankfurter / BFM** : taux de référence USD/MGA uniquement ; ce n'est pas une source de prix crypto.
-- **CoinGecko REST** : repli technique des routes HTTP publiques uniquement. Il n'est pas déclaré à l'assistant MCP et ne doit pas être mélangé aux résultats CMC.
+- **Aucun autre fournisseur crypto** : les routes publiques échouent proprement si CMC est indisponible. Frankfurter est réservé au taux USD/MGA.
 
 Le CMC Skill Hub OAuth connecté dans ChatGPT et le serveur MCP utilisé par OMNIA sont deux connexions distinctes. OMNIA ne peut pas réutiliser le jeton OAuth privé de ChatGPT ; son backend se connecte au serveur CMC standard avec sa propre clé API côté serveur.
 
@@ -62,7 +62,7 @@ Un symbole partagé par plusieurs projets n'est pas une identité suffisante. Ne
 - Citer CoinMarketCap et afficher son horodatage lorsqu'il est fourni.
 - Un champ absent, null, non couvert ou en erreur reste absent ; il ne devient jamais zéro.
 - Ne pas inventer les prix, volumes, classements, contrats, sources, dates ou métriques.
-- Ne pas mélanger des données CMC et CoinGecko dans un même bloc sans identifier explicitement la source de chaque valeur.
+- Utiliser exclusivement les données crypto CoinMarketCap pour le marché public OMNIA.
 - Les équivalents MGA sont indicatifs : afficher la date et le fournisseur du taux USD/MGA.
 - Aucune clé API, en-tête, donnée d'authentification ou secret ne doit être transmis au navigateur ou à l'utilisateur.
 - Aucune opération de trading, aucun portefeuille, ordre, dépôt, retrait, transfert, signature ou garde d'actifs n'est autorisé.
