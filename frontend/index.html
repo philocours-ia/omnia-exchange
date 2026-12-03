@@ -11,7 +11,6 @@
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
-  <script src="./onchain.js" defer></script>
   <script src="./assistant.js" defer></script>
   <script src="./guide-widget.js" defer></script>
 </head>
@@ -39,7 +38,6 @@
       <a class="active" href="#markets">Marchés</a>
       <a href="#history">Historique</a>
       <a href="#exchange-info">OMNIA</a>
-      <a href="#onchain">On-chain</a>
       <a href="#assistant">Assistant IA</a>
       <a href="#converter">Convertisseur</a>
       <a href="#news">Actualités</a>
@@ -241,45 +239,6 @@
       </div>
     </section>
 
-    <section class="section shell onchain-section" id="onchain">
-      <div class="section-heading">
-        <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> DONNÉES ON-CHAIN · ETHEREUM</div>
-          <h2>Prix de <span class="text-red">Wrapped Ether.</span></h2>
-          <p class="section-subtitle">Un instantané informatif du jeton WETH sur Ethereum, fourni par DefiLlama avec repli CoinGecko / GeckoTerminal.</p>
-        </div>
-        <span class="onchain-badge">LECTURE SEULE · SOURCE DEX</span>
-      </div>
-      <div class="panel onchain-panel">
-        <div class="onchain-token-heading">
-          <div class="onchain-token-icon" aria-hidden="true">W</div>
-          <div>
-            <span class="panel-kicker">JETON ERC-20 · RÉSEAU ETHEREUM</span>
-            <h3>Wrapped Ether <span>WETH</span></h3>
-            <p class="onchain-contract">Contrat : <code>0xc02a…56cc2</code></p>
-          </div>
-          <span class="onchain-chain-pill">Ethereum · eth</span>
-        </div>
-        <div class="onchain-metrics">
-          <article class="onchain-price-card">
-            <span>PRIX INDICATIF EN ARIARY</span>
-            <strong id="wethPriceMga">—</strong>
-            <small id="wethPriceUsd">Prix USD : —</small>
-          </article>
-          <article><span>VARIATION 24 H</span><strong id="wethChange24h">—</strong><small>Variation de prix WETH</small></article>
-          <article><span>VOLUME 24 H</span><strong id="wethVolumeUsd">—</strong><small id="wethVolumeMga">En ariary : —</small></article>
-          <article><span>CAPITALISATION</span><strong id="wethMarketCapUsd">—</strong><small id="wethMarketCapMga">En ariary : —</small></article>
-          <article><span>RÉSERVES DES POOLS</span><strong id="wethReserveUsd">—</strong><small id="wethReserveMga">En ariary : —</small></article>
-        </div>
-        <div class="onchain-status-row">
-          <span id="wethDataStatus" role="status" aria-live="polite">Données en attente. Le flux on-chain se charge automatiquement.</span>
-          <span id="wethLastTrade">Dernière transaction du pool : —</span>
-        </div>
-        <p class="onchain-notice" id="wethNotice">WETH est Wrapped Ether, un jeton ERC-20, à distinguer de l'actif natif ETH. Le prix on-chain dépend du pool sélectionné par le fournisseur et ne constitue pas un prix d'exécution.</p>
-      </div>
-    </section>
-
-
     <section class="section shell assistant-section" id="assistant">
       <div class="section-heading">
         <div>
@@ -308,7 +267,7 @@
           </article>
         </div>
         <div class="assistant-suggestions" aria-label="Questions proposées">
-          <button type="button" data-assistant-prompt="Quelle est la différence entre ETH et WETH ?">Différence ETH / WETH</button>
+          <button type="button" data-assistant-prompt="Quelle est la différence entre une cryptomonnaie et un jeton ?">Cryptomonnaie ou jeton ?</button>
           <button type="button" data-assistant-prompt="Comment interpréter la capitalisation et le volume sur 24 heures ?">Comprendre les indicateurs</button>
           <button type="button" data-assistant-prompt="Quelles sont les principales données de marché disponibles et leurs sources ?">Explorer les données de marché</button>
         </div>

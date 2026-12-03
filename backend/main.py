@@ -26,7 +26,6 @@ from fastapi.staticfiles import StaticFiles
 from backend.guide import router as guide_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
-from backend.onchain import router as onchain_router
 from backend.assistant import router as assistant_router
 from backend.assets import router as assets_router
 from backend.cmc import (
@@ -515,7 +514,6 @@ async def news() -> dict[str, Any]:
 
 app.include_router(history_router)
 app.include_router(platform_router)
-app.include_router(onchain_router)
 app.include_router(assistant_router)
 app.include_router(assets_router)
 app.include_router(guide_router)
