@@ -304,23 +304,115 @@ function showToast(message) {
 
 function setupDialog() {
   const dialog = document.getElementById("authDialog");
+  const title = document.getElementById("authTitle");
+  const sendForm = document.getElementById("otpSendForm");
+  const verifyForm = document.getElementById("otpVerifyForm");
+  const phoneInput = document.getElementById("otpPhone");
+  const pinInput = document.getElementById("otpCode");
+  const status = document.getElementById("otpStatus");
+  const sendButton = document.getElementById("otpSendButton");
+  const verifyButton = document.getElementById("otpVerifyButton");
+  let activePinId = "";
+
   document.querySelectorAll("[data-open-auth]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.preventDefault();
       const kind = button.dataset.openAuth;
-      document.getElementById("authTitle").innerHTML = kind === "signup"
-        ? "L'inscription OMNIA<br><span class='text-red'>se prépare.</span>"
-        : "Votre espace OMNIA<br><span class='text-red'>se prépare.</span>";
+      title.innerHTML = kind === "signup"
+        ? "Sécurisez votre inscription<br><span class='text-red'>par SMS.</span>"
+        : "Sécurisez votre accès<br><span class='text-red'>par SMS.</span>";
+      activePinId = "";
+      sendForm.reset();
+      verifyForm.reset();
+      verifyForm.hidden = true;
+      phoneInput.disabled = false;
+      sendButton.disabled = false;
+      sendButton.textContent = "Envoyer le code SMS";
+      verifyButton.disabled = false;
+      verifyButton.textContent = "Vérifier le numéro";
+      status.className = "otp-status";
+      status.textContent = "Le code expire après 5 minutes. Ne le communiquez à personne.";
       if (typeof dialog.showModal === "function") dialog.showModal();
-      else showToast("Cette fenêtre de démonstration n'est pas prise en charge par votre navigateur.");
+      else showToast("Cette fenêtre de vérification n'est pas prise en charge par votre navigateur.");
     });
   });
+
+  sendForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const phone = phoneInput.value.trim();
+    sendButton.disabled = true;
+    sendButton.textContent = "Envoi en cours…";
+    status.className = "otp-status";
+    status.textContent = "Demande d'envoi du code auprès d'Infobip…";
+    try {
+      const response = await fetch("/api/security/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ phone_number: phone })
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const detail = typeof payload.detail === "string" ? payload.detail : "Impossible d'envoyer le code SMS.";
+        throw new Error(detail);
+      }
+      activePinId = payload.pin_id;
+      if (!activePinId) throw new Error("Infobip n'a pas retourné l'identifiant du code.");
+      phoneInput.disabled = true;
+      verifyForm.hidden = false;
+      pinInput.focus();
+      sendButton.textContent = "Code envoyé";
+      status.textContent = "Demande acceptée par Infobip pour " + phone + ". Saisissez les 6 chiffres reçus par SMS.";
+    } catch (error) {
+      status.textContent = error.message || "Le service SMS est momentanément indisponible.";
+      sendButton.disabled = false;
+      sendButton.textContent = "Réessayer l'envoi";
+    }
+  });
+
+  verifyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!activePinId) {
+      status.textContent = "Demandez d'abord un code de vérification.";
+      return;
+    }
+    verifyButton.disabled = true;
+    verifyButton.textContent = "Vérification…";
+    status.className = "otp-status";
+    try {
+      const response = await fetch("/api/security/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ pin_id: activePinId, pin: pinInput.value.trim() })
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const detail = typeof payload.detail === "string" ? payload.detail : "La vérification n'a pas abouti.";
+        throw new Error(detail);
+      }
+      if (!payload.verified) {
+        status.textContent = "Code incorrect ou expiré. Vérifiez le code et réessayez.";
+        verifyButton.disabled = false;
+        verifyButton.textContent = "Vérifier le numéro";
+        pinInput.select();
+        return;
+      }
+      activePinId = "";
+      verifyForm.hidden = true;
+      status.className = "otp-status is-success";
+      status.textContent = "Numéro vérifié avec succès. La création de compte et l'ouverture d'une session ne sont pas encore activées sur OMNIA.";
+      sendButton.textContent = "Numéro vérifié";
+      sendButton.disabled = true;
+    } catch (error) {
+      status.textContent = error.message || "La vérification est momentanément indisponible.";
+      verifyButton.disabled = false;
+      verifyButton.textContent = "Réessayer la vérification";
+    }
+  });
+
   document.getElementById("dialogOk").addEventListener("click", () => {
     dialog.close();
-    showToast("Merci d'avoir découvert l'aperçu OMNIA.");
   });
 }
-
 function setupMobileMenu() {
   const toggle = document.getElementById("mobileMenuToggle");
   const nav = document.getElementById("mainNav");
