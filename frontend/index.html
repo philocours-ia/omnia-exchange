@@ -13,6 +13,7 @@
   <script src="./exchanges.js" defer></script>
   <script src="./onchain.js" defer></script>
   <script src="./assistant.js" defer></script>
+  <script src="./guide-widget.js" defer></script>
 </head>
 <body>
   <canvas class="ember-canvas" id="emberCanvas" aria-hidden="true"></canvas>
@@ -317,6 +318,7 @@
           <button class="button button-primary assistant-send" id="assistantSend" type="submit" disabled>Envoyer ↗</button>
         </form>
         <p class="assistant-disclaimer">Les réponses sont fournies à titre informatif et éducatif. Pas de recommandations d'achat ou de vente, de prévisions de prix ni d'opérations financières. La conversation reste dans cette session du navigateur et n'est pas enregistrée par OMNIA.</p>
+        <a class="guide-inline-link" href="/chat">Une question sur le projet ? Ouvrir le guide visiteur →</a>
       </div>
     </section>
 
@@ -381,7 +383,7 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#markets">Marchés</a><a href="#news">Actualités</a><a href="#about">À propos</a></div>
+      <div class="footer-links"><a href="#markets">Marchés</a><a href="#news">Actualités</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a></div>
     </div>
     <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>

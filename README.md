@@ -29,6 +29,9 @@ Routes disponibles :
 - `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
 - `GET /api/assistant/status` — état de configuration de l'assistant, sans exposer de secrets.
 - `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinGecko.
+- `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
+- `POST /api/guide/chat` — guide visiteur Gemini en streaming (FR/MG/EN), sans outil de marché.
+- `GET /chat` — page dédiée du guide visiteur.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -149,6 +152,44 @@ Variables Vercel :
 Les appels Interactions utilisent `store: false` : les interactions ne sont pas conservées pour récupération ultérieure par OMNIA. Les derniers messages restent dans la mémoire de la page et sont renvoyés comme contexte textuel à chaque requête. Recharger la page efface cet historique local. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
+
+## Guide visiteur (chatbot)
+
+Le guide visiteur est distinct de l'assistant de marché : il explique les objectifs, le fonctionnement, les sections et les limites d'OMNIA EXCHANGE. Il n'utilise aucun outil MCP, ne fournit pas de cotation en direct et ne remplace pas l'assistant de marché.
+
+- `GET /api/guide/status` — état de configuration du guide, sans secret.
+- `POST /api/guide/chat` — réponse Gemini en streaming SSE (`delta`, `done`, `error`). Message limité à 800 caractères, historique à 6 messages, 400 jetons de sortie.
+- `GET /chat` — page dédiée. La bulle est injectée par `frontend/guide-widget.js` sur les pages qui chargent ce script (`frontend/index.html` et `frontend/chat.html`).
+
+Le modèle détecte automatiquement le français, le malagasy ou l'anglais et répond dans la langue du visiteur. Les faits utilisés par le prompt sont centralisés dans `backend/guide_knowledge.py` ; les consignes interdisent d'inventer, de révéler un secret et de donner un conseil financier.
+
+### Variables d'environnement
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `GEMINI_API_KEY` | Obligatoire pour activer le guide. Variable **Sensitive** côté serveur. | aucune |
+| `GEMINI_MODEL` | Identifiant du modèle Gemini du guide visiteur, autorisé pour votre clé. Obligatoire : aucun modèle par défaut n'est supposé. | aucune |
+
+Aucune clé n'est présente dans le dépôt ni dans `frontend/`. `.env` est ignoré par Git ; `.env.example` ne contient que des emplacements vides. Si `GEMINI_API_KEY` ou `GEMINI_MODEL` manque, `POST /api/guide/chat` renvoie **503 `GUIDE_NOT_CONFIGURED`** avec le nom de la variable à renseigner.
+
+### Lancement local
+
+~~~bash
+cp .env.example .env
+# renseigner GEMINI_API_KEY et GEMINI_MODEL dans .env, sans jamais les commiter
+python -m venv .venv
+source .venv/bin/activate        # Windows : .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn backend.main:app --reload
+~~~
+
+Ouvrir `http://127.0.0.1:8000/` (bulle) et `http://127.0.0.1:8000/chat` (page dédiée). Sans clé, `/api/guide/status` renvoie `available: false` et `POST /api/guide/chat` renvoie `503` avec le code `GUIDE_NOT_CONFIGURED` : c'est le chemin d'erreur attendu.
+
+### Déploiement Vercel
+
+Ajouter `GEMINI_API_KEY` dans Vercel → Project → Settings → Environment Variables, en **Sensitive**, pour Preview et Production, puis redéployer. La configuration Vercel reste l'entrée `[tool.vercel]` de `pyproject.toml` ; il n'y a pas de `vercel.json` ni de build frontend séparé. Les fichiers statiques sont servis par FastAPI.
+
+Le garde-fou intégré est volontairement simple : 8 requêtes par minute et par instance, 800 caractères par message, 6 messages d'historique et 400 jetons de sortie. Comme Vercel peut faire évoluer plusieurs instances, une limite globale doit être ajoutée au niveau du pare-feu/WAF pour une exposition publique importante.
 
 ## Ouvrir le prototype sans Python
 

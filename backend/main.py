@@ -20,8 +20,10 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.guide import router as guide_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
 from backend.onchain import router as onchain_router
@@ -351,6 +353,14 @@ app.include_router(platform_router)
 app.include_router(onchain_router)
 app.include_router(assistant_router)
 app.include_router(assets_router)
+app.include_router(guide_router)
+
+
+@app.get("/chat", include_in_schema=False)
+@app.get("/chat/", include_in_schema=False)
+async def visitor_guide_page() -> FileResponse:
+    """Serve the dedicated visitor-guide page before the static mount."""
+    return FileResponse(FRONTEND_DIR / "chat.html", media_type="text/html")
 
 
 # The frontend is served by the same FastAPI app. Register the mount last so
