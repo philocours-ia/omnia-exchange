@@ -12,15 +12,6 @@ from fastapi import APIRouter
 
 router = APIRouter(prefix="/api/platform", tags=["omnia-platform-profile"])
 
-TRACKED_ASSETS = [
-    {"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin"},
-    {"id": "ethereum", "symbol": "ETH", "name": "Ethereum"},
-    {"id": "tether", "symbol": "USDT", "name": "Tether"},
-    {"id": "solana", "symbol": "SOL", "name": "Solana"},
-    {"id": "binancecoin", "symbol": "BNB", "name": "BNB"},
-    {"id": "cardano", "symbol": "ADA", "name": "Cardano"},
-]
-
 
 @router.get("/profile")
 async def omnia_platform_profile() -> dict[str, Any]:
@@ -43,16 +34,18 @@ async def omnia_platform_profile() -> dict[str, Any]:
         "trust_score": None,
         "trust_score_label": "Non évalué / non répertorié par CoinGecko",
         "trust_score_rank": None,
-        "coins": len(TRACKED_ASSETS),
+        "coins": None,
+        "coins_label": "Catalogue CoinGecko dynamique",
+        "catalogue_source": "CoinGecko",
         "pairs": 0,
         "trade_volume_24h_btc": None,
-        "tracked_assets": TRACKED_ASSETS,
+        "tracked_assets": [],
         "source": "Informations produit OMNIA",
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": (
             "OMNIA EXCHANGE est actuellement un prototype de consultation en lecture seule. "
             "Les cours et volumes présentés dans le tableau ci-dessous sont des données "
             "mondiales fournies par CoinGecko, et non des transactions ou volumes propres à OMNIA. "
-            "OMNIA n'exécute aucun ordre et ne détient aucun actif."
+            "OMNIA n'exécute aucun ordre et ne détient aucun actif. Son catalogue est alimenté dynamiquement par CoinGecko; les six actifs du tableau sont une sélection par capitalisation, pas une liste exhaustive."
         ),
     }
