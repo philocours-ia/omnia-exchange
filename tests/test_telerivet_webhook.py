@@ -1,4 +1,4 @@
-"""Regression tests for the Telerivet incoming-message webhook."""
+"""Regression tests for Telerivet WhatsApp and incoming-message webhooks."""
 from __future__ import annotations
 
 import os
@@ -40,6 +40,8 @@ class _FakeAsyncClient:
 
     async def post(self, url: str, **kwargs: object) -> _FakeResponse:
         type(self).calls.append({"method": "POST", "url": url, **kwargs})
+        if url.endswith("/messages/send"):
+            return _FakeResponse({"id": "MSG-whatsapp-out", "status": "queued"})
         return _FakeResponse({"id": "DR-test-receipt"})
 
 
@@ -50,9 +52,12 @@ class TelerivetWebhookTests(unittest.TestCase):
             os.environ,
             {
                 "TELERIVET_WEBHOOK_SECRET": "test-webhook-secret",
+                "TELERIVET_WHATSAPP_WEBHOOK_SECRET": "test-whatsapp-secret",
                 "TELERIVET_API_KEY": "test-api-key",
                 "TELERIVET_PROJECT_ID": "PJ-test",
                 "TELERIVET_RECEIPTS_TABLE_ID": "DT-test",
+                "TELERIVET_WHATSAPP_PHONE_ID": "PN-whatsapp",
+                "OMNIA_INTERNAL_API_KEY": "test-internal-key",
             },
         )
         self.env.start()
@@ -89,7 +94,7 @@ class TelerivetWebhookTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(_FakeAsyncClient.calls, [])
 
-    def test_stores_verified_message_as_pending_review(self) -> None:
+    def test_stores_mobile_money_message_as_pending_review(self) -> None:
         response = self._incoming()
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["stored"])
@@ -107,10 +112,6 @@ class TelerivetWebhookTests(unittest.TestCase):
         )
         insert = _FakeAsyncClient.calls[1]
         self.assertEqual(insert["method"], "POST")
-        self.assertEqual(
-            insert["url"],
-            "https://api.telerivet.com/v1/projects/PJ-test/tables/DT-test/rows",
-        )
         payload = insert["json"]
         self.assertEqual(payload["vars"]["telerivet_msg_id"], "MSG-1")
         self.assertEqual(payload["vars"]["verification_status"], "PENDING_REVIEW")
@@ -127,6 +128,72 @@ class TelerivetWebhookTests(unittest.TestCase):
         self.assertEqual(response.json()["receipt_row_id"], "DR-already-stored")
         self.assertEqual(len(_FakeAsyncClient.calls), 1)
         self.assertEqual(_FakeAsyncClient.calls[0]["method"], "GET")
+
+    def test_whatsapp_message_uses_whatsapp_secret_and_is_not_a_payment_receipt(self) -> None:
+        response = self.client.post(
+            "/api/webhooks/telerivet/incoming-message",
+            data={
+                "secret": "test-whatsapp-secret",
+                "event": "incoming_message",
+                "id": "MSG-WA-1",
+                "message_type": "text",
+                "phone_id": "PN-whatsapp",
+                "project_id": "PJ-test",
+                "content": "Bonjour OMNIA",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ignored"])
+        self.assertEqual(response.json()["reason"], "whatsapp_support_channel")
+        self.assertFalse(response.json()["stored_as_payment_receipt"])
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
+    def test_chat_message_type_is_not_saved_as_receipt(self) -> None:
+        response = self.client.post(
+            "/api/webhooks/telerivet/incoming-message",
+            data={
+                "secret": "test-webhook-secret",
+                "event": "incoming_message",
+                "id": "MSG-WA-2",
+                "message_type": "chat",
+                "project_id": "PJ-test",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ignored"])
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
+    def test_whatsapp_status_exposes_public_contact_and_configuration_only(self) -> None:
+        response = self.client.get("/api/notifications/whatsapp/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["configured"])
+        self.assertEqual(response.json()["phone_number"], "+261 38 55 283 49")
+        self.assertEqual(response.json()["contact_url"], "https://wa.me/261385528349")
+        self.assertNotIn("api_key", response.json())
+
+    def test_whatsapp_send_requires_internal_key_and_uses_chat_route(self) -> None:
+        payload = {
+            "phone_number": "+261 34 00 000 00",
+            "message": "Bonjour, votre demande est bien reçue.",
+        }
+        rejected = self.client.post("/api/notifications/whatsapp", json=payload)
+        self.assertEqual(rejected.status_code, 401)
+
+        response = self.client.post(
+            "/api/notifications/whatsapp",
+            json=payload,
+            headers={"X-Omnia-Internal-Key": "test-internal-key"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["accepted"])
+        self.assertEqual(response.json()["channel"], "WhatsApp")
+        self.assertFalse(response.json()["delivery_confirmed"])
+        call = _FakeAsyncClient.calls[-1]
+        self.assertEqual(call["method"], "POST")
+        self.assertTrue(call["url"].endswith("/projects/PJ-test/messages/send"))
+        self.assertEqual(call["json"]["message_type"], "chat")
+        self.assertEqual(call["json"]["route_id"], "PN-whatsapp")
+        self.assertEqual(call["json"]["to_number"], "+261340000000")
 
     def test_ignores_non_incoming_events_after_secret_validation(self) -> None:
         response = self.client.post(

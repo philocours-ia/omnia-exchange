@@ -13,7 +13,7 @@ Update KNOWLEDGE_VERSION whenever the facts below change.
 """
 from __future__ import annotations
 
-KNOWLEDGE_VERSION = "2026-12-03"
+KNOWLEDGE_VERSION = "2026-12-03-whatsapp"
 
 GUIDE_KNOWLEDGE = """
 FAITS DE RÉFÉRENCE — OMNIA EXCHANGE
@@ -57,6 +57,11 @@ Sections publiques du site
 - Convertisseur : équivalence indicative MGA / actifs.
 - Actualités : cartes éditoriales d'exemple.
 - À propos : intention et identité du projet.
+
+Contact et assistance
+- Canal de contact public OMNIA EXCHANGE : WhatsApp au +261 38 55 283 49.
+- Lien direct : https://wa.me/261385528349. Les disponibilités humaines ne sont pas garanties.
+- Les échanges WhatsApp ne constituent ni une confirmation de paiement ni une validation d'opération financière.
 
 Limites et sécurité
 - Les fournisseurs peuvent être indisponibles ou limités ; l'interface le

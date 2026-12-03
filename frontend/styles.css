@@ -268,6 +268,13 @@ select.currency-select { cursor: pointer; }
 .closing-emblem::after { transform: rotate(-35deg) scaleX(1.45); }
 .closing-emblem span { font-family: Georgia, serif; color: rgba(255,220,215,.9); font-size: 110px; text-shadow: 0 0 45px rgba(255,66,51,.5); }
 .closing-emblem i { position: absolute; right: 42px; bottom: 56px; width: 13px; height: 13px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 24px 7px rgba(255,100,45,.5); }
+
+.closing-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.button-whatsapp { border-color: rgba(37,211,102,.28); background: linear-gradient(110deg, #087d63, #149c70); box-shadow: 0 7px 22px rgba(18,140,126,.17), inset 0 1px rgba(255,255,255,.16); }
+.button-whatsapp:hover { border-color: rgba(87,244,173,.48); background: linear-gradient(110deg, #07936e, #20b779); box-shadow: 0 10px 28px rgba(18,140,126,.28); }
+.main-nav .nav-whatsapp { color: #63d9a9; }
+.main-nav .nav-whatsapp:hover { color: #a2f4ce; }
+
 .site-footer { border-top: 1px solid rgba(255,255,255,.07); background: rgba(5,5,5,.72); }
 .footer-main { display: flex; align-items: center; gap: 30px; min-height: 95px; }
 .footer-main > p { margin: 0; color: #777; font-size: 9px; }

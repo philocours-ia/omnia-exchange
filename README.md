@@ -56,13 +56,17 @@ Variables Vercel :
 - `INFOBIP_SMS_SENDER`
 - `OMNIA_INTERNAL_API_KEY` (secret distinct, serveur-à-serveur uniquement)
 
-## Réception des reçus Mobile Money (Telerivet)
+## WhatsApp Business et reçus Mobile Money (Telerivet)
 
-Le webhook Telerivet est exposé via `POST /api/webhooks/telerivet/incoming-message`. Il reçoit les messages entrants au format `application/x-www-form-urlencoded`, vérifie le champ `secret` ainsi que le `project_id`, puis enregistre les reçus dans la table Telerivet `OMNIA PAY — Payment Receipts`.
+Le numéro WhatsApp Business configuré dans Telerivet pour OMNIA EXCHANGE est **+261 38 55 283 49**. Le site expose un lien de contact direct via `https://wa.me/261385528349` dans la navigation, le bloc de contact et le pied de page.
 
-Avant insertion, le backend recherche l'identifiant de message Telerivet `id` dans la variable personnalisée `telerivet_msg_id` afin que les renvois ordinaires d'un même webhook ne créent pas plusieurs lignes. Chaque reçu reste en statut `PENDING_REVIEW`. Le webhook ne confirme pas à lui seul un paiement et n'accorde jamais automatiquement de cryptomonnaie.
+Le statut du canal est consultable via `GET /api/notifications/whatsapp/status`. L'envoi serveur-à-serveur passe par `POST /api/notifications/whatsapp`, protégé par l'en-tête `X-Omnia-Internal-Key` (variable serveur `OMNIA_INTERNAL_API_KEY`). Le backend utilise l'identifiant de route Telerivet `TELERIVET_WHATSAPP_PHONE_ID` et l'API key `TELERIVET_API_KEY`; aucun secret n'est transmis au navigateur. Le message envoyé utilise le canal `chat` de Telerivet, rattaché à la route WhatsApp.
 
-Configuration Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEIPTS_TABLE_ID` et `TELERIVET_WEBHOOK_SECRET`. Le service Telerivet doit être configuré avec le type `Webhook API` / `incoming_message_webhook`, avec la même valeur de secret et l'URL de production, puis activé uniquement après test contrôlé. Le projet Telerivet doit disposer d'une route/téléphone opérationnel pour recevoir les SMS des clients.
+**Règle WhatsApp :** les messages libres sont limités à la fenêtre de service de 24 heures qui suit le dernier message du client. En dehors de cette fenêtre, un modèle WhatsApp approuvé par Meta est obligatoire. L'endpoint d'envoi ne contourne pas cette règle et ne gère pas encore les modèles transactionnels.
+
+Le webhook entrant commun `POST /api/webhooks/telerivet/incoming-message` accepte deux secrets distincts : `TELERIVET_WEBHOOK_SECRET` pour les reçus Mobile Money et `TELERIVET_WHATSAPP_WEBHOOK_SECRET` pour le service WhatsApp. Les messages identifiés comme provenant de la route WhatsApp sont acquittés mais exclus de la table de reçus Mobile Money. Les autres messages entrants sont enregistrés dans `OMNIA PAY — Payment Receipts`, en statut `PENDING_REVIEW`, avec déduplication sur l'identifiant Telerivet. Aucun reçu seul ne confirme un paiement et aucune cryptomonnaie n'est créditée automatiquement.
+
+Variables Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEIPTS_TABLE_ID`, `TELERIVET_WEBHOOK_SECRET`, `TELERIVET_WHATSAPP_WEBHOOK_SECRET` (Sensitive) et `TELERIVET_WHATSAPP_PHONE_ID`. Le service Webhook Telerivet doit pointer vers l'URL de production de l'endpoint entrant avec le secret propre à ce service.
 
 ## Données de marché
 
