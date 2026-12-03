@@ -13,7 +13,7 @@ Update KNOWLEDGE_VERSION whenever the facts below change.
 """
 from __future__ import annotations
 
-KNOWLEDGE_VERSION = "2026-12-03-whatsapp"
+KNOWLEDGE_VERSION = "2026-12-03-cmc-only"
 
 GUIDE_KNOWLEDGE = """
 FAITS DE RÉFÉRENCE — OMNIA EXCHANGE
@@ -25,7 +25,7 @@ Identité et objectif
   lisible, accessible et ancrée dans la réalité économique malgache, avec une
   approche pédagogique.
 - OMNIA n'est pas une bourse de négociation opérationnelle et n'est pas
-  répertoriée comme exchange coté : son Trust Score CoinGecko est non évalué.
+  répertoriée comme exchange coté : aucun score de confiance d'exchange n'est applicable.
 
 Statut actuel
 - Prototype informatif en lecture seule.
@@ -38,7 +38,7 @@ Statut actuel
 - Les actualités présentées sont des exemples éditoriaux de démonstration.
 
 Fonctionnement des données
-- Cours crypto en USD fournis par CoinGecko.
+- Cours crypto en USD fournis exclusivement par CoinMarketCap.
 - Taux de référence USD/MGA fourni par Frankfurter, avec le fournisseur BFM
   demandé en priorité et un taux agrégé en secours.
 - Conversion indicative : prix USD x taux USD/MGA = équivalent en MGA.
@@ -47,13 +47,13 @@ Fonctionnement des données
 - Historique quotidien via CoinGecko : instantané à 00:00 UTC, dernier jour
   complet disponible après 00:50 UTC le lendemain, profondeur Demo 365 jours.
 - Les volumes et capitalisations affichés sont des données mondiales agrégées
-  par CoinGecko, pas l'activité propre d'OMNIA.
+  par CoinMarketCap, pas l'activité propre d'OMNIA.
 
 Sections publiques du site
 - Marchés : catalogue complet paginé, recherche, prix indicatifs en MGA.
 - Historique : instantané daté d'un actif.
 - OMNIA : fiche descriptive de la plateforme.
-- Assistant IA : assistant de marché qui consulte des ressources CoinGecko.
+- Assistant IA : assistant de marché qui consulte des outils CoinMarketCap MCP.
 - Convertisseur : équivalence indicative MGA / actifs.
 - Actualités : cartes éditoriales d'exemple.
 - À propos : intention et identité du projet.
