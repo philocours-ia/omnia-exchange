@@ -28,7 +28,7 @@ Routes disponibles :
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
 - `GET /api/assistant/status` — état de configuration de l'assistant, sans exposer de secrets.
-- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinGecko.
+- `POST /api/assistant/chat` — conversation avec l'agent Google Antigravity et les serveurs MCP CoinGecko.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
 
@@ -117,36 +117,36 @@ Sources :
 - Fournisseur BFM dans Frankfurter : https://frankfurter.dev/providers/
 
 
-## Assistant conversationnel Google Gemini
+## Assistant conversationnel Google Gemini · mode sans stockage
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle par défaut est `gemini-3.8-flash`, configurable via `GEMINI_MODEL`. La clé créée dans Google AI Studio est lue uniquement côté serveur depuis `GEMINI_API_KEY` ; elle ne doit jamais apparaître dans le frontend, les journaux ou le dépôt GitHub.
+L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise directement le modèle **Gemini 4 Carbon** via l'API Interactions de Google (`model=gemini-4-carbon` par défaut). L'implémentation n'utilise pas l'agent géré Antigravity ni de serveur MCP distant.
 
-Deux serveurs MCP distants sont configurés par défaut :
-- CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
-- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
+### Mode sans stockage (stateless)
 
-L'API Interactions de Gemini prend en charge les serveurs MCP distants. OMNIA conserve les outils de consultation de CoinGecko et ne déclare aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, de vendre ou de conserver un actif et ne prédit pas les prix.
+Chaque requête à l'API Interactions transmet explicitement `store: false`. Google ne conserve donc pas l'interaction dans le stockage serveur de l'API Interactions. Le client conserve temporairement les étapes complètes de la conversation dans la mémoire JavaScript de l'onglet, puis les transmet avec la requête suivante. Un rechargement ou une fermeture de la page efface cet historique local. OMNIA ne crée ni session de conversation ni historique conversationnel en base de données.
 
-### Source complémentaire optionnelle : FinancialData.Net
+Les messages sont néanmoins transmis à Google pour produire les réponses. Le réglage `store: false` désactive le stockage serveur des interactions ; il ne signifie pas que les messages ne quittent pas le navigateur.
 
-Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net.
+### Fonctions de données en lecture seule
 
-L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
-- `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
-- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — garde-fou à activer uniquement après confirmation par le responsable du compte que le contrat applicable autorise l'affichage externe et la redistribution des données sur OMNIA.
+Le modèle peut demander au backend d'exécuter exclusivement les fonctions autorisées suivantes :
+- `get_market_overview` : aperçu CoinGecko BTC, ETH, USDT, SOL, BNB et ADA.
+- `search_crypto_assets` : recherche d'actifs CoinGecko par nom, symbole ou identifiant.
+- `get_historical_snapshot` : instantané historique CoinGecko à une date passée.
+- `get_weth_onchain_snapshot` : données publiques on-chain de WETH sur Ethereum.
 
-Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
+Le backend exécute ces fonctions avec des requêtes HTTP GET vers CoinGecko et, lorsque disponible, Frankfurter pour le taux de référence USD/MGA. Aucune fonction de portefeuille, d'ordre, d'achat, de vente, de dépôt, de retrait ou de transfert n'est déclarée. La documentation CoinGecko n'est pas connectée en direct : l'assistant ne doit pas prétendre avoir consulté sa documentation pendant une réponse.
 
-**Flux de données :** lorsqu'il est activé, l'URL MCP complète est transmise à Google Gemini dans la configuration de l'outil afin que Google puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+### Configuration Vercel
 
-Variables Vercel :
-- `GEMINI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `GEMINI_MODEL` — facultative, par défaut `gemini-3.8-flash`.
-- `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
-- `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
-- `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` — facultatives, sous réserve des droits d'affichage.
+- `GEMINI_API_KEY` — obligatoire, variable Secret côté serveur, pour Preview et Production.
+- `GEMINI_MODEL` — facultative ; modèle par défaut : `gemini-4-carbon`.
 
-Les appels Interactions utilisent `store: false` : les interactions ne sont pas conservées pour récupération ultérieure par OMNIA. Les derniers messages restent dans la mémoire de la page et sont renvoyés comme contexte textuel à chaque requête. Recharger la page efface cet historique local. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+Les clés CoinGecko existantes restent configurées exclusivement côté backend : `COINGECKO_PRO_API_KEY` (prioritaire) ou `COINGECKO_DEMO_API_KEY`. OMNIA ne demande jamais ces clés dans le chat et ne les expose pas au navigateur.
+
+La configuration locale `agent_servers` avec `agy_acp_server.exe` correspond à un processus Antigravity ACP lancé sur un ordinateur par un éditeur compatible. Elle n'est pas utilisée par le déploiement Vercel.
+
+Les erreurs réseau temporaires HTTP 502/503/504 font l'objet d'une nouvelle tentative courte. Les erreurs de quota, d'autorisation et de données indisponibles sont signalées sans inventer de valeurs.
 
 Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
 
