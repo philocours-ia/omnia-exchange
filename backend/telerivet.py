@@ -96,27 +96,64 @@ async def receive_telerivet_incoming_message(request: Request) -> dict[str, obje
         "verification_status": "PENDING_REVIEW",
     }
 
-    url = f"{TELERIVET_API_BASE}/projects/{project_id}/tables/{table_id}/import_rows"
-    payload = {
-        "lookup_key": "vars.telerivet_msg_id",
-        "rows": [{
-            "from_number": from_number or None,
-            "vars": row_vars,
-        }],
+    table_url = f"{TELERIVET_API_BASE}/projects/{project_id}/tables/{table_id}/rows"
+    row_payload = {
+        "from_number": from_number or None,
+        "vars": row_vars,
     }
 
     try:
         timeout = httpx.Timeout(6.0, connect=3.0)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            response = await client.post(url, auth=(api_key, ""), json=payload)
+            # Telerivet retries webhooks when an earlier delivery did not receive
+            # a timely 2xx response. Query by the provider's unique message ID
+            # before inserting, so ordinary retries do not create duplicate rows.
+            existing_response = await client.get(
+                table_url,
+                auth=(api_key, ""),
+                params={
+                    "vars[telerivet_msg_id]": message_id,
+                    "page_size": "1",
+                },
+            )
+            existing_response.raise_for_status()
+            existing_result = existing_response.json()
+            existing_rows = (
+                existing_result.get("data", [])
+                if isinstance(existing_result, dict)
+                else []
+            )
+            existing_row = (
+                existing_rows[0]
+                if isinstance(existing_rows, list)
+                and existing_rows
+                and isinstance(existing_rows[0], dict)
+                else None
+            )
+            if existing_row and existing_row.get("id"):
+                return {
+                    "ok": True,
+                    "stored": True,
+                    "duplicate": True,
+                    "receipt_row_id": existing_row["id"],
+                    "verification_status": existing_row.get("vars", {}).get(
+                        "verification_status", "PENDING_REVIEW"
+                    ),
+                    "automatic_crypto_credit": False,
+                }
+
+            response = await client.post(
+                table_url,
+                auth=(api_key, ""),
+                json=row_payload,
+            )
             response.raise_for_status()
             result = response.json()
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("Telerivet receipt persistence failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Receipt storage is temporarily unavailable.") from None
 
-    rows = result.get("rows") if isinstance(result, dict) else None
-    row_id = rows[0].get("id") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
+    row_id = result.get("id") if isinstance(result, dict) else None
     if not row_id:
         logger.warning("Telerivet receipt persistence returned no row ID")
         raise HTTPException(status_code=503, detail="Receipt storage did not confirm the row.")
