@@ -72,7 +72,7 @@ Variables Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEI
 
 ## Données de marché
 
-OMNIA EXCHANGE utilise **CoinMarketCap comme source crypto unique** pour les cotations, le catalogue, la recherche et les données historiques. Aucun repli vers CoinMarketCap, FinancialData ou une autre source crypto n'est autorisé. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
+OMNIA EXCHANGE utilise **CoinMarketCap comme source crypto unique** pour les cotations, le catalogue, la recherche et les données historiques. Aucune source secondaire de données crypto n'est utilisée. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
 
 Routes publiques :
 - `GET /api/market` — principaux actifs classés par marché, cotations CoinMarketCap.
