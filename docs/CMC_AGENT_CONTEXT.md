@@ -9,7 +9,6 @@ Ce document définit le comportement attendu de l'assistant et les règles de do
 - **Google Gemini Interactions API** : orchestration conversationnelle en streaming, avec `store: false`.
 - **Frankfurter / BFM** : taux de référence USD/MGA uniquement ; ce n'est pas une source de prix crypto.
 - **CoinGecko REST** : repli technique des routes HTTP publiques uniquement. Il n'est pas déclaré à l'assistant MCP et ne doit pas être mélangé aux résultats CMC.
-- **FinancialData** : supprimé du code et de la configuration OMNIA.
 
 Serveur MCP :
 - URL : `https://mcp.coinmarketcap.com/mcp`
