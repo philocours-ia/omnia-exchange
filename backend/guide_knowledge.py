@@ -44,8 +44,9 @@ Fonctionnement des données
 - Conversion indicative : prix USD x taux USD/MGA = équivalent en MGA.
 - Caches serveur d'environ 90 secondes pour l'aperçu du marché, 5 minutes pour
   les recherches, 6 heures pour le taux de change et le catalogue des monnaies.
-- Historique quotidien via CoinMarketCap : instantané à 00:00 UTC, dernier jour
-  complet disponible après 00:50 UTC le lendemain, profondeur Demo 365 jours.
+- Historique et séries quotidiennes via CoinMarketCap ; la profondeur disponible
+  dépend du forfait CMC configuré. En cas de refus ou d'absence de données,
+  le site n'affiche aucun point de remplacement simulé.
 - Les volumes et capitalisations affichés sont des données mondiales agrégées
   par CoinMarketCap, pas l'activité propre d'OMNIA.
 
