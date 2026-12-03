@@ -1,7 +1,7 @@
 """Dynamic, read-only asset catalogue for OMNIA EXCHANGE.
 
-CoinMarketCap serves listings and search when configured; CoinGecko remains the
-automatic fallback. No coin IDs are hard-coded and pages are cached briefly.
+CoinMarketCap's full paginated active-asset map powers the catalogue and search,
+with live quote enrichment per page. CoinGecko remains a REST-only fallback.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from backend.cmc import (
     CmcConfig,
     CmcError,
     fetch_all_map,
-    fetch_listings,
     fetch_quotes,
     get_cmc_config,
     normalize_cmc_asset,
