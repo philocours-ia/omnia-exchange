@@ -22,7 +22,10 @@ NETWORK_PATTERN = re.compile(r"^[a-z0-9_-]{2,40}$")
 POOL_PATTERN = re.compile(r"^[A-Za-z0-9x:_-]{8,120}$")
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
-_request_events: dict[str, deque[float]] = defaultdict(deque)
+_provider_events: deque[float] = deque()
+_client_events: dict[str, deque[float]] = defaultdict(deque)
+PROVIDER_CALLS_PER_MINUTE = 4
+CLIENT_CALLS_PER_MINUTE = 4
 
 
 def _cached(key: str) -> dict[str, Any] | None:
@@ -47,19 +50,31 @@ def _store(key: str, payload: dict[str, Any]) -> None:
 
 
 def _rate_limit(request: Request) -> None:
-    key = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if not key:
-        key = request.client.host if request.client else "unknown"
+    """Apply per-instance provider and per-visitor limits before every upstream call."""
+    global_events = _provider_events
     now = time.monotonic()
-    events = _request_events[key]
-    while events and now - events[0] > 60:
-        events.popleft()
-    if len(events) >= 8:
+    while global_events and now - global_events[0] > 60:
+        global_events.popleft()
+    if len(global_events) >= PROVIDER_CALLS_PER_MINUTE:
         raise HTTPException(
             status_code=429,
-            detail="Limite locale de consultation DEX atteinte. Réessayez dans une minute.",
+            detail="Limite locale du fournisseur DEX atteinte. Réessayez dans une minute.",
         )
-    events.append(now)
+
+    client_key = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if not client_key:
+        client_key = request.client.host if request.client else "unknown"
+    client_events = _client_events[client_key]
+    while client_events and now - client_events[0] > 60:
+        client_events.popleft()
+    if len(client_events) >= CLIENT_CALLS_PER_MINUTE:
+        raise HTTPException(
+            status_code=429,
+            detail="Limite de consultation DEX par visiteur atteinte. Réessayez dans une minute.",
+        )
+
+    global_events.append(now)
+    client_events.append(now)
 
 
 async def _get_json(url: str, params: dict[str, str]) -> Any:
