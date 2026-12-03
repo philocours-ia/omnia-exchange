@@ -169,7 +169,7 @@
 
       setIndicator("ready");
       if (Number(completion.data_source_failures) > 0) {
-        statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
+        statusNode.textContent = "Réponse produite · une source de données n'a pas répondu";
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
         statusNode.textContent = "Réponse assistée par les données de marché · " + completion.created_at;
       } else {
