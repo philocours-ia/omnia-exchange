@@ -10,6 +10,8 @@ Ce document définit le comportement attendu de l'assistant et les règles de do
 - **Frankfurter / BFM** : taux de référence USD/MGA uniquement ; ce n'est pas une source de prix crypto.
 - **CoinGecko REST** : repli technique des routes HTTP publiques uniquement. Il n'est pas déclaré à l'assistant MCP et ne doit pas être mélangé aux résultats CMC.
 
+Le CMC Skill Hub OAuth connecté dans ChatGPT et le serveur MCP utilisé par OMNIA sont deux connexions distinctes. OMNIA ne peut pas réutiliser le jeton OAuth privé de ChatGPT ; son backend se connecte au serveur CMC standard avec sa propre clé API côté serveur.
+
 Serveur MCP :
 - URL : `https://mcp.coinmarketcap.com/mcp`
 - En-tête : `X-CMC-MCP-API-KEY`
