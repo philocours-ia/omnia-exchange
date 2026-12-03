@@ -26,7 +26,9 @@ logger = logging.getLogger("omnia.assistant")
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.8-flash"
-GEMINI_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+GEMINI_TIMEOUT = httpx.Timeout(90.0, connect=8.0)
+GEMINI_TOTAL_TIMEOUT_SECONDS = 190.0
+DEFAULT_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 MAX_MESSAGE_CHARS = 1200
 MAX_HISTORY_MESSAGES = 8
 MAX_REQUESTS_PER_MINUTE = 10
@@ -45,6 +47,38 @@ class ConversationMessage(BaseModel):
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     history: list[ConversationMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
+
+
+def _model_candidates() -> list[str]:
+    """Return the configured Gemini model followed by safe configured fallbacks."""
+    primary = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    configured = os.getenv(
+        "GEMINI_FALLBACK_MODELS",
+        ",".join(DEFAULT_FALLBACK_MODELS),
+    )
+    fallbacks = [item.strip() for item in configured.split(",") if item.strip()]
+    models: list[str] = []
+    for model in [primary, *fallbacks]:
+        if model and model not in models:
+            models.append(model)
+    return models
+
+
+class AssistantProviderError(RuntimeError):
+    """Safe upstream error that allows trying the next Gemini model."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        details: dict[str, str] | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+        self.status_code = status_code
 
 
 def _build_conversation_input(
@@ -259,17 +293,210 @@ def _count_mcp_steps(steps: Any) -> tuple[list[str], int]:
     return sorted(used), failures
 
 
+async def _request_assistant_completion(
+    *,
+    api_key: str,
+    model: str,
+    prompt: str,
+    timeout: httpx.Timeout = GEMINI_TIMEOUT,
+) -> dict[str, Any]:
+    """Run one complete Gemini+CMC MCP attempt, buffering before fallback."""
+    request_payload = {
+        "model": model,
+        "input": prompt,
+        "system_instruction": _system_instructions(),
+        "tools": _mcp_tools(),
+        "generation_config": {
+            "max_output_tokens": 900,
+            "thinking_level": "medium",
+        },
+        "stream": True,
+        "store": False,
+    }
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+    }
+    text_chunks: list[str] = []
+    tools_used: set[str] = set()
+    mcp_failures = 0
+    completed = False
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            async with client.stream(
+                "POST",
+                GEMINI_INTERACTIONS_URL,
+                headers=headers,
+                json=request_payload,
+            ) as upstream:
+                request_ref = (
+                    upstream.headers.get("x-request-id")
+                    or upstream.headers.get("x-goog-request-id")
+                    or "unavailable"
+                )
+                if upstream.status_code < 200 or upstream.status_code >= 300:
+                    raw_body = await upstream.aread()
+                    try:
+                        provider_payload = json.loads(raw_body)
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        provider_payload = {}
+                    details = _provider_error_details(provider_payload)
+                    _log_provider_failure(
+                        "http",
+                        details,
+                        request_ref,
+                        status_code=upstream.status_code,
+                    )
+                    code, message = _provider_error_message(upstream.status_code)
+                    raise AssistantProviderError(
+                        code, message, details=details, status_code=upstream.status_code
+                    )
+
+                async for line in upstream.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw_data = line[5:].strip()
+                    if not raw_data or raw_data == "[DONE]":
+                        continue
+                    try:
+                        item = json.loads(raw_data)
+                    except json.JSONDecodeError:
+                        logger.warning("Ignored malformed Gemini SSE data line")
+                        continue
+                    if not isinstance(item, dict):
+                        continue
+
+                    event_type = item.get("event_type") or item.get("type")
+                    if event_type == "step.delta":
+                        delta = item.get("delta") or {}
+                        if isinstance(delta, dict) and delta.get("type") == "text":
+                            delta_text = delta.get("text")
+                            if isinstance(delta_text, str) and delta_text:
+                                text_chunks.append(delta_text)
+
+                    elif event_type == "step.start":
+                        step = item.get("step") or {}
+                        if isinstance(step, dict) and "mcp" in str(step.get("type", "")):
+                            name = step.get("name") or step.get("server_name") or step.get("type")
+                            tools_used.add(str(name))
+
+                    elif event_type == "step.stop":
+                        step = item.get("step") or {}
+                        if isinstance(step, dict) and "mcp" in str(step.get("type", "")):
+                            if step.get("is_error") is True or step.get("status") in {"failed", "error"}:
+                                mcp_failures += 1
+
+                    elif event_type == "interaction.completed":
+                        interaction = item.get("interaction") or {}
+                        if isinstance(interaction, dict):
+                            final_tools, final_failures = _count_mcp_steps(interaction.get("steps"))
+                            tools_used.update(final_tools)
+                            mcp_failures = max(mcp_failures, final_failures)
+                            status = interaction.get("status", "completed")
+                            if status != "completed":
+                                code = "GEMINI_" + str(status).upper()
+                                raise AssistantProviderError(
+                                    code,
+                                    "Gemini n'a pas terminé complètement la réponse.",
+                                )
+                        completed = True
+                        break
+
+                    elif event_type in {"error", "interaction.failed"}:
+                        details = _provider_error_details(item.get("error") or item)
+                        _log_provider_failure(str(event_type), details, request_ref)
+                        raw_code = str(details.get("code") or "").lower()
+                        code = (
+                            "GEMINI_QUOTA_OR_RATE_LIMIT"
+                            if "quota" in raw_code or "resource_exhausted" in raw_code
+                            else "GEMINI_GENERATION_FAILED"
+                        )
+                        raise AssistantProviderError(
+                            code,
+                            "Gemini n'a pas pu terminer la réponse.",
+                            details=details,
+                        )
+    except AssistantProviderError:
+        raise
+    except httpx.TimeoutException:
+        raise AssistantProviderError(
+            "ASSISTANT_TIMEOUT", "Gemini a dépassé le délai de réponse."
+        ) from None
+    except httpx.HTTPError:
+        raise AssistantProviderError(
+            "ASSISTANT_PROVIDER_ERROR", "La connexion à Gemini a échoué."
+        ) from None
+
+    answer = "".join(text_chunks).strip()
+    if not completed:
+        raise AssistantProviderError(
+            "GEMINI_STREAM_INTERRUPTED", "Le flux Gemini s'est interrompu avant la fin."
+        )
+    if not answer:
+        raise AssistantProviderError(
+            "GEMINI_EMPTY_RESPONSE", "Gemini n'a retourné aucun texte exploitable."
+        )
+
+    return {
+        "text": answer,
+        "model": model,
+        "tools_used": sorted(tools_used),
+        "mcp_failures": mcp_failures,
+    }
+
+
+async def generate_assistant_completion(
+    *,
+    api_key: str,
+    prompt: str,
+    total_timeout: float = GEMINI_TOTAL_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Retry the complete analyst turn across the configured Gemini model list."""
+    candidates = _model_candidates()
+    last_error: AssistantProviderError | None = None
+    try:
+        async with __import__("asyncio").timeout(total_timeout):
+            for index, model in enumerate(candidates):
+                try:
+                    result = await _request_assistant_completion(
+                        api_key=api_key,
+                        model=model,
+                        prompt=prompt,
+                    )
+                    return {**result, "fallback_used": index > 0}
+                except AssistantProviderError as exc:
+                    last_error = exc
+                    logger.warning(
+                        "Gemini assistant model attempt failed model=%s code=%s status=%s",
+                        model,
+                        exc.code,
+                        exc.status_code if exc.status_code is not None else "stream",
+                    )
+    except TimeoutError:
+        raise AssistantProviderError(
+            "ASSISTANT_TIMEOUT", "Le délai global de réponse Gemini est dépassé."
+        ) from None
+
+    if last_error is not None:
+        raise last_error
+    raise AssistantProviderError("ASSISTANT_PROVIDER_ERROR", "Aucun modèle Gemini disponible.")
+
+
 @router.get("/status")
 async def assistant_status() -> dict[str, Any]:
     """Expose configuration state only; never expose credentials."""
     configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    models = _model_candidates()
     cmc_configured = get_cmc_config().active
     return {
         "available": configured,
         "configured": configured,
+        "readiness": "configured_unverified" if configured else "not_configured",
         "provider": "Google AI Studio · Gemini Interactions API",
-        "model": model,
+        "model": models[0] if models else None,
+        "fallback_models": models[1:],
         "knowledge_server": "CoinMarketCap MCP" if cmc_configured else None,
         "data_server": "CoinMarketCap MCP" if cmc_configured else None,
         "market_data_primary": "coinmarketcap" if cmc_configured else None,
@@ -283,7 +510,8 @@ async def assistant_status() -> dict[str, Any]:
         "conversation_storage": "disabled",
         "streaming": True,
         "notice": (
-            "Clé Gemini configurée côté serveur. La connexion réelle sera vérifiée lors de l'envoi."
+            "Configuration présente. La disponibilité réelle sera vérifiée à chaque question ; "
+            "les modèles Gemini de secours seront essayés si nécessaire."
             if configured
             else "Le moteur Gemini doit être configuré côté serveur pour activer la conversation."
         ),
@@ -292,7 +520,7 @@ async def assistant_status() -> dict[str, Any]:
 
 @router.post("/chat")
 async def assistant_chat(body: AssistantChatRequest, request: Request) -> StreamingResponse:
-    """Stream one Gemini turn with read-only market-data MCP tools."""
+    """Stream a complete Gemini turn with read-only CoinMarketCap MCP tools."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(
@@ -311,195 +539,61 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
     if not clean_message:
         raise HTTPException(status_code=422, detail="Votre message est vide.")
 
-    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     prompt = _build_conversation_input(body.history, clean_message)
-    request_payload = {
-        "model": model,
-        "input": prompt,
-        "system_instruction": _system_instructions(),
-        "tools": _mcp_tools(),
-        "generation_config": {
-            "max_output_tokens": 900,
-            "thinking_level": "medium",
-        },
-        "stream": True,
-        "store": False,
-    }
-    headers = {
-        "x-goog-api-key": api_key,
-        "Content-Type": "application/json",
-        "Accept": "text/event-stream",
-    }
+    request_ref = (
+        request.headers.get("x-vercel-id")
+        or request.headers.get("x-request-id")
+        or "unavailable"
+    )
 
     async def generate():
-        completed = False
-        tools_used: set[str] = set()
-        mcp_failures = 0
-        request_ref = (
-            request.headers.get("x-vercel-id")
-            or request.headers.get("x-request-id")
-            or "unavailable"
-        )
-
         try:
-            async with httpx.AsyncClient(
-                timeout=GEMINI_TIMEOUT,
-                follow_redirects=False,
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    GEMINI_INTERACTIONS_URL,
-                    headers=headers,
-                    json=request_payload,
-                ) as upstream:
-                    provider_request_id = (
-                        upstream.headers.get("x-request-id")
-                        or upstream.headers.get("x-goog-request-id")
-                        or request_ref
-                    )
-
-                    if upstream.status_code < 200 or upstream.status_code >= 300:
-                        raw_body = await upstream.aread()
-                        try:
-                            provider_payload = json.loads(raw_body)
-                        except (json.JSONDecodeError, UnicodeDecodeError):
-                            provider_payload = {}
-                        details = _provider_error_details(provider_payload)
-                        _log_provider_failure(
-                            "http",
-                            details,
-                            provider_request_id,
-                            status_code=upstream.status_code,
-                        )
-                        code, message = _provider_error_message(upstream.status_code)
-                        yield _sse("error", {"code": code, "message": message})
-                        return
-
-                    async for line in upstream.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw_data = line[5:].strip()
-                        if not raw_data or raw_data == "[DONE]":
-                            continue
-                        try:
-                            item = json.loads(raw_data)
-                        except json.JSONDecodeError:
-                            logger.warning("Ignored malformed Gemini SSE data line")
-                            continue
-                        if not isinstance(item, dict):
-                            continue
-
-                        event_type = item.get("event_type") or item.get("type")
-                        if event_type == "step.delta":
-                            delta = item.get("delta") or {}
-                            if isinstance(delta, dict) and delta.get("type") == "text":
-                                delta_text = delta.get("text")
-                                if isinstance(delta_text, str) and delta_text:
-                                    yield _sse("delta", {"delta": delta_text})
-
-                        elif event_type == "step.start":
-                            step = item.get("step") or {}
-                            if isinstance(step, dict) and "mcp" in str(step.get("type", "")):
-                                name = step.get("name") or step.get("server_name") or step.get("type")
-                                tools_used.add(str(name))
-
-                        elif event_type == "step.stop":
-                            step = item.get("step") or {}
-                            if isinstance(step, dict) and "mcp" in str(step.get("type", "")):
-                                if step.get("is_error") is True or step.get("status") in {"failed", "error"}:
-                                    mcp_failures += 1
-
-                        elif event_type == "interaction.completed":
-                            interaction = item.get("interaction") or {}
-                            if isinstance(interaction, dict):
-                                final_tools, final_failures = _count_mcp_steps(interaction.get("steps"))
-                                tools_used.update(final_tools)
-                                mcp_failures = max(mcp_failures, final_failures)
-                                status = interaction.get("status", "completed")
-                                if status != "completed":
-                                    code = "GEMINI_" + str(status).upper()
-                                    message = (
-                                        "La réponse Gemini est incomplète. Réduisez la question ou réessayez."
-                                        if status == "incomplete"
-                                        else "L'interaction Gemini ne s'est pas terminée normalement."
-                                    )
-                                    yield _sse("error", {"code": code, "message": message})
-                                    return
-                            logger.info(
-                                "Gemini response completed model=%s mcp_failures=%s tools_used=%s request_id=%s",
-                                model,
-                                mcp_failures,
-                                ",".join(sorted(tools_used)) or "none",
-                                provider_request_id[:120],
-                            )
-                            yield _sse(
-                                "done",
-                                {
-                                    "model": model,
-                                    "tools_used": sorted(tools_used),
-                                    "mcp_failures": mcp_failures,
-                                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                    "conversation_storage": "disabled",
-                                },
-                            )
-                            completed = True
-                            break
-
-                        elif event_type in {"error", "interaction.failed"}:
-                            details = _provider_error_details(item.get("error") or item)
-                            _log_provider_failure(
-                                str(event_type),
-                                details,
-                                provider_request_id,
-                            )
-                            # Keep raw provider messages in redacted server diagnostics only.
-                            # Never echo provider payloads into the public browser response.
-                            yield _sse(
-                                "error",
-                                {
-                                    "code": "GEMINI_GENERATION_FAILED",
-                                    "message": (
-                                        "Google Gemini n'a pas pu terminer la réponse. "
-                                        "Le diagnostic non sensible est consigné côté serveur."
-                                    ),
-                                },
-                            )
-                            return
-
-            if not completed:
-                yield _sse(
-                    "error",
-                    {
-                        "code": "GEMINI_STREAM_INTERRUPTED",
-                        "message": "Le flux Gemini s'est interrompu avant sa fin. Veuillez réessayer.",
-                    },
-                )
-
-        except httpx.TimeoutException:
-            logger.warning("Gemini timed out request_id=%s", request_ref[:120])
-            yield _sse(
-                "error",
-                {
-                    "code": "ASSISTANT_TIMEOUT",
-                    "message": "Le moteur conversationnel a mis trop de temps à répondre. Réessayez.",
-                },
+            result = await generate_assistant_completion(
+                api_key=api_key,
+                prompt=prompt,
             )
-        except httpx.HTTPError as exc:
-            logger.warning(
-                "Gemini upstream connection failed error_type=%s request_id=%s",
-                type(exc).__name__,
+            answer = str(result["text"])
+            for offset in range(0, len(answer), 140):
+                yield _sse("delta", {"delta": answer[offset:offset + 140]})
+            logger.info(
+                "Gemini response completed model=%s fallback_used=%s mcp_failures=%s tools_used=%s request_id=%s",
+                result["model"],
+                result["fallback_used"],
+                result["mcp_failures"],
+                ",".join(result["tools_used"]) or "none",
                 request_ref[:120],
             )
             yield _sse(
+                "done",
+                {
+                    "model": result["model"],
+                    "fallback_used": result["fallback_used"],
+                    "tools_used": result["tools_used"],
+                    "mcp_failures": result["mcp_failures"],
+                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "conversation_storage": "disabled",
+                },
+            )
+        except AssistantProviderError as exc:
+            _log_provider_failure(
+                "all_models_failed",
+                exc.details,
+                request_ref,
+                status_code=exc.status_code,
+            )
+            yield _sse(
                 "error",
                 {
-                    "code": "ASSISTANT_PROVIDER_ERROR",
-                    "message": "Impossible de maintenir la connexion au moteur conversationnel.",
+                    "code": exc.code,
+                    "message": (
+                        "OMNIA AI n'a pas obtenu de réponse complète. Les modèles Gemini configurés "
+                        "ont été essayés ; vérifiez les autorisations, la clé et les quotas."
+                    ),
                 },
             )
         except Exception as exc:
             logger.error(
-                "Unexpected Gemini stream error error_type=%s request_id=%s",
+                "Unexpected Gemini assistant stream error error_type=%s request_id=%s",
                 type(exc).__name__,
                 request_ref[:120],
             )
