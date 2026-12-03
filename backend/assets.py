@@ -1,7 +1,7 @@
 """Dynamic, read-only asset catalogue for OMNIA EXCHANGE.
 
-CoinMarketCap serves listings and search when configured; CoinGecko remains the
-automatic fallback. No coin IDs are hard-coded and pages are cached briefly.
+CoinMarketCap's full paginated active-asset map powers the catalogue and search,
+with live quote enrichment per page. CoinGecko remains a REST-only fallback.
 """
 from __future__ import annotations
 
@@ -14,11 +14,9 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from backend.cmc import (
-    MAX_LISTINGS,
     CmcConfig,
     CmcError,
     fetch_all_map,
-    fetch_listings,
     fetch_quotes,
     get_cmc_config,
     normalize_cmc_asset,
@@ -198,6 +196,46 @@ def _make_cmc_result(
     }
 
 
+def _select_cmc_catalogue_page(
+    catalogue: list[dict[str, Any]],
+    page: int,
+    per_page: int,
+) -> list[dict[str, Any]]:
+    """Select a market-cap-ranked page from the complete active CMC map."""
+    def rank_key(row: dict[str, Any]) -> tuple[int, str, str]:
+        try:
+            rank = int(row.get("cmc_rank"))
+        except (TypeError, ValueError):
+            rank = 10**9
+        return (
+            rank,
+            str(row.get("name", "")).casefold(),
+            str(row.get("id", "")),
+        )
+
+    ranked = sorted(catalogue, key=rank_key)
+    start = (page - 1) * per_page
+    return ranked[start:start + per_page]
+
+
+async def _fetch_quote_batches(
+    client: httpx.AsyncClient,
+    config: CmcConfig,
+    ids: list[int | str],
+) -> list[dict[str, Any]]:
+    """Fetch quotes in API-sized chunks so a 250-row page is fully enriched."""
+    rows: list[dict[str, Any]] = []
+    for offset in range(0, len(ids), 100):
+        rows.extend(
+            await fetch_quotes(
+                client,
+                config,
+                ids=ids[offset:offset + 100],
+            )
+        )
+    return rows
+
+
 def _search_cmc_catalogue(
     catalogue: list[dict[str, Any]],
     query: str,
@@ -235,7 +273,7 @@ async def _list_assets_cmc(
     per_page: int,
     query: str,
 ) -> dict[str, Any]:
-    """Serve the catalogue from CMC listings or its cached ID map for search."""
+    """Serve the full active CMC ID map, enriched with quotes, or search that map."""
     timeout = HTTP_TIMEOUT
     if query:
         cache_key = "cmc:" + query.casefold()
@@ -248,7 +286,7 @@ async def _list_assets_cmc(
             catalogue = await fetch_all_map(client, config)
             matches = _search_cmc_catalogue(catalogue, query)
             ids = [row.get("id") for row in matches if row.get("id") is not None]
-            quotes = await fetch_quotes(client, config, ids=ids) if ids else []
+            quotes = await _fetch_quote_batches(client, config, ids) if ids else []
             by_id = {row.get("id"): row for row in quotes}
             merged = []
             for row in matches:
@@ -279,27 +317,25 @@ async def _list_assets_cmc(
         response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
         return cached
 
-    start = (page - 1) * per_page + 1
-    if start > MAX_LISTINGS:
-        result = _make_cmc_result(
-            [],
-            None,
-            page=page,
-            per_page=per_page,
-            has_more=False,
-            mode="catalogue",
-            total=MAX_LISTINGS,
-            config=config,
-        )
-        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
-        return result
-
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-        rows, total = await fetch_listings(client, config, start=start, limit=per_page)
-        total = min(total, MAX_LISTINGS)
+        # Use the full active CMC map as the universe, not only the top listings
+        # endpoint (which is capped). Enrich the requested page with live quotes.
+        catalogue = await fetch_all_map(client, config)
+        total = len(catalogue)
+        page_rows = _select_cmc_catalogue_page(catalogue, page, per_page)
+        ids = [row.get("id") for row in page_rows if row.get("id") is not None]
+        quote_rows = await _fetch_quote_batches(client, config, ids) if ids else []
+        quotes_by_id = {str(row.get("id")): row for row in quote_rows}
+        merged_rows: list[dict[str, Any]] = []
+        for row in page_rows:
+            merged = dict(row)
+            quote = quotes_by_id.get(str(row.get("id")))
+            if isinstance(quote, dict):
+                merged.update(quote)
+            merged_rows.append(merged)
         fx = await _get_fx_reference(client)
         result = _make_cmc_result(
-            rows,
+            merged_rows,
             fx,
             page=page,
             per_page=per_page,

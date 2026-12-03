@@ -27,7 +27,7 @@ MCP_KEY_HEADER = "X-CMC-MCP-API-KEY"
 QUOTES_BATCH_SIZE = 100
 MAX_MAP_PAGE_SIZE = 5000
 MAX_LISTINGS = 5000
-MAX_MAP_PAGES = 4
+MAX_MAP_PAGES = 50
 LISTINGS_TTL_SECONDS = 60
 MAP_TTL_SECONDS = 6 * 60 * 60
 HTTP_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
@@ -336,13 +336,16 @@ async def fetch_all_map(
 
     by_id: dict[Any, dict[str, Any]] = {}
     start = 1
+    reported_total: int | None = None
     for _ in range(MAX_MAP_PAGES):
-        rows, total = await _fetch_map_page(
+        rows, page_total = await _fetch_map_page(
             client,
             config,
             start=start,
             limit=MAX_MAP_PAGE_SIZE,
         )
+        if page_total is not None:
+            reported_total = page_total
         for row in rows:
             row_id = row.get("id")
             if row_id is not None:
@@ -350,8 +353,15 @@ async def fetch_all_map(
         if not rows or len(rows) < MAX_MAP_PAGE_SIZE:
             break
         start += MAX_MAP_PAGE_SIZE
-        if total is not None and start > total:
+        if reported_total is not None and start > reported_total:
             break
+    else:
+        if reported_total is not None and len(by_id) < reported_total:
+            logger.warning(
+                "CMC active catalogue page guard reached loaded=%s reported_total=%s",
+                len(by_id),
+                reported_total,
+            )
 
     catalogue = sorted(
         by_id.values(),
