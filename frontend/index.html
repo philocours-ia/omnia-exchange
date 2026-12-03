@@ -107,15 +107,15 @@
       <div class="market-workspace">
         <div class="panel chart-panel">
           <div class="panel-heading">
-            <div><span class="panel-kicker">TENDANCE ILLUSTRATIVE</span><h3>Vue du marché</h3></div>
-            <span class="period-selector">24H <span>⌄</span></span>
+            <div><span class="panel-kicker">HISTORIQUE DU MARCHÉ</span><h3>Vue du marché</h3></div>
+            <span class="period-selector">7 JOURS</span>
           </div>
           <div class="chart-summary">
-            <div><strong id="chartAssetPrice">421 500 000 Ar</strong><span class="positive" id="chartAssetChange">+2,84 %</span></div>
-            <span class="chart-demo-label">COURBE FICTIVE</span>
+            <div><strong id="chartAssetPrice">—</strong><span class="positive" id="chartAssetChange">—</span></div>
+            <span class="chart-demo-label">HISTORIQUE CMC EN ATTENTE</span>
           </div>
-          <div class="chart-container"><canvas id="marketChart" role="img" aria-label="Graphique de prix fictif en ariary"></canvas></div>
-          <div class="chart-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>Maintenant</span></div>
+          <div class="chart-container"><canvas id="marketChart" role="img" aria-label="Historique CoinMarketCap sur sept jours en USD"></canvas></div>
+          <div class="chart-axis"><span>Chargement des points historiques CoinMarketCap…</span></div>
         </div>
 
         <aside class="panel watchlist-panel">
@@ -130,13 +130,13 @@
 
       <div class="panel table-panel" id="assetTable">
         <div class="table-toolbar">
-          <div><span class="panel-kicker">CATALOGUE COMPLET COINGECKO · COTATIONS EN ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
+          <div><span class="panel-kicker">CATALOGUE COMPLET COINMARKETCAP · COTATIONS EN ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
           <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher par nom ou symbole…" aria-label="Rechercher un actif dans le catalogue"></label>
         </div>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
-            <tbody id="assetRows"><tr><td colspan="7" class="empty-state">Chargement des données de démonstration…</td></tr></tbody>
+            <tbody id="assetRows"><tr><td colspan="7" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
           </table>
         </div>
         <div class="asset-list-controls">
@@ -159,7 +159,7 @@
           <h2>Explorer le <span class="text-red">passé.</span></h2>
           <p class="section-subtitle">Consultez un instantané historique daté : prix, capitalisation et volume. Lecture informative uniquement.</p>
         </div>
-        <span class="history-badge">DONNÉES HISTORIQUES · COINGECKO</span>
+        <span class="history-badge">DONNÉES HISTORIQUES · COINMARKETCAP</span>
       </div>
       <div class="panel history-panel">
         <form id="historyForm" class="history-controls">
@@ -218,20 +218,20 @@
         <p class="exchange-description" id="exchangeDescription">Un portail pensé pour consulter les marchés numériques avec l'ariary comme devise de référence.</p>
         <div class="exchange-stats" id="exchangeStats">
           <article><span>STATUT ACTUEL</span><strong id="exchangeStatus">Lecture seule</strong><small>Aucune transaction exécutée</small></article>
-          <article><span>ÉVALUATION COINGECKO</span><strong id="exchangeTrust">Non évaluée</strong><small id="exchangeTrustRank">OMNIA n'est pas répertoriée comme exchange coté.</small></article>
+          <article><span>STATUT DE RÉFÉRENCEMENT</span><strong id="exchangeTrust">Non évaluée</strong><small id="exchangeTrustRank">OMNIA n'est pas répertoriée comme exchange coté.</small></article>
           <article><span>ACTIFS SUIVIS</span><strong id="exchangeCoins">6</strong><small>Actifs affichés dans notre veille de marché</small></article>
           <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>
           <article><span>VOLUME OMNIA 24 H</span><strong>Non applicable</strong><small>Aucune transaction exécutée par la plateforme</small></article>
         </div>
         <div class="exchange-tickers">
           <div class="exchange-tickers-heading">
-            <div><span class="panel-kicker">DONNÉES MONDIALES · COINGECKO</span><h3>Actifs suivis par OMNIA</h3></div>
+            <div><span class="panel-kicker">DONNÉES MONDIALES · COINMARKETCAP</span><h3>Actifs suivis par OMNIA</h3></div>
             <span id="exchangeFetchedAt">Actualisation à la consultation</span>
           </div>
           <div class="table-scroll">
             <table>
               <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
-              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des données de marché…</td></tr></tbody>
+              <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -245,9 +245,9 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
           <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
-          <p class="section-subtitle">Un assistant pédagogique qui consulte les sources de données de marché (CoinMarketCap, CoinGecko) pour expliquer les données publiques et les notions du marché.</p>
+          <p class="section-subtitle">Un assistant pédagogique qui consulte les sources de données de marché (CoinMarketCap) pour expliquer les données publiques et les notions du marché.</p>
         </div>
-        <span class="assistant-badge">GEMINI · COINGECKO MCP</span>
+        <span class="assistant-badge">GEMINI · CMC MCP</span>
       </div>
       <div class="panel assistant-panel">
         <div class="assistant-panel-top">
