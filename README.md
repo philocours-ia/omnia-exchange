@@ -56,6 +56,14 @@ Variables Vercel :
 - `INFOBIP_SMS_SENDER`
 - `OMNIA_INTERNAL_API_KEY` (secret distinct, serveur-à-serveur uniquement)
 
+## Réception des reçus Mobile Money (Telerivet)
+
+Le webhook Telerivet est exposé via `POST /api/webhooks/telerivet/incoming-message`. Il reçoit les messages entrants au format `application/x-www-form-urlencoded`, vérifie le champ `secret` ainsi que le `project_id`, puis enregistre les reçus dans la table Telerivet `OMNIA PAY — Payment Receipts`.
+
+Avant insertion, le backend recherche l'identifiant de message Telerivet `id` dans la variable personnalisée `telerivet_msg_id` afin que les renvois ordinaires d'un même webhook ne créent pas plusieurs lignes. Chaque reçu reste en statut `PENDING_REVIEW`. Le webhook ne confirme pas à lui seul un paiement et n'accorde jamais automatiquement de cryptomonnaie.
+
+Configuration Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEIPTS_TABLE_ID` et `TELERIVET_WEBHOOK_SECRET`. Le service Telerivet doit être configuré avec le type `Webhook API` / `incoming_message_webhook`, avec la même valeur de secret et l'URL de production, puis activé uniquement après test contrôlé. Le projet Telerivet doit disposer d'une route/téléphone opérationnel pour recevoir les SMS des clients.
+
 ## Données de marché
 
 FastAPI utilise **CoinMarketCap en source principale** pour les cours, le catalogue, la recherche et l'historique. CoinGecko REST demeure uniquement un repli technique pour préserver la disponibilité des routes publiques si CMC est temporairement inaccessible ; les données ne sont jamais fusionnées sans traçabilité. Le moteur conversationnel, lui, n'utilise que CoinMarketCap MCP. Les services publics en lecture seule sont :
