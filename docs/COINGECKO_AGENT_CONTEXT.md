@@ -50,18 +50,24 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 ## Architecture applicative
 
 - FastAPI conserve les clés et relaie les requêtes côté serveur.
-- Google Gemini Interactions API est le moteur conversationnel ; les réponses sont transmises en streaming et `store: false` est demandé.
-- CoinGecko Docs MCP apporte la référence technique.
-- CoinGecko API MCP apporte des consultations publiques de données, soumis à ses propres quotas.
+- L'agent géré Google Antigravity est appelé via Gemini Interactions API ; les réponses sont transmises en streaming et `store: false` est demandé.
+- Les règles métier et de sécurité sont montées dans l'environnement distant sous `/workspace/AGENTS.md`.
+- CoinGecko Docs MCP et CoinGecko API MCP sont connectés comme outils distants de l'agent Antigravity, en lecture seule.
 - L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
 - Les secrets sont configurés dans Vercel comme variables Sensitive, jamais dans le dépôt.
 
 ## Modèle API et configuration
 
-Le modèle par défaut est `gemini-3.8-flash`, via l'API Interactions de Google AI Studio. Les variables suivantes peuvent être adaptées côté Vercel :
+L'agent géré par défaut est `antigravity-preview-09-2026`. Google gère le modèle sous-jacent de l'agent ; OMNIA ne fixe donc plus `GEMINI_MODEL`. Les variables suivantes peuvent être adaptées côté Vercel :
 
-- `GEMINI_MODEL` : identifiant du modèle API, par défaut `gemini-3.8-flash`.
+- `GEMINI_AGENT` : identifiant de l'agent géré, par défaut `antigravity-preview-09-2026`.
 - `COINGECKO_DOCS_MCP_URL` : URL du serveur Docs MCP.
 - `COINGECKO_API_MCP_URL` : URL du serveur API MCP.
 
-La variable secrète obligatoire pour activer l'assistant est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Sensitive dans Vercel, uniquement côté serveur, et ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
+La variable secrète obligatoire pour activer l'assistant est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Secret dans Vercel, uniquement côté serveur, et ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
+
+## Configuration Antigravity locale et déploiement Vercel
+
+Le bloc `agent_servers` qui contient `agy_acp_server.exe` configure un processus Antigravity ACP démarré localement par un éditeur compatible. Il dépend d'un exécutable Windows et d'une session locale ; Vercel ne peut pas exécuter ce chemin. OMNIA utilise à la place l'agent Antigravity géré de Google, appelé par HTTPS via l'API Interactions.
+
+Les serveurs MCP distants de l'agent géré nécessitent un transport Streamable HTTP. Le transport MCP SSE n'est pas pris en charge par Antigravity. Le nom de chaque serveur doit rester en minuscules, avec chiffres ou tirets bas. En cas de surcharge transitoire HTTP 502/503/504, le backend tente une seconde requête courte ; les erreurs de quota et d'autorisation sont retournées sans boucle de retry.
