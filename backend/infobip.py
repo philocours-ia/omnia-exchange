@@ -157,6 +157,7 @@ async def send_phone_otp(payload: OtpSendRequest) -> dict[str, object]:
         {
             "applicationId": application_id,
             "messageId": message_id,
+            "from": os.getenv("INFOBIP_SMS_SENDER", "InfoSMS").strip() or "InfoSMS",
             "to": phone,
         },
     )
