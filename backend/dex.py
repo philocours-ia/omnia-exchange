@@ -157,7 +157,7 @@ async def search_dex_pools(
         change = attrs.get("price_change_percentage", {})
         items.append({
             "id": row.get("id"),
-            "network": str(row.get("id", "")).split("_", 1)[0],
+            "network": str(row.get("id", "")).rsplit("_", 1)[0],
             "address": attrs.get("address"),
             "name": attrs.get("name"),
             "dex_id": attrs.get("dex_id"),
