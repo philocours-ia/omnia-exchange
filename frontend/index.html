@@ -350,11 +350,22 @@
   <dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
     <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Fermer" type="submit">×</button></form>
     <div class="dialog-brand"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></div>
-    <span class="panel-kicker">APERÇU DE L'ESPACE MEMBRE</span>
-    <h2 id="authTitle">L'expérience OMNIA<br><span class="text-red">se prépare.</span></h2>
-    <p>La connexion et l'inscription ne sont pas activées dans ce prototype. Aucun compte ni aucune donnée personnelle ne seront créés ici.</p>
-    <div class="dialog-notice"><span>ⓘ</span> Version de démonstration uniquement.</div>
-    <button class="button button-primary dialog-ok" id="dialogOk" type="button">J'ai compris</button>
+    <span class="panel-kicker">VÉRIFICATION DU TÉLÉPHONE · INFOBIP 2FA</span>
+    <h2 id="authTitle">Sécurisez votre numéro<br><span class="text-red">avec OMNIA.</span></h2>
+    <p>Un code à usage unique sera envoyé par SMS. Cette vérification prouve que vous contrôlez le numéro indiqué ; elle ne crée pas encore un compte et n'ouvre pas une session OMNIA.</p>
+    <form id="otpSendForm" class="otp-form">
+      <label for="otpPhone">Numéro de téléphone (format international)</label>
+      <input id="otpPhone" name="phone_number" type="tel" inputmode="tel" autocomplete="tel" placeholder="+261 34 00 000 00" minlength="8" maxlength="20" required>
+      <button class="button button-primary dialog-ok" id="otpSendButton" type="submit">Envoyer le code SMS</button>
+    </form>
+    <form id="otpVerifyForm" class="otp-form" hidden>
+      <label for="otpCode">Code de vérification à 6 chiffres</label>
+      <input id="otpCode" name="pin" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+      <button class="button button-primary dialog-ok" id="otpVerifyButton" type="submit">Vérifier le numéro</button>
+    </form>
+    <p class="otp-status" id="otpStatus" role="status" aria-live="polite">Le code expire après 5 minutes. Ne le communiquez à personne.</p>
+    <div class="dialog-notice"><span>ⓘ</span> L'inscription, la connexion et les opérations financières restent désactivées dans cette version.</div>
+    <button class="button button-outline dialog-dismiss" id="dialogOk" type="button">Fermer</button>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
