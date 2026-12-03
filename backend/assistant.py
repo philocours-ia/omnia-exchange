@@ -541,7 +541,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
                 answer, call_count = "", 0
-            data_source_failures = 0
+                data_source_failures = 0
                 for round_index in range(MAX_TOOL_ROUNDS + 1):
                     response = None
                     for attempt in range(MAX_RETRIES + 1):
