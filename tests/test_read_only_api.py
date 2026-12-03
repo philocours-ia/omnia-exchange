@@ -25,6 +25,7 @@ from backend.assets import (
     _normalize_coin_list,
     _select_coin_page,
     _merge_catalogue_with_market_data,
+    _select_cmc_catalogue_page,
 )
 from backend.main import _finite_float, _read_ttl, app
 from backend.history import _validate_snapshot_date, COIN_ID_PATTERN
@@ -185,6 +186,16 @@ class DynamicAssetCatalogueTests(unittest.TestCase):
         paths = app.openapi()["paths"]
         self.assertIn("/api/assets", paths)
         self.assertEqual(paths["/api/assets"]["get"]["operationId"], "list_assets_api_assets_get")
+
+    def test_cmc_catalogue_paginates_beyond_the_old_top_5000_limit(self) -> None:
+        catalogue = [
+            {"id": index, "name": f"Coin {index}", "symbol": f"C{index}", "cmc_rank": index}
+            for index in range(1, 5201)
+        ]
+        page = _select_cmc_catalogue_page(catalogue, page=21, per_page=250)
+        self.assertEqual(len(page), 200)
+        self.assertEqual(page[0]["id"], 5001)
+        self.assertEqual(page[-1]["id"], 5200)
 
     def test_coin_ids_are_validated_before_history_requests(self) -> None:
         self.assertTrue(COIN_ID_PATTERN.fullmatch("bitcoin"))
