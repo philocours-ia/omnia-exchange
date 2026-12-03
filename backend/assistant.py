@@ -5,6 +5,7 @@ history is assembled per request and Gemini storage is disabled.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -457,7 +458,7 @@ async def generate_assistant_completion(
     candidates = _model_candidates()
     last_error: AssistantProviderError | None = None
     try:
-        async with __import__("asyncio").timeout(total_timeout):
+        async with asyncio.timeout(total_timeout):
             for index, model in enumerate(candidates):
                 try:
                     result = await _request_assistant_completion(
