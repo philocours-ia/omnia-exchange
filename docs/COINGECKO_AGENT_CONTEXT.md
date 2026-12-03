@@ -50,7 +50,7 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 ## Architecture applicative
 
 - FastAPI conserve les clés et relaie les requêtes côté serveur.
-- OpenAI Responses API est le moteur conversationnel ; les réponses sont transmises en streaming et `store: false` est demandé.
+- Google Gemini Interactions API est le moteur conversationnel ; les réponses sont transmises en streaming et `store: false` est demandé.
 - CoinGecko Docs MCP apporte la référence technique.
 - CoinGecko API MCP apporte des consultations publiques de données, soumis à ses propres quotas.
 - L'interface ne conserve pas l'historique de conversation après rechargement ; la mémoire envoyée pour un tour reste limitée aux derniers échanges.
@@ -58,12 +58,10 @@ La clé ne doit jamais apparaître dans le navigateur, le HTML, JavaScript, les 
 
 ## Modèle API et configuration
 
-Le modèle par défaut est `gpt-6-luna`, via l'API Responses. Les variables non secrètes suivantes peuvent être adaptées côté Vercel :
+Le modèle par défaut est `gemini-3.8-flash`, via l'API Interactions de Google AI Studio. Les variables suivantes peuvent être adaptées côté Vercel :
 
-- `OPENAI_MODEL` : identifiant du modèle API, par défaut `gpt-6-luna`.
-- `OPENAI_REASONING_EFFORT` : effort de raisonnement, par défaut `medium`.
-- `OPENAI_SERVICE_TIER` : niveau de service API, par défaut `default`.
+- `GEMINI_MODEL` : identifiant du modèle API, par défaut `gemini-3.8-flash`.
 - `COINGECKO_DOCS_MCP_URL` : URL du serveur Docs MCP.
 - `COINGECKO_API_MCP_URL` : URL du serveur API MCP.
 
-La variable secrète obligatoire pour activer l'assistant est `OPENAI_API_KEY`. Elle doit exister uniquement côté serveur Vercel et ne doit jamais être demandée dans le chat ou exposée à l'interface.
+La variable secrète obligatoire pour activer l'assistant est `GEMINI_API_KEY`, créée dans Google AI Studio. Elle doit être ajoutée comme variable Sensitive dans Vercel, uniquement côté serveur, et ne doit jamais être demandée dans le chat, exposée à l'interface ou commitée dans GitHub.
