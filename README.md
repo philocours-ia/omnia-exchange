@@ -20,11 +20,11 @@ La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI cô
 Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
-- `GET /api/coinmarketcap/status` — état du fournisseur REST (CoinMarketCap prioritaire, CoinMarketCap en repli technique), sans exposer de clé.
-- `GET /api/market` — aperçu des six actifs mis en avant, servis par CoinMarketCap et convertis en MGA (repli CoinMarketCap).
-- `GET /api/assets?page=1&per_page=100` — catalogue paginé des monnaies actives (CoinMarketCap, repli CoinMarketCap), cours inclus lorsqu'ils sont disponibles.
-- `GET /api/assets?q=bitcoin` — recherche d'actifs par nom, symbole ou identifiant (CoinMarketCap, repli CoinMarketCap).
-- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`), CoinMarketCap puis repli CoinMarketCap.
+- `GET /api/market/status` — état de configuration du fournisseur crypto unique CoinMarketCap, sans exposer de clé.
+- `GET /api/market` — aperçu dynamique des actifs les mieux classés par CoinMarketCap.
+- `GET /api/assets?page=1&per_page=100` — catalogue complet des actifs actifs CoinMarketCap, paginé et enrichi des cotations disponibles.
+- `GET /api/assets?q=bitcoin` — recherche dans la carte complète des actifs CoinMarketCap.
+- `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule, fourni par CoinMarketCap.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/assistant/status` — état de configuration de l'assistant et du MCP CoinMarketCap, sans exposer de secrets.
 - `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec CoinMarketCap MCP comme unique source MCP de données crypto.
@@ -112,7 +112,7 @@ OMNIA est actuellement un portail informatif en lecture seule : il ne passe aucu
 
 L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle est configurable via `GEMINI_MODEL`; la clé `GEMINI_API_KEY` reste côté serveur uniquement.
 
-**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun serveur MCP CoinMarketCap n'est déclaré.
+**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun autre serveur MCP de données crypto n'est déclaré.
 
 L'assistant suit des workflows CMC structurés :
 - **Marché global** : métriques globales, dérivés, tendances narratives et événements macro disponibles.
@@ -124,7 +124,8 @@ Le catalogue précis d'outils dépend de la version du serveur CMC et des droits
 
 Variables Vercel :
 - `GEMINI_API_KEY` — clé Gemini, type Sensitive, côté serveur.
-- `GEMINI_MODEL` — identifiant du modèle Gemini autorisé pour la clé.
+- `GEMINI_MODEL` — modèle Gemini principal.
+- `GEMINI_FALLBACK_MODELS` — modèles de secours séparés par des virgules ; valeur par défaut : `gemini-3.8-flash,gemini-3.5-flash-lite`.
 - `CMC_API_KEY` — clé CoinMarketCap, type Sensitive ; active les appels REST et CoinMarketCap MCP.
 - `CMC_API_HOST` — hôte REST HTTPS CoinMarketCap.
 - `CMC_API_PLAN` — profondeur historique correspondant au forfait réellement souscrit.
