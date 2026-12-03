@@ -84,7 +84,7 @@
       const data = await response.json();
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "Gemini configuré · données CoinGecko en lecture seule";
+        statusNode.textContent = "Gemini configuré · CoinGecko et GeckoTerminal en lecture seule";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -171,7 +171,7 @@
       if (Number(completion.mcp_failures) > 0) {
         statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
-        statusNode.textContent = "Réponse assistée par CoinGecko · " + completion.created_at;
+        statusNode.textContent = "Réponse assistée par les données de marché · " + completion.created_at;
       } else {
         statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · mode sans stockage";
       }
