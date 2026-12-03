@@ -1,16 +1,7 @@
-const FALLBACK_ASSETS = [
-  { symbol: "BTC", name: "Bitcoin", price_mga: 421500000, change_24h: 2.84, high_24h: 426100000, low_24h: 409800000, volume_24h: 18420, color: "#f7931a", icon: "₿" },
-  { symbol: "ETH", name: "Ethereum", price_mga: 14280000, change_24h: 1.26, high_24h: 14610000, low_24h: 13970000, volume_24h: 9840, color: "#a9a9ff", icon: "◆" },
-  { symbol: "USDT", name: "Tether", price_mga: 4620, change_24h: -0.18, high_24h: 4650, low_24h: 4590, volume_24h: 32500, color: "#26a17b", icon: "₮" },
-  { symbol: "SOL", name: "Solana", price_mga: 965000, change_24h: 4.12, high_24h: 988000, low_24h: 921000, volume_24h: 7210, color: "#9b82ff", icon: "◎" },
-  { symbol: "BNB", name: "BNB", price_mga: 2840000, change_24h: -0.74, high_24h: 2910000, low_24h: 2805000, volume_24h: 2960, color: "#f3ba2f", icon: "◆" },
-  { symbol: "ADA", name: "Cardano", price_mga: 2180, change_24h: 0.92, high_24h: 2240, low_24h: 2120, volume_24h: 1180, color: "#3b82f6", icon: "₳" }
-];
-
-let marketAssets = FALLBACK_ASSETS;
+let marketAssets = [];
 let marketIsLive = false;
-let marketProvider = "CoinGecko";
-let catalogueProvider = "CoinGecko";
+let marketProvider = "CoinMarketCap";
+let catalogueProvider = "CoinMarketCap";
 let assetCatalogueLive = false;
 let assetPage = 1;
 let assetQuery = "";
@@ -46,6 +37,10 @@ const priceClass = (value) => Number(value) >= 0 ? "positive" : "negative";
 
 function renderTicker(assets) {
   const track = document.getElementById("tickerTrack");
+  if (!assets.length) {
+    track.innerHTML = '<span class="ticker-item">CoinMarketCap temporairement indisponible</span>';
+    return;
+  }
   const doubled = assets.concat(assets);
   track.innerHTML = doubled.map((asset) =>
     '<span class="ticker-item"><strong>' + escapeHtml(asset.symbol) + '</strong><span>' +
@@ -56,6 +51,10 @@ function renderTicker(assets) {
 
 function renderHighlights(assets) {
   const symbols = ["BTC", "ETH", "USDT"];
+  if (!assets.length) {
+    document.getElementById("marketHighlights").innerHTML = '<div class="empty-state">Les cotations CoinMarketCap sont momentanément indisponibles.</div>';
+    return;
+  }
   document.getElementById("marketHighlights").innerHTML = symbols.map((symbol) => {
     const asset = assets.find((item) => item.symbol === symbol);
     if (!asset) return "";
@@ -65,11 +64,15 @@ function renderHighlights(assets) {
       escapeHtml(asset.icon) + '</span>' + escapeHtml(asset.name) + ' <span style="color:#777">' + escapeHtml(asset.symbol) + '</span></span>' +
       '<span class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</span></div>' +
       '<div class="stat-price">' + formatMGA(asset.price_mga) + ' <small>/ ' + escapeHtml(asset.symbol) + '</small></div>' +
-      '<div class="stat-bottom"><span>Valeur indicative</span><span>' + (marketIsLive ? '24 h · ' + escapeHtml(marketProvider) : '24 h · démo') + '</span></div></article>';
+      '<div class="stat-bottom"><span>Valeur indicative</span><span>' + (marketIsLive ? '24 h · ' + escapeHtml(marketProvider) : 'Cours indisponibles') + '</span></div></article>';
   }).join("");
 }
 
 function renderWatchlist(assets) {
+  if (!assets.length) {
+    document.getElementById("watchlistItems").innerHTML = '<div class="empty-state">Aucun cours CoinMarketCap disponible.</div>';
+    return;
+  }
   document.getElementById("watchlistItems").innerHTML = assets.slice(0, 4).map((asset) =>
     '<div class="watchlist-row"><div class="watchlist-asset">' +
     '<span class="mini-coin" style="background:' + safeColor(asset.color) + '">' + escapeHtml(asset.icon) + '</span>' +
@@ -171,13 +174,24 @@ async function loadAssetCatalogue(page = 1, query = "") {
       throw new Error(typeof detail === "string" ? detail : "Le catalogue est momentanément indisponible.");
     }
     if (requestId !== assetLoadRequest) return;
+    if (payload.provider !== "CoinMarketCap" || payload.fallback_provider) {
+      throw new Error("Le catalogue n'est pas servi exclusivement par CoinMarketCap.");
+    }
     const items = Array.isArray(payload.items) ? payload.items : [];
     assetPage = payload.page || page;
     assetQuery = query;
     assetCatalogueLive = true;
-    catalogueProvider = payload.provider || "CoinGecko";
+    catalogueProvider = "CoinMarketCap";
     marketAssets = items;
     renderTable(items);
+    if (!query) {
+      renderTicker(items.slice(0, 6));
+      renderHighlights(items.slice(0, 6));
+      renderWatchlist(items.slice(0, 6));
+      renderHeroPrice(items.slice(0, 6));
+      const btc = items.find((asset) => asset.symbol === "BTC");
+      if (btc && marketIsLive) drawCharts(btc);
+    }
     updateConverterOptions(items);
     updateHistoryOptions(items);
     updateAssetPagination(payload, query);
@@ -205,14 +219,14 @@ function renderHeroPrice(assets) {
   const btc = assets.find((asset) => asset.symbol === "BTC");
   if (!btc) return;
   const heroPrice = document.getElementById("heroBtcPrice");
-  if (heroPrice) heroPrice.innerHTML = new Intl.NumberFormat("fr-FR").format(btc.price_mga) + ' <small>Ar</small>';
+  if (heroPrice) heroPrice.innerHTML = btc.price_mga == null ? '—' : new Intl.NumberFormat("fr-FR").format(btc.price_mga) + ' <small>Ar</small>';
   const heroChange = document.getElementById("heroBtcChange");
   if (heroChange) {
     heroChange.textContent = (Number(btc.change_24h) >= 0 ? "↗ " : "↘ ") + signedPercent(btc.change_24h);
     heroChange.className = priceClass(btc.change_24h);
   }
   const chartPrice = document.getElementById("chartAssetPrice");
-  if (chartPrice) chartPrice.textContent = formatMGA(btc.price_mga);
+  if (chartPrice) chartPrice.textContent = btc.price_usd == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(btc.price_usd) + " USD";
   const chartChange = document.getElementById("chartAssetChange");
   if (chartChange) {
     chartChange.textContent = signedPercent(btc.change_24h);
@@ -236,6 +250,7 @@ function drawLineChart(canvas, points, options = {}) {
   const pad = options.spark ? 3 : 12;
   const min = Math.min.apply(null, points);
   const max = Math.max.apply(null, points);
+  if (!Array.isArray(points) || points.length < 2) return;
   const range = max - min || 1;
   const coords = points.map((point, index) => ({
     x: pad + (index / (points.length - 1)) * (width - pad * 2),
@@ -271,11 +286,50 @@ function drawLineChart(canvas, points, options = {}) {
   ctx.shadowBlur = 0;
 }
 
-function drawCharts() {
-  const mainPoints = [42,39,43,40,47,44,52,48,54,51,59,56,62,60,66,63,70,68,74,72,78,75,84,81,88,86,91,89,95];
-  const sparkPoints = [22,20,25,23,31,29,33,30,37,34,42,39,44,41,48,46,54,51,57,55,63,60,68,65,73];
-  drawLineChart(document.getElementById("marketChart"), mainPoints);
-  drawLineChart(document.getElementById("heroSparkline"), sparkPoints, { spark: true });
+async function drawCharts(asset) {
+  const canvas = document.getElementById("marketChart");
+  const spark = document.getElementById("heroSparkline");
+  const label = document.querySelector(".chart-demo-label");
+  const kicker = document.querySelector(".chart-panel .panel-kicker");
+  const axis = document.querySelector(".chart-axis");
+  const clearCanvas = (target) => {
+    if (!target) return;
+    const context = target.getContext("2d");
+    if (context) context.clearRect(0, 0, target.width, target.height);
+  };
+  if (!asset || !asset.id) {
+    clearCanvas(canvas);
+    clearCanvas(spark);
+    if (label) label.textContent = "HISTORIQUE CMC INDISPONIBLE";
+    return;
+  }
+  try {
+    const response = await fetch("/api/history/series/" + encodeURIComponent(asset.id) + "?days=7", {
+      headers: { Accept: "application/json" }, cache: "no-store"
+    });
+    const payload = await response.json();
+    if (!response.ok || payload.provider !== "CoinMarketCap" || !Array.isArray(payload.points)) {
+      const detail = payload && payload.detail;
+      throw new Error(typeof detail === "string" ? detail : "Série historique CMC indisponible.");
+    }
+    const points = payload.points.filter(point => Number.isFinite(Number(point.price_usd))).map(point => Number(point.price_usd));
+    if (points.length < 2) throw new Error("CoinMarketCap n'a pas retourné assez de points historiques.");
+    drawLineChart(canvas, points);
+    drawLineChart(spark, points, { spark: true });
+    if (label) label.textContent = "COINMARKETCAP · " + points.length + " POINTS RÉELS";
+    if (kicker) kicker.textContent = "ÉVOLUTION SUR 7 JOURS · USD";
+    if (axis) {
+      const first = payload.points[0].timestamp.slice(0, 10);
+      const last = payload.points[payload.points.length - 1].timestamp.slice(0, 10);
+      axis.innerHTML = "<span>" + escapeHtml(first) + "</span><span>Données quotidiennes</span><span>" + escapeHtml(last) + "</span>";
+    }
+  } catch (_) {
+    clearCanvas(canvas);
+    clearCanvas(spark);
+    if (label) label.textContent = "HISTORIQUE COINMARKETCAP INDISPONIBLE";
+    if (kicker) kicker.textContent = "ÉVOLUTION SUR 7 JOURS · USD";
+    if (axis) axis.innerHTML = "<span>Les points historiques ne sont pas disponibles.</span>";
+  }
 }
 
 function updateConverter() {
@@ -492,7 +546,7 @@ function setMarketStatus(isLive, payload) {
 
   indicator.classList.toggle("demo", !isLive);
   if (isLive && payload) {
-    marketProvider = payload.provider || "CoinGecko";
+    marketProvider = payload.provider || "CoinMarketCap";
     const attribution = document.getElementById("cmcAttribution");
     if (attribution) attribution.hidden = marketProvider !== "CoinMarketCap";
     status.textContent = "Cours indicatifs · sources publiques";
@@ -502,20 +556,17 @@ function setMarketStatus(isLive, payload) {
     updated.textContent = "Crypto " + cryptoTime + " · USD/MGA " + (payload.fxDate || "date source inconnue");
     ribbon.textContent = "COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION";
     tickerMode.textContent = "SOURCES PUBLIQUES";
-    const cryptoLink = marketProvider === "CoinMarketCap"
-      ? '<a href="https://coinmarketcap.com/" target="_blank" rel="noopener noreferrer">CoinMarketCap</a>'
-      : '<a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko</a>';
-    footnote.innerHTML = 'Cours crypto fournis par ' + cryptoLink + ' et convertis avec le taux de référence USD/MGA de <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> (' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs indicatives : ce ne sont pas des prix d’achat ou de vente proposés par OMNIA.';
+    footnote.innerHTML = 'Cours crypto fournis exclusivement par <a href="https://coinmarketcap.com/" target="_blank" rel="noopener noreferrer">CoinMarketCap</a>. Conversion indicative avec le taux USD/MGA de référence (' + escapeHtml(payload.fxProvider || "source non précisée") + ', ' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs non exécutables.';
   } else {
-    status.textContent = "Données fictives de démonstration";
-    updated.textContent = "Flux public indisponible · mode aperçu";
-    ribbon.textContent = "MODE APERÇU · VALEURS FICTIVES · AUCUNE TRANSACTION RÉELLE";
-    tickerMode.textContent = "EXEMPLE";
-    footnote.textContent = "Les valeurs affichées sont fictives. Les sources publiques ne sont pas disponibles pour le moment. Aucun cours d’achat ou de vente n’est proposé.";
+    status.textContent = "Cotations CoinMarketCap indisponibles";
+    updated.textContent = "Aucun cours n'est affiché sans source vérifiée";
+    ribbon.textContent = "COURS NON DISPONIBLES · AUCUNE DONNÉE SIMULÉE · AUCUNE TRANSACTION";
+    tickerMode.textContent = "INDISPONIBLE";
+    footnote.textContent = "CoinMarketCap ne répond pas actuellement. OMNIA n'affiche aucune valeur de remplacement ni cotation simulée.";
   }
 }
 
-async function loadDemoData() {
+async function loadMarketData() {
   try {
     if (!window.OmniaPublicMarket || typeof window.OmniaPublicMarket.load !== "function") {
       throw new Error("Module de données de marché indisponible.");
@@ -528,7 +579,7 @@ async function loadDemoData() {
     marketIsLive = true;
     setMarketStatus(true, payload);
   } catch (error) {
-    marketAssets = FALLBACK_ASSETS;
+    marketAssets = [];
     marketIsLive = false;
     setMarketStatus(false, null);
   }
@@ -539,7 +590,9 @@ async function loadDemoData() {
   renderTable(marketAssets);
   renderHeroPrice(marketAssets);
   updateConverter();
-  drawCharts();
+  const btc = marketAssets.find((asset) => asset.symbol === "BTC");
+  if (marketIsLive && btc) drawCharts(btc);
+  else drawCharts(null);
   loadAssetCatalogue(1, "");
 }
 
@@ -569,7 +622,7 @@ function init() {
   setupDialog();
   setupMobileMenu();
   setupEmbers();
-  loadDemoData();
+  loadMarketData();
   // Refresh the visible market page periodically so newly listed/ranked assets are discovered automatically.
   window.setInterval(() => {
     if (!assetQuery) loadAssetCatalogue(assetPage, "");
