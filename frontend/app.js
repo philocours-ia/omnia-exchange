@@ -14,6 +14,11 @@ let assetPage = 1;
 let assetQuery = "";
 let assetLoadRequest = 0;
 let assetSearchTimer = null;
+let converterSearchTimer = null;
+let historySearchTimer = null;
+let assetSort = "ranked";
+const converterAssetCache = new Map();
+const historyAssetCache = new Map();
 let toastTimer;
 const ASSET_PAGE_SIZE = 100;
 
@@ -91,8 +96,10 @@ function renderTable(assets) {
       ? formatMGA(asset.market_cap_mga, true)
       : "—";
     const rank = asset.market_cap_rank ? '<span class="asset-rank">Rang #' + escapeHtml(asset.market_cap_rank) + '</span>' : "";
+    const quoteStatus = asset.quote_status === "stale" ? '<em class="asset-quote-status">Cours périmé</em>'
+      : asset.quote_status === "unverified" ? '<em class="asset-quote-status">Cours non vérifié</em>' : "";
     return '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + safeColor(asset.color) + '">' + escapeHtml(asset.icon || (asset.name || "?").slice(0, 1)) +
-      '</span><span class="asset-title"><strong>' + escapeHtml(asset.name) + '</strong><small>' + escapeHtml(asset.symbol) + ' ' + rank + '</small></span></div></td>' +
+      '</span><span class="asset-title"><strong>' + escapeHtml(asset.name) + '</strong><small>' + escapeHtml(asset.symbol) + ' ' + rank + ' ' + quoteStatus + '</small></span></div></td>'
       '<td><strong>' + formatMGA(asset.price_mga) + '</strong></td>' +
       '<td class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</td>' +
       '<td>' + formatMGA(asset.high_24h) + '</td><td>' + formatMGA(asset.low_24h) + '</td>' +
@@ -104,12 +111,16 @@ function updateConverterOptions(assets) {
   const select = document.getElementById("cryptoSelect");
   if (!select || !assets.length) return;
   const current = select.value;
-  select.innerHTML = assets.map((asset) =>
+  assets.forEach((asset) => { if (asset.id) converterAssetCache.set(asset.id, asset); });
+  const combined = new Map(assets.map((asset) => [asset.id || asset.symbol, asset]));
+  converterAssetCache.forEach((asset, id) => combined.set(id, asset));
+  const options = Array.from(combined.values());
+  select.innerHTML = options.map((asset) =>
     '<option value="' + escapeHtml(asset.id || asset.symbol) + '">' +
     escapeHtml(asset.symbol) + ' — ' + escapeHtml(asset.name) + '</option>'
   ).join("");
-  const preserved = assets.find((asset) => (asset.id || asset.symbol) === current);
-  const preferred = assets.find((asset) => asset.symbol === "USDT") || assets[0];
+  const preserved = options.find((asset) => (asset.id || asset.symbol) === current);
+  const preferred = options.find((asset) => asset.symbol === "USDT") || options[0];
   select.value = preserved ? current : (preferred.id || preferred.symbol);
   updateConverter();
 }
@@ -118,15 +129,19 @@ function updateHistoryOptions(assets) {
   const select = document.getElementById("historyCoin");
   if (!select || !assets.length) return;
   const current = select.value;
-  select.innerHTML = assets.map((asset) =>
+  assets.forEach((asset) => { if (asset.id) historyAssetCache.set(asset.id, asset); });
+  const combined = new Map(assets.map((asset) => [asset.id, asset]));
+  historyAssetCache.forEach((asset, id) => combined.set(id, asset));
+  const options = Array.from(combined.values());
+  select.innerHTML = options.map((asset) =>
     '<option value="' + escapeHtml(asset.id) + '">' +
     escapeHtml(asset.name) + ' (' + escapeHtml(asset.symbol) + ')</option>'
   ).join("");
-  const preserved = assets.find((asset) => asset.id === current);
-  select.value = preserved ? current : assets[0].id;
+  const preserved = options.find((asset) => asset.id === current);
+  select.value = preserved ? current : options[0].id;
 }
 
-function updateAssetPagination(payload, query) {
+function updateAssetPagination(payload, query, sort) {
   const summary = document.getElementById("assetResultSummary");
   const pageLabel = document.getElementById("assetPageLabel");
   const previous = document.getElementById("assetPrev");
@@ -135,15 +150,17 @@ function updateAssetPagination(payload, query) {
   if (summary) {
     summary.textContent = query
       ? (payload.count || 0) + " résultat(s) · recherche CoinGecko"
-      : (payload.count || 0) + " actifs affichés sur " + (payload.total || "—") + " · catalogue complet CoinGecko";
+      : sort === "ranked"
+        ? (payload.count || 0) + " actifs classés par capitalisation · CoinGecko"
+        : (payload.count || 0) + " actifs affichés sur " + (payload.total || "—") + " · catalogue complet CoinGecko";
   }
-  if (pageLabel) pageLabel.textContent = query ? "Recherche" : "Page " + payload.page;
+  if (pageLabel) pageLabel.textContent = query ? "Recherche" : (sort === "ranked" ? "Classement · " : "Catalogue · ") + "Page " + payload.page;
   if (previous) previous.disabled = Boolean(query) || payload.page <= 1;
   if (next) next.disabled = Boolean(query) || !payload.has_more;
   if (refresh) refresh.disabled = false;
 }
 
-async function loadAssetCatalogue(page = 1, query = "") {
+async function loadAssetCatalogue(page = 1, query = "", sort = assetSort) {
   const requestId = ++assetLoadRequest;
   const rows = document.getElementById("assetRows");
   const summary = document.getElementById("assetResultSummary");
@@ -157,7 +174,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
   if (refresh) refresh.disabled = true;
 
   try {
-    const params = new URLSearchParams({ page: String(page), per_page: String(ASSET_PAGE_SIZE) });
+    const params = new URLSearchParams({ page: String(page), per_page: String(ASSET_PAGE_SIZE), sort: sort });
     if (query) params.set("q", query);
     const response = await fetch("/api/assets?" + params.toString(), {
       headers: { Accept: "application/json" },
@@ -172,15 +189,16 @@ async function loadAssetCatalogue(page = 1, query = "") {
     const items = Array.isArray(payload.items) ? payload.items : [];
     assetPage = payload.page || page;
     assetQuery = query;
+    assetSort = sort;
     assetCatalogueLive = true;
     marketAssets = items;
     renderTable(items);
     updateConverterOptions(items);
     updateHistoryOptions(items);
-    updateAssetPagination(payload, query);
+    updateAssetPagination(payload, query, sort);
     const footnote = document.getElementById("marketFootnote");
     if (footnote) {
-      footnote.textContent = "Source : CoinGecko · " + (query ? "recherche dans le catalogue" : "répertoire complet des cryptomonnaies actives CoinGecko; cours absents indiqués par —") +
+      footnote.textContent = "Source : CoinGecko · " + (query ? "recherche dans le catalogue" : sort === "ranked" ? "classement par capitalisation; cours de plus d'une heure masqués" : "répertoire complet A–Z des cryptomonnaies actives; cours absents indiqués par —") +
         (payload.fx_date ? " · Taux USD/MGA de référence : " + payload.fx_date + " (" + (payload.fx_provider || "source non précisée") + ")" : " · Conversion MGA temporairement indisponible") +
         ". Les données sont informatives et ne constituent pas des prix d'exécution.";
     }
@@ -275,7 +293,8 @@ function drawCharts() {
 function updateConverter() {
   const amount = Number(document.getElementById("mgaAmount").value);
   const selected = document.getElementById("cryptoSelect").value;
-  const asset = marketAssets.find((item) => (item.id || item.symbol) === selected || item.symbol === selected);
+  const asset = marketAssets.find((item) => (item.id || item.symbol) === selected || item.symbol === selected)
+    || converterAssetCache.get(selected);
   const priceMga = asset ? Number(asset.price_mga) : NaN;
   const output = document.getElementById("cryptoAmount");
   const rate = document.getElementById("conversionRate");
@@ -436,7 +455,7 @@ async function loadDemoData() {
   renderHeroPrice(marketAssets);
   updateConverter();
   drawCharts();
-  loadAssetCatalogue(1, "");
+  loadAssetCatalogue(1, "", assetSort);
 }
 
 function init() {
@@ -449,7 +468,21 @@ function init() {
       if (summary) summary.textContent = "Saisissez au moins deux caractères pour rechercher dans CoinGecko.";
       return;
     }
-    assetSearchTimer = window.setTimeout(() => loadAssetCatalogue(1, query), query ? 400 : 0);
+    assetSearchTimer = window.setTimeout(() => loadAssetCatalogue(1, query, assetSort), query ? 400 : 0);
+  });
+  document.querySelectorAll("[data-asset-sort]").forEach((button) => {
+    button.addEventListener("click", () => {
+      assetSort = button.dataset.assetSort === "name" ? "name" : "ranked";
+      const search = document.getElementById("assetSearch");
+      if (search) search.value = "";
+      assetQuery = "";
+      document.querySelectorAll("[data-asset-sort]").forEach((item) => {
+        const active = item === button;
+        item.classList.toggle("is-active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+      loadAssetCatalogue(1, "", assetSort);
+    });
   });
   document.getElementById("assetPrev").addEventListener("click", () => {
     if (assetPage > 1 && !assetQuery) loadAssetCatalogue(assetPage - 1, "");
@@ -458,17 +491,91 @@ function init() {
     if (!assetQuery) loadAssetCatalogue(assetPage + 1, "");
   });
   document.getElementById("assetRefresh").addEventListener("click", () => {
-    loadAssetCatalogue(assetQuery ? 1 : assetPage, assetQuery);
+    loadAssetCatalogue(assetQuery ? 1 : assetPage, assetQuery, assetSort);
   });
   document.getElementById("mgaAmount").addEventListener("input", updateConverter);
   document.getElementById("cryptoSelect").addEventListener("change", updateConverter);
+  async function searchAssetsForControl(query, selectId) {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    const inputId = selectId === "cryptoSelect" ? "cryptoSearch" : "historyAssetSearch";
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const statusBefore = input.dataset.lastQuery || "";
+    if (statusBefore === clean) return;
+    input.dataset.lastQuery = clean;
+    try {
+      const response = await fetch("/api/assets?q=" + encodeURIComponent(clean), {
+        headers: { Accept: "application/json" },
+        cache: "no-store"
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error("Recherche CoinGecko indisponible.");
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      const select = document.getElementById(selectId);
+      if (!select) return;
+      const previous = select.value;
+      select.replaceChildren();
+      items.forEach((asset) => {
+        const option = document.createElement("option");
+        option.value = selectId === "cryptoSelect" ? asset.id : asset.id;
+        option.textContent = asset.symbol + " — " + asset.name;
+        select.appendChild(option);
+      });
+      if (!items.length) {
+        if (selectId === "cryptoSelect") {
+          document.getElementById("conversionRate").textContent = "Aucun actif correspondant.";
+          document.getElementById("cryptoAmount").textContent = "—";
+        }
+        return;
+      }
+      if (selectId === "cryptoSelect") {
+        items.forEach((asset) => converterAssetCache.set(asset.id, asset));
+      } else {
+        items.forEach((asset) => historyAssetCache.set(asset.id, asset));
+      }
+      const combined = new Map(items.map((asset) => [asset.id, asset]));
+      const stored = selectId === "cryptoSelect" ? converterAssetCache : historyAssetCache;
+      stored.forEach((asset, id) => combined.set(id, asset));
+      const options = Array.from(combined.values());
+      select.replaceChildren();
+      options.forEach((asset) => {
+        const option = document.createElement("option");
+        option.value = asset.id;
+        option.textContent = asset.symbol + " — " + asset.name;
+        select.appendChild(option);
+      });
+      select.value = options.some((asset) => asset.id === previous) ? previous : items[0].id;
+      if (selectId === "cryptoSelect") updateConverter();
+    } catch (error) {
+      input.dataset.lastQuery = "";
+      showToast(error.message || "La recherche n'a pas abouti.");
+    }
+  }
+
+  function bindCatalogueSelectorSearch(inputId, selectId, timerName) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.addEventListener("input", () => {
+      window.clearTimeout(window[timerName]);
+      const query = input.value.trim();
+      if (query.length < 2) {
+        input.dataset.lastQuery = "";
+        return;
+      }
+      window[timerName] = window.setTimeout(() => searchAssetsForControl(query, selectId), 350);
+    });
+  }
+
+  bindCatalogueSelectorSearch("cryptoSearch", "cryptoSelect", "converterSearchTimer");
+  bindCatalogueSelectorSearch("historyAssetSearch", "historyCoin", "historySearchTimer");
   setupDialog();
   setupMobileMenu();
   setupEmbers();
   loadDemoData();
   // Refresh the visible market page periodically so newly listed/ranked assets are discovered automatically.
   window.setInterval(() => {
-    if (!assetQuery) loadAssetCatalogue(assetPage, "");
+    if (!assetQuery) loadAssetCatalogue(assetPage, "", assetSort);
   }, 5 * 60 * 1000);
   window.addEventListener("resize", () => window.requestAnimationFrame(drawCharts));
 }

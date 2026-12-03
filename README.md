@@ -21,14 +21,16 @@ Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
 - `GET /api/coingecko/status` — plan CoinGecko actif et domaine utilisé, sans exposer la clé.
-- `GET /api/market` — aperçu des six actifs mis en avant, convertis en MGA.
-- `GET /api/assets?page=1&per_page=100` — catalogue complet des monnaies actives CoinGecko, paginé par nom (1 à 250 actifs par page), cours inclus lorsqu'ils sont disponibles.
+- `GET /api/market` — aperçu dynamique des six actifs les mieux classés par capitalisation, convertis en MGA lorsque le taux de référence est disponible.
+- `GET /api/assets?page=1&per_page=100&sort=ranked` — classement CoinGecko par capitalisation; `sort=name` affiche le catalogue complet par ordre alphabétique. De 1 à 250 actifs par page.
 - `GET /api/assets?q=bitcoin` — recherche d'actifs dans le catalogue CoinGecko par nom, symbole ou identifiant.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule (accepte aussi `DD-MM-YYYY`).
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
-- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum, converti en MGA si le taux de référence est disponible.
+- `GET /api/onchain/eth/weth` — instantané public du prix on-chain WETH sur Ethereum.
+- `GET /api/dex/search/pools?q=...` — recherche de pools décentralisées publiques par nom, symbole ou adresse.
+- `GET /api/dex/pools/{network}/{pool_address}/ohlcv` — chandeliers historiques OHLCV d'une pool GeckoTerminal.
 - `GET /api/assistant/status` — état de configuration de l'assistant, sans exposer de secrets.
-- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec les serveurs MCP CoinGecko.
+- `POST /api/assistant/chat` — assistant Gemini stateless avec fonctions CoinGecko REST et GeckoTerminal en lecture seule.
 - `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
 - `POST /api/guide/chat` — guide visiteur Gemini en streaming (FR/MG/EN), sans outil de marché.
 - `GET /chat` — page dédiée du guide visiteur.
@@ -99,13 +101,13 @@ CoinGecko/GeckoTerminal sélectionne automatiquement le pool jugé le plus perti
 
 ### Fiche propre à OMNIA EXCHANGE
 
-La section « OMNIA » utilise `GET /api/platform/profile` et décrit notre produit tel qu’il existe aujourd’hui : un portail malgache d’information et de consultation des marchés numériques, en lecture seule. Le pays est Madagascar et la devise de référence de l’interface est le MGA (ariary).
+La fiche décrit OMNIA comme un portail informatif malgache en lecture seule, et non comme une place de négociation. OMNIA n'exécute aucun ordre, ne détient aucun actif et ne publie aucun volume de transactions propre. Les statistiques du tableau sont des données mondiales du fournisseur.
 
-Les chiffres propres à une bourse de négociation ne sont pas inventés : OMNIA n’est pas présentée comme une plateforme de trading opérationnelle, ne passe aucun ordre, ne détient aucun actif et ne possède actuellement aucune paire de négociation. Son Trust Score CoinGecko et son rang sont donc indiqués « non évalués / non répertoriés », et son volume de transactions propre n’est pas applicable.
+L'aperçu général est maintenant une sélection dynamique des six actifs ayant les capitalisations les plus élevées dans la réponse CoinGecko. Il ne prétend plus représenter six actifs suivis manuellement par OMNIA. Le catalogue détaillé conserve la liste des monnaies actives CoinGecko et distingue deux modes : classement par capitalisation et répertoire complet A–Z. Les actifs non cotés ou sans cours récent restent visibles, mais leur prix est présenté comme indisponible.
 
-L'aperçu supérieur conserve six actifs mis en avant (BTC, ETH, USDT, SOL, BNB et ADA). Le tableau principal utilise désormais le répertoire complet des monnaies actives CoinGecko : `GET /api/assets` lit la liste légère `/coins/list`, la trie par nom puis l'affiche par pages. Les prix, variations, volumes et capitalisations sont joints à chaque page via `/coins/markets`. `per_page` est limité à 250 ; OMNIA demande 100 lignes par défaut. Le répertoire des identifiants est rafraîchi toutes les six heures en mémoire serveur. Le paramètre `q` interroge le moteur de recherche CoinGecko pour retrouver un actif qui n'est pas sur la page courante. Le convertisseur et le sélecteur d'instantané historique se synchronisent avec la page ou les résultats de recherche courants. Les nouvelles monnaies apparaissent après leur inscription dans la liste officielle, sans ajout manuel dans le code. Une monnaie sans cours reste visible avec des valeurs « — », jamais avec un prix inventé. La couverture correspond aux monnaies actives référencées par CoinGecko; elle ne garantit pas chaque contrat ou pool DEX non référencé. Les volumes sont ceux des marchés mondiaux agrégés par CoinGecko, pas des transactions effectuées sur OMNIA.
+Les cours sont considérés comme frais pendant une heure au maximum. Les cours dont l'horodatage manque ou dépasse cette limite sont masqués et signalés « cours périmé » ou « cours non vérifié ». La recherche du convertisseur et du sélecteur historique consulte l'API de recherche sur le catalogue complet, indépendamment de la page actuellement affichée.
 
-L’ancien prototype affichait une fiche Binance dans cette zone. Elle a été remplacée afin d’éviter de confondre les caractéristiques d’un exchange tiers avec celles d’OMNIA. L’endpoint CoinGecko `/exchanges/{id}` pourra servir ultérieurement à une rubrique distincte consacrée à l’analyse comparative des plateformes, clairement séparée de notre fiche institutionnelle.
+La couverture correspond au catalogue CoinGecko. Elle ne garantit pas chaque contrat de jeton ou chaque pool DEX existant sur toutes les blockchains. Les volumes et capitalisations restent des statistiques mondiales agrégées, pas des transactions effectuées sur OMNIA.
 
 ### Variables de clés CoinGecko
 
@@ -122,46 +124,53 @@ Sources :
 
 ## Assistant conversationnel Google Gemini
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle par défaut est `gemini-3.8-flash`, configurable via `GEMINI_MODEL`. La clé créée dans Google AI Studio est lue uniquement côté serveur depuis `GEMINI_API_KEY` ; elle ne doit jamais apparaître dans le frontend, les journaux ou le dépôt GitHub.
+L'assistant de marché utilise directement l'API Interactions de Google Gemini et des fonctions REST en lecture seule. Aucun serveur MCP distant n'est attaché à cette version. Les outils comprennent :
+- aperçu dynamique des principaux actifs ;
+- recherche CoinGecko par nom, symbole ou identifiant ;
+- instantanés historiques quotidiens ;
+- prix on-chain WETH sur Ethereum ;
+- recherche de pools GeckoTerminal ;
+- récupération de chandeliers OHLCV d'une pool.
 
-Deux serveurs MCP distants sont configurés par défaut :
-- CoinGecko Docs MCP : `https://docs.coingecko.com/mcp` pour rechercher des références techniques, et non des prix en direct.
-- CoinGecko API MCP public : `https://mcp.api.coingecko.com/mcp` pour consulter les données de marché et on-chain. Cette bêta publique peut appliquer des quotas partagés.
+La clé est lue uniquement côté serveur depuis `GEMINI_API_KEY`. Le modèle est sélectionné via `GEMINI_MODEL`; aucun changement automatique de modèle n'est appliqué par l'application. Configurez ces variables côté Vercel pour Preview et Production en fonction des autorisations de votre projet Google AI Studio.
 
-L'API Interactions de Gemini prend en charge les serveurs MCP distants. OMNIA conserve les outils de consultation de CoinGecko et ne déclare aucun outil d'exécution d'ordre, de dépôt, de retrait ou de transfert. L'assistant reste informatif et pédagogique : il ne recommande pas d'acheter, de vendre ou de conserver un actif et ne prédit pas les prix.
+### Confidentialité et conservation
 
-### Source complémentaire optionnelle : FinancialData.Net
+Chaque requête Gemini envoie explicitement `store: false`. OMNIA ne conserve pas de transcript dans une base de données ou une session serveur. Les étapes de la conversation sont conservées temporairement dans la mémoire de la page du navigateur et retransmises à Google pour générer les réponses. Recharger ou fermer la page efface cet historique local. Le mode sans stockage ne signifie donc pas que les messages ne sont pas transmis au fournisseur.
 
-Le dépôt `fdnpy` expose des méthodes Python pour les symboles crypto, les informations d'actifs, les cotations, les historiques journaliers et les prix à la minute. OMNIA n'installe pas ce SDK synchrone : le connecteur passe par le serveur MCP officiel FinancialData.Net.
+Ne saisissez jamais de clé API, mot de passe, phrase de récupération ou clé privée dans la conversation. L'assistant est informatif et pédagogique : il ne donne pas de conseil financier personnalisé, de recommandation d'achat ou de vente, ni de prédiction de prix.
 
-L'ajout est désactivé par défaut et exige deux variables Vercel **Sensitive** :
-- `FINANCIALDATA_MCP_URL` — URL fournie par FinancialData.Net sous la forme `https://financialdata.net/mcp?key=...`. La clé du fournisseur reste dans cette variable serveur; ne jamais la placer dans le frontend ou dans GitHub.
-- `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED=true` — garde-fou à activer uniquement après confirmation par le responsable du compte que le contrat applicable autorise l'affichage externe et la redistribution des données sur OMNIA.
+### FinancialData.Net
 
-Le serveur MCP FinancialData.Net est annoncé comme réservé aux abonnements Professional et Enterprise. La page tarifaire actuelle distingue aussi l'usage commercial interne de l'usage externe et de la redistribution : l'Enterprise est le plan qui mentionne explicitement « External Commercial Use » et « Data Display & Redistribution ». Vérifier les conditions contractuelles et les droits applicables avant toute activation. Sources : https://www.financialdata.net/mcp-server et https://www.financialdata.net/pricing.
+FinancialData.Net n'est pas configuré dans la version active et n'est plus déclaré comme outil de l'assistant. Les données de marché générales sont fournies par CoinGecko; la découverte de pools DEX et les historiques OHLCV de pools sont fournis par GeckoTerminal. Aucune clé FinancialData n'est transmise à Google par cette architecture.
 
-**Flux de données :** lorsqu'il est activé, l'URL MCP complète est transmise à Google Gemini dans la configuration de l'outil afin que Google puisse joindre le serveur distant. N'activer cette intégration que si le responsable du compte autorise ce partage et a vérifié les conditions du fournisseur. Le statut de l'assistant n'expose jamais l'URL ni la clé.
+### Variables Vercel
 
-Variables Vercel :
-- `GEMINI_API_KEY` — obligatoire, type Sensitive, Production et Preview.
-- `GEMINI_MODEL` — facultative, par défaut `gemini-3.8-flash`.
-- `COINGECKO_DOCS_MCP_URL` — facultative, URL Docs MCP.
-- `COINGECKO_API_MCP_URL` — facultative, URL API MCP.
-- `FINANCIALDATA_MCP_URL` et `FINANCIALDATA_PUBLIC_DISPLAY_ALLOWED` — facultatives, sous réserve des droits d'affichage.
+- `GEMINI_API_KEY` — clé Google AI Studio, variable Sensitive côté serveur.
+- `GEMINI_MODEL` — identifiant du modèle Gemini autorisé pour la clé.
 
-Les appels Interactions utilisent `store: false` : les interactions ne sont pas conservées pour récupération ultérieure par OMNIA. Les derniers messages restent dans la mémoire de la page et sont renvoyés comme contexte textuel à chaque requête. Recharger la page efface cet historique local. Le backend limite la taille des messages et applique un contrôle de fréquence best-effort par instance ; ce dernier ne remplace pas une limite globale au niveau du pare-feu/edge pour une exposition publique importante.
+Les diagnostics `/api/assistant/status` indiquent le modèle sélectionné et les fonctionnalités de données, sans exposer de secret.
 
-Référentiel de développement : [docs/COINGECKO_AGENT_CONTEXT.md](docs/COINGECKO_AGENT_CONTEXT.md). Il complète le [CoinGecko Agent SKILL](https://github.com/coingecko/skills) et les documents officiels, sans les remplacer.
+## Données DEX et historique OHLCV
+
+L'explorateur DEX utilise l'API publique GeckoTerminal :
+- recherche de pools par nom, symbole ou adresse ;
+- données de prix et de réserves affichées avec la pool source ;
+- chandeliers OHLCV par réseau et adresse de pool, en périodes minute, heure ou jour.
+
+Une série OHLCV appartient à une pool précise. Elle ne représente pas nécessairement le prix consolidé d'un actif sur tous les réseaux et marchés. L'API publique GeckoTerminal est en bêta, ses quotas peuvent varier et ses réponses sont mises en cache côté OMNIA environ une minute. Les routes de consultation restent en lecture seule.
+
+Documentation officielle : https://api.geckoterminal.com/docs/index.html
 
 ## Guide visiteur (chatbot)
 
-Le guide visiteur est distinct de l'assistant de marché : il explique les objectifs, le fonctionnement, les sections et les limites d'OMNIA EXCHANGE. Il n'utilise aucun outil MCP, ne fournit pas de cotation en direct et ne remplace pas l'assistant de marché.
+Le guide visiteur est distinct de l'assistant de marché : il explique les objectifs, le fonctionnement, les sections et les limites d'OMNIA EXCHANGE. Il n'utilise aucun outil de marché, ne fournit pas de cotation en direct et ne remplace pas l'assistant de marché.
 
 - `GET /api/guide/status` — état de configuration du guide, sans secret.
 - `POST /api/guide/chat` — réponse Gemini en streaming SSE (`delta`, `done`, `error`). Message limité à 800 caractères, historique à 6 messages, 400 jetons de sortie.
 - `GET /chat` — page dédiée. La bulle est injectée par `frontend/guide-widget.js` sur les pages qui chargent ce script (`frontend/index.html` et `frontend/chat.html`).
 
-Le modèle détecte automatiquement le français, le malagasy ou l'anglais et répond dans la langue du visiteur. Les faits utilisés par le prompt sont centralisés dans `backend/guide_knowledge.py` ; les consignes interdisent d'inventer, de révéler un secret et de donner un conseil financier.
+Le modèle détecte automatiquement le français, le malagasy ou l'anglais et répond dans la langue du visiteur. Les faits utilisés par le prompt sont centralisés dans `backend/guide_knowledge.py` ; les consignes interdisent d'inventer, de révéler un secret et de donner un conseil financier. Les réponses du guide sont également demandées avec `store: false`.
 
 ### Variables d'environnement
 

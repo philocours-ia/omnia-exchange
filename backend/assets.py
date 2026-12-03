@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -27,6 +29,8 @@ FX_TTL_SECONDS = 6 * 60 * 60
 FX_FAILURE_TTL_SECONDS = 300
 MAX_SEARCH_RESULTS = 30
 MAX_PAGE = 1000
+QUOTE_MAX_AGE_SECONDS = 60 * 60
+COIN_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}$")
 
 _market_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _search_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -50,15 +54,51 @@ def _convert_usd(value: Any, rate: float | None) -> float | None:
     return converted if math.isfinite(converted) else None
 
 
-def normalize_market_asset(row: dict[str, Any], fx_rate: float | None) -> dict[str, Any] | None:
-    """Normalize one provider row without inventing missing prices or metrics."""
+def _quote_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def normalize_market_asset(
+    row: dict[str, Any],
+    fx_rate: float | None,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Normalize a provider row and suppress quotes whose timestamp is stale or unverified."""
     coin_id = row.get("id")
     name = row.get("name")
     symbol = row.get("symbol")
     if not all(isinstance(value, str) and value.strip() for value in (coin_id, name, symbol)):
         return None
+    if not COIN_ID_PATTERN.fullmatch(coin_id.strip().lower()):
+        return None
 
     image = row.get("image")
+    updated_at = _quote_timestamp(row.get("last_updated"))
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+    current_time = current_time.astimezone(timezone.utc)
+    age_seconds = (current_time - updated_at).total_seconds() if updated_at else None
+    current_price = _number(row.get("current_price"))
+    if updated_at is None or current_price is None or current_price <= 0:
+        quote_status = "unverified"
+    elif age_seconds is not None and age_seconds < -300:
+        quote_status = "unverified"
+    elif age_seconds is not None and age_seconds > QUOTE_MAX_AGE_SECONDS:
+        quote_status = "stale"
+    else:
+        quote_status = "fresh"
+
+    quote_fresh = quote_status == "fresh"
     return {
         "id": coin_id,
         "name": name,
@@ -66,15 +106,17 @@ def normalize_market_asset(row: dict[str, Any], fx_rate: float | None) -> dict[s
         "icon": name.strip()[:1].upper(),
         "image": image if isinstance(image, str) and image.startswith("https://") else None,
         "market_cap_rank": row.get("market_cap_rank"),
-        "price_usd": _number(row.get("current_price")),
-        "price_mga": _convert_usd(row.get("current_price"), fx_rate),
-        "change_24h": _number(row.get("price_change_percentage_24h")),
-        "high_24h": _convert_usd(row.get("high_24h"), fx_rate),
-        "low_24h": _convert_usd(row.get("low_24h"), fx_rate),
-        "volume_24h_mga": _convert_usd(row.get("total_volume"), fx_rate),
-        "market_cap_mga": _convert_usd(row.get("market_cap"), fx_rate),
+        "price_usd": current_price if quote_fresh else None,
+        "price_mga": _convert_usd(current_price, fx_rate) if quote_fresh else None,
+        "change_24h": _number(row.get("price_change_percentage_24h")) if quote_fresh else None,
+        "high_24h": _convert_usd(row.get("high_24h"), fx_rate) if quote_fresh else None,
+        "low_24h": _convert_usd(row.get("low_24h"), fx_rate) if quote_fresh else None,
+        "volume_24h_mga": _convert_usd(row.get("total_volume"), fx_rate) if quote_fresh else None,
+        "market_cap_mga": _convert_usd(row.get("market_cap"), fx_rate) if quote_fresh else None,
         "last_updated": row.get("last_updated"),
-        "price_available": _number(row.get("current_price")) is not None,
+        "quote_status": quote_status,
+        "quote_age_seconds": max(0, int(age_seconds)) if age_seconds is not None else None,
+        "price_available": quote_fresh,
     }
 
 
@@ -184,6 +226,8 @@ def _normalize_coin_list(rows: Any) -> list[dict[str, str]]:
         coin_id, name, symbol = row.get("id"), row.get("name"), row.get("symbol")
         if not all(isinstance(value, str) and value.strip() for value in (coin_id, name, symbol)):
             continue
+        if not COIN_ID_PATTERN.fullmatch(coin_id.strip().lower()):
+            continue
         by_id[coin_id] = {
             "id": coin_id,
             "name": name.strip(),
@@ -268,11 +312,14 @@ async def list_assets(
     page: int = Query(1, ge=1, le=MAX_PAGE),
     per_page: int = Query(100, ge=1, le=250),
     q: str | None = Query(None, min_length=2, max_length=80),
+    sort: str = Query("ranked", min_length=1, max_length=12),
 ) -> dict[str, Any]:
     """Return a ranked market page or search CoinGecko's broader coin catalogue."""
     config = get_coingecko_config()
     timeout = HTTP_TIMEOUT
     query = (q or "").strip()
+    if sort not in {"ranked", "name"}:
+        raise HTTPException(status_code=422, detail="Le tri doit être ranked ou name.")
 
     if query:
         cache_key = query.casefold()
@@ -346,7 +393,49 @@ async def list_assets(
         response.headers["Cache-Control"] = "public, s-maxage=180, stale-while-revalidate=300"
         return result
 
-    cache_key = f"{page}:{per_page}"
+    if sort == "ranked":
+        cache_key = f"ranked:{page}:{per_page}"
+        cached = _cache_get(_market_cache, cache_key)
+        if cached is not None:
+            response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+            return cached
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            try:
+                market_response = await client.get(
+                    f"{config.base_url}/coins/markets",
+                    params={
+                        "vs_currency": "usd",
+                        "order": "market_cap_desc",
+                        "per_page": str(per_page),
+                        "page": str(page),
+                        "sparkline": "false",
+                        "price_change_percentage": "24h",
+                    },
+                    headers=config.headers,
+                )
+                market_response.raise_for_status()
+                market_payload = market_response.json()
+                if not isinstance(market_payload, list):
+                    raise ValueError("Invalid CoinGecko ranked market response")
+                fx = await _get_fx_reference(client)
+                result = _make_result(
+                    [row for row in market_payload if isinstance(row, dict)],
+                    fx,
+                    page=page,
+                    per_page=per_page,
+                    has_more=len(market_payload) == per_page,
+                    mode="ranked",
+                    total=None,
+                )
+            except httpx.HTTPStatusError as exc:
+                raise _provider_http_error(exc) from None
+            except (httpx.HTTPError, ValueError, TypeError):
+                raise HTTPException(status_code=502, detail="Impossible de charger le classement CoinGecko.") from None
+        _cache_put(_market_cache, cache_key, result, MARKET_TTL_SECONDS)
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
+        return result
+
+    cache_key = f"name:{page}:{per_page}"
     cached = _cache_get(_market_cache, cache_key)
     if cached is not None:
         response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"

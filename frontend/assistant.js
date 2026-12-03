@@ -1,4 +1,4 @@
-/* OMNIA EXCHANGE — private, ephemeral conversation UI with streamed assistant output. */
+/* OMNIA EXCHANGE — stateless conversation UI with browser-held Interactions steps. */
 (function () {
   "use strict";
 
@@ -10,10 +10,11 @@
   const messagesNode = document.getElementById("assistantMessages");
   const statusNode = document.getElementById("assistantStatus");
   const statusDot = document.getElementById("assistantStatusDot");
-  const history = [];
+  const historyTurns = [];
   let busy = false;
   let assistantConfigured = false;
-  const MAX_HISTORY = 8;
+  const MAX_HISTORY_TURNS = 4;
+  const MAX_HISTORY_STEPS = 48;
 
   function setIndicator(state) {
     statusDot.classList.toggle("is-ready", state === "ready");
@@ -83,7 +84,7 @@
       const data = await response.json();
       setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
       if (data.available) {
-        statusNode.textContent = "Clé Gemini configurée · ressources CoinGecko déclarées";
+        statusNode.textContent = "Gemini configuré · CoinGecko et GeckoTerminal en lecture seule";
       }
     } catch (_) {
       setAvailability(false, "Statut du moteur conversationnel indisponible.");
@@ -110,7 +111,7 @@
         },
         body: JSON.stringify({
           message: clean,
-          history: history.slice(-MAX_HISTORY)
+          history: historyTurns.slice(-MAX_HISTORY_TURNS).flat()
         })
       });
 
@@ -156,17 +157,23 @@
 
       pending.classList.remove("is-pending");
       pendingText.textContent = answer;
-      history.push({ role: "user", content: clean });
-      history.push({ role: "assistant", content: answer });
-      while (history.length > MAX_HISTORY) history.shift();
+      if (Array.isArray(completion.history_steps) && completion.history_steps.length) {
+        historyTurns.push(completion.history_steps);
+        while (
+          historyTurns.length > MAX_HISTORY_TURNS ||
+          historyTurns.flat().length > MAX_HISTORY_STEPS
+        ) {
+          historyTurns.shift();
+        }
+      }
 
       setIndicator("ready");
-      if (Number(completion.mcp_failures) > 0) {
-        statusNode.textContent = "Réponse produite · une ressource CoinGecko n'a pas répondu";
+      if (Number(completion.data_source_failures) > 0) {
+        statusNode.textContent = "Réponse produite · une source de données n'a pas répondu";
       } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
-        statusNode.textContent = "Réponse assistée par les ressources CoinGecko · " + completion.created_at;
+        statusNode.textContent = "Réponse assistée par les données de marché · " + completion.created_at;
       } else {
-        statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · conversation non enregistrée";
+        statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · mode sans stockage";
       }
       messagesNode.scrollTop = messagesNode.scrollHeight;
     } catch (error) {

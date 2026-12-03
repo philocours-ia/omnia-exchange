@@ -28,7 +28,8 @@ from backend.history import router as history_router
 from backend.platform import router as platform_router
 from backend.onchain import router as onchain_router
 from backend.assistant import router as assistant_router
-from backend.assets import router as assets_router
+from backend.assets import normalize_market_asset, router as assets_router
+from backend.dex import router as dex_router
 from backend.coingecko import get_coingecko_config
 
 logger = logging.getLogger("omnia.api")
@@ -60,15 +61,6 @@ def _finite_float(value: Any) -> float | None:
 MARKET_CACHE_TTL_SECONDS = _read_ttl("MARKET_CACHE_TTL_SECONDS", 90, 30)
 FX_CACHE_TTL_SECONDS = _read_ttl("FX_CACHE_TTL_SECONDS", 21600, 300)
 HTTP_TIMEOUT_SECONDS = 12.0
-
-ASSETS: list[dict[str, str]] = [
-    {"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "color": "#f7931a", "icon": "₿"},
-    {"id": "ethereum", "symbol": "ETH", "name": "Ethereum", "color": "#a9a9ff", "icon": "◆"},
-    {"id": "tether", "symbol": "USDT", "name": "Tether", "color": "#26a17b", "icon": "₮"},
-    {"id": "solana", "symbol": "SOL", "name": "Solana", "color": "#9b82ff", "icon": "◎"},
-    {"id": "binancecoin", "symbol": "BNB", "name": "BNB", "color": "#f3ba2f", "icon": "◆"},
-    {"id": "cardano", "symbol": "ADA", "name": "Cardano", "color": "#3b82f6", "icon": "₳"},
-]
 
 NEWS_EXAMPLES: list[dict[str, str]] = [
     {
@@ -186,63 +178,49 @@ async def get_usd_mga_reference(client: httpx.AsyncClient) -> dict[str, Any]:
 
 
 async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
-    """Fetch crypto prices and convert them into MGA using a sourced FX rate."""
+    """Fetch the six highest-ranked available crypto assets and convert fresh quotes to MGA."""
     coingecko = get_coingecko_config()
     market_url = f"{coingecko.base_url}/coins/markets"
-    headers = coingecko.headers
-
     params = {
         "vs_currency": "usd",
-        "ids": ",".join(asset["id"] for asset in ASSETS),
         "order": "market_cap_desc",
-        "per_page": "100",
+        "per_page": "6",
         "page": "1",
         "sparkline": "false",
         "price_change_percentage": "24h",
     }
 
     crypto_rows, fx = await asyncio.gather(
-        request_json(client, market_url, params=params, headers=headers),
+        request_json(client, market_url, params=params, headers=coingecko.headers),
         get_usd_mga_reference(client),
     )
-
     if not isinstance(crypto_rows, list) or not crypto_rows:
         raise ValueError("CoinGecko returned an empty market response.")
 
-    rows_by_id = {row.get("id"): row for row in crypto_rows if isinstance(row, dict)}
-    fx_rate = _finite_float(fx.get("rate"))
-    if fx_rate is None or fx_rate <= 0:
-        raise ValueError("The USD/MGA reference rate is invalid.")
+    fx_rate = _finite_float(fx.get("rate")) if isinstance(fx, dict) else None
+    colors = {
+        "BTC": "#f7931a", "ETH": "#a9a9ff", "USDT": "#26a17b",
+        "BNB": "#f3ba2f", "SOL": "#9b82ff", "XRP": "#4f83cc",
+        "USDC": "#2775ca", "ADA": "#3b82f6", "DOGE": "#c2a633",
+    }
     converted_assets: list[dict[str, Any]] = []
+    for row in crypto_rows:
+        if not isinstance(row, dict):
+            continue
+        asset = normalize_market_asset(row, fx_rate)
+        if asset is None:
+            continue
+        asset["color"] = colors.get(asset["symbol"], "#777777")
+        if asset["symbol"] == "BTC":
+            asset["icon"] = "₿"
+        elif asset["symbol"] == "USDT":
+            asset["icon"] = "₮"
+        else:
+            asset["icon"] = asset["name"][:1].upper()
+        converted_assets.append(asset)
 
-    for asset in ASSETS:
-        row = rows_by_id.get(asset["id"])
-        if not row:
-            raise ValueError("Market data is missing for " + asset["symbol"])
-
-        current_usd = _finite_float(row.get("current_price"))
-        if current_usd is None or current_usd <= 0:
-            raise ValueError("Invalid market price for " + asset["symbol"])
-
-        high_usd = _finite_float(row.get("high_24h")) or current_usd
-        low_usd = _finite_float(row.get("low_24h")) or current_usd
-        volume_usd = _finite_float(row.get("total_volume")) or 0.0
-        market_cap_usd = _finite_float(row.get("market_cap")) or 0.0
-        change_24h = _finite_float(row.get("price_change_percentage_24h")) or 0.0
-
-        converted_assets.append(
-            {
-                **asset,
-                "price_mga": current_usd * fx_rate,
-                "price_usd": current_usd,
-                "change_24h": change_24h,
-                "high_24h": high_usd * fx_rate,
-                "low_24h": low_usd * fx_rate,
-                "volume_24h_mga": volume_usd * fx_rate,
-                "market_cap_mga": market_cap_usd * fx_rate,
-                "last_updated": row.get("last_updated"),
-            }
-        )
+    if not converted_assets:
+        raise ValueError("CoinGecko returned no usable market assets.")
 
     timestamps = [
         row.get("last_updated")
@@ -257,14 +235,15 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
         "quote_label": "Ariary",
         "assets": converted_assets,
         "usdMgaRate": fx_rate,
-        "fxDate": fx.get("date"),
-        "fxProvider": fx.get("provider"),
+        "fxDate": fx.get("date") if fx else None,
+        "fxProvider": fx.get("provider") if fx else None,
         "cryptoUpdatedAt": max(timestamps) if timestamps else None,
         "fetchedAt": utc_now(),
         "sources": {
             "crypto": "CoinGecko",
-            "fx": fx.get("source", "Frankfurter"),
+            "fx": fx.get("source", "Frankfurter") if fx else None,
         },
+        "notice": "Sélection dynamique des six actifs les mieux classés par capitalisation. Les cours âgés de plus d'une heure ou sans horodatage ne sont pas affichés.",
     }
 
 
@@ -353,6 +332,7 @@ app.include_router(platform_router)
 app.include_router(onchain_router)
 app.include_router(assistant_router)
 app.include_router(assets_router)
+app.include_router(dex_router)
 app.include_router(guide_router)
 
 
