@@ -567,6 +567,8 @@ function init() {
     });
   }
 
+  bindCatalogueSelectorSearch("cryptoSearch", "cryptoSelect", "converterSearchTimer");
+  bindCatalogueSelectorSearch("historyAssetSearch", "historyCoin", "historySearchTimer");
   setupDialog();
   setupMobileMenu();
   setupEmbers();
