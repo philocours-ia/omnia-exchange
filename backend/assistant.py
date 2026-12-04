@@ -453,14 +453,28 @@ async def _relay_agent_events(
             saw_terminal_error = True
             error = item.get("error")
             code = error.get("code") if isinstance(error, dict) else None
+            error_type = error.get("type") if isinstance(error, dict) else None
+            detail = error.get("message") if isinstance(error, dict) else None
+            safe_detail = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", str(detail or ""))
+            safe_detail = re.sub(r"(?i)sk-[A-Za-z0-9_-]{12,}", "[redacted-openai-key]", safe_detail)
+            safe_detail = re.sub(r"(?i)AIza[0-9A-Za-z_-]{20,}", "[redacted-google-key]", safe_detail)
+            safe_detail = " ".join(safe_detail.split())[:500]
+            logger.warning(
+                "Julio turn terminal status=%s code=%s type=%s detail=%s request_agent=%s",
+                event_type,
+                str(code or "unknown")[:100],
+                str(error_type or "unknown")[:100],
+                safe_detail or "no provider detail",
+                str(item.get("agent_id") or "unknown")[:100],
+            )
             outgoing.append(
                 _sse(
                     "error",
                     {
                         "code": str(code or "JULIO_TURN_FAILED"),
                         "message": (
-                            "Julio n'a pas terminé cette analyse. Vérifiez la connexion CMC, "
-                            "le modèle et les autorisations du projet OpenAI."
+                            "Julio n'a pas terminé cette analyse. "
+                            + (safe_detail if safe_detail else "Vérifiez les autorisations du modèle, du MCP et de l'environnement.")
                         ),
                     },
                 )
