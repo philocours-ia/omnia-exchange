@@ -29,7 +29,7 @@ class PurchaseSimulationTests(unittest.TestCase):
         self.assertEqual(result["estimated_total_mga"], 14310.0)
         self.assertEqual(result["platform_sell_margin_percent"], 6.0)
         self.assertEqual(result["mode"], "simulation_only")
-        self.assertIn("ne crée pas", result["notice"])
+        self.assertIn("Aucun ordre", result["notice"])
 
     def test_crypto_simulation_uses_the_coinmarketcap_unit_price(self) -> None:
         async def run():
