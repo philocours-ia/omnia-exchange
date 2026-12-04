@@ -12,14 +12,39 @@
   const statusDot = document.getElementById("assistantStatusDot");
   const SESSION_KEY = "omnia_julio_agent_session_v1";
   let sessionId = "";
+  let sessionToken = "";
   let busy = false;
   let assistantConfigured = false;
 
-  try {
-    sessionId = sessionStorage.getItem(SESSION_KEY) || "";
-  } catch (_) {
-    sessionId = "";
+  function restoreSession() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "{}");
+      sessionId = typeof saved.session_id === "string" ? saved.session_id : "";
+      sessionToken = typeof saved.session_token === "string" ? saved.session_token : "";
+      if (!sessionId || !sessionToken) {
+        sessionId = "";
+        sessionToken = "";
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch (_) {
+      sessionId = "";
+      sessionToken = "";
+    }
   }
+
+  function persistSession() {
+    if (!sessionId || !sessionToken) return;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+        session_id: sessionId,
+        session_token: sessionToken
+      }));
+    } catch (_) {
+      /* The active page can still continue in memory. */
+    }
+  }
+
+  restoreSession();
 
   function setIndicator(state) {
     statusDot.classList.toggle("is-ready", state === "ready");
@@ -117,7 +142,8 @@
         },
         body: JSON.stringify({
           message: clean,
-          session_id: sessionId || null
+          session_id: sessionId || null,
+          session_token: sessionToken || null
         })
       });
 
@@ -141,7 +167,8 @@
 
         if (parsed.event === "session" && typeof data.session_id === "string") {
           sessionId = data.session_id;
-          try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* session still works in memory */ }
+          sessionToken = typeof data.session_token === "string" ? data.session_token : sessionToken;
+          persistSession();
         } else if (parsed.event === "progress" && typeof data.message === "string") {
           statusNode.textContent = data.message;
         } else if (parsed.event === "delta" && typeof data.delta === "string") {
@@ -155,12 +182,14 @@
           completion = data;
           if (typeof data.session_id === "string") {
             sessionId = data.session_id;
-            try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* keep in memory */ }
+            sessionToken = typeof data.session_token === "string" ? data.session_token : sessionToken;
+            persistSession();
           }
         } else if (parsed.event === "error") {
           if (typeof data.session_id === "string") {
             sessionId = data.session_id;
-            try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* keep in memory */ }
+            sessionToken = typeof data.session_token === "string" ? data.session_token : sessionToken;
+            persistSession();
           }
           throw new Error(data.message || "Julio a rencontré une erreur.");
         }
