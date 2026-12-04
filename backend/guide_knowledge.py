@@ -13,7 +13,7 @@ Update KNOWLEDGE_VERSION whenever the facts below change.
 """
 from __future__ import annotations
 
-KNOWLEDGE_VERSION = "2026-12-03-cmc-only"
+KNOWLEDGE_VERSION = "2026-12-04-market-guide"
 
 GUIDE_KNOWLEDGE = """
 FAITS DE RÉFÉRENCE — OMNIA EXCHANGE
@@ -40,10 +40,18 @@ Statut actuel
 Fonctionnement des données
 - Cours, catalogue, recherche et historique crypto fournis exclusivement par CoinMarketCap.
 - Taux de référence USD/MGA fourni par Frankfurter, avec le fournisseur BFM
-  demandé en priorité et un taux agrégé en secours.
+  demandé en priorité et un taux agrégé en secours. Le taux est daté et n'est
+  pas garanti comme une cotation instantanée.
+- Cours crypto récupérés par CoinMarketCap ; le guide peut donner les prix USD
+  et calculer un équivalent indicatif en MGA lorsque le taux de référence est disponible.
 - Conversion indicative : prix USD x taux USD/MGA = équivalent en MGA.
 - Caches serveur d'environ 90 secondes pour l'aperçu du marché, 5 minutes pour
-  les recherches, 6 heures pour le taux de change et le catalogue des monnaies.
+  les recherches, 6 heures pour le taux de change et 30 secondes pour les
+  cotations crypto sollicitées par le guide.
+- Le guide fournit des liens Google Finance pour vérification indépendante,
+  sans extraire ni republier ses données. Les données Google Finance sur les
+  devises et cryptomonnaies sont indiquées comme actualisées toutes les 3 minutes ;
+  elles peuvent rester différées ou approximatives selon les fournisseurs.
 - Historique et séries quotidiennes via CoinMarketCap ; la profondeur disponible
   dépend du forfait CMC configuré. En cas de refus ou d'absence de données,
   le site n'affiche aucun point de remplacement simulé.
