@@ -348,7 +348,7 @@ function updateConverter() {
     return;
   }
   output.textContent = (amount / priceMga).toLocaleString("fr-FR", { maximumFractionDigits: 8 });
-  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(priceMga) + (marketIsLive ? " · équivalence indicative" : " · valeur fictive de démonstration");
+  rate.textContent = "1 " + asset.symbol + " ≈ " + formatMGA(priceMga) + (marketIsLive ? " · équivalence indicative" : " · cours CMC indisponible");
 }
 
 function setupMobileMenu() {
@@ -425,7 +425,7 @@ function setMarketStatus(isLive, payload) {
       ? new Date(payload.cryptoUpdatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
       : "heure indisponible";
     updated.textContent = "Crypto " + cryptoTime + " · USD/MGA " + (payload.fxDate || "date source inconnue");
-    ribbon.textContent = "COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION";
+    ribbon.textContent = "COURS PUBLICS INDICATIFS · MODE LECTURE SEULE · AUCUNE TRANSACTION";
     tickerMode.textContent = "SOURCES PUBLIQUES";
     footnote.innerHTML = 'Cours crypto fournis exclusivement par <a href="https://coinmarketcap.com/" target="_blank" rel="noopener noreferrer">CoinMarketCap</a>. Conversion indicative avec le taux USD/MGA de référence (' + escapeHtml(payload.fxProvider || "source non précisée") + ', ' + escapeHtml(payload.fxDate || "date non fournie") + '). Valeurs non exécutables.';
   } else {
