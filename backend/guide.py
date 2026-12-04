@@ -34,6 +34,7 @@ from backend.cmc import (
     normalize_cmc_asset,
 )
 from backend.cmc_ai import fetch_coin_insights
+from backend.core_routing import core_routing_status, route_via_core
 
 router = APIRouter(prefix="/api/guide", tags=["omnia-visitor-guide"])
 logger = logging.getLogger("omnia.guide")
@@ -1030,6 +1031,7 @@ async def guide_status() -> dict[str, Any]:
         "cmc_mcp_configured": bool(get_cmc_config().active),
         "cmc_skills": ["cmc-mcp", "market-report", "crypto-research", "cmc-x402", "cmc-api-crypto", "cmc-api-dex", "cmc-api-exchange", "cmc-api-market"],
         "cmc_ai_available": bool(get_cmc_config().active and get_cmc_config().plan == "enterprise"),
+        "core_routing": core_routing_status(),
         "model_routing": {"simple": os.getenv("GEMINI_MODEL_SIMPLE", "gemini-3.5-flash-lite"), "standard": model or None, "complex": os.getenv("GEMINI_MODEL_COMPLEX", "gemini-3.8-flash")},
         "notice": (
             "Configuration présente. Une réponse réelle sera tentée au prochain message ; des modèles Gemini de secours seront essayés en cas d'échec."
@@ -1069,6 +1071,9 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
         raise HTTPException(status_code=422, detail="Votre question est vide.")
 
     _enforce_rate_limit(request)
+    # In the preproduction branch, the Core confirms agent identity before Gemini runs.
+    # The legacy production path remains unchanged unless the feature flag is enabled.
+    core_route = await route_via_core(clean_message)
 
     prompt = _build_conversation_input(body.history, clean_message)
     request_payload = {
@@ -1123,6 +1128,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
                     "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "conversation_storage": "disabled",
                     "language_detection": "automatic",
+                    "core_route": core_route,
                 },
             )
         except GuideProviderError as exc:
