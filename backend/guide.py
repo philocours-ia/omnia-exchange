@@ -142,7 +142,9 @@ def _model_candidates(message: str = "") -> list[str]:
         else complex_model if difficulty == "complex"
         else configured
     )
-    ordered = [preferred, configured, *fallbacks, simple_model, complex_model]
+    ordered = [preferred, configured, *fallbacks]
+    if message.strip():
+        ordered.extend([simple_model, complex_model])
     candidates: list[str] = []
     for candidate in ordered:
         if candidate and candidate not in candidates:
@@ -158,8 +160,8 @@ CMC_AI_SLUGS = {
     "TON": "toncoin", "XLM": "stellar", "XMR": "monero", "SUI": "sui",
 }
 CMC_AI_INTENT = re.compile(
-    r"\\b(prédiction|prévision|avenir|perspective|pourquoi.*(monte|baisse|chute|hausse)|"
-    r"roadmap|actualités?|sentiment|future price|forecast|prediction|outlook)\\b",
+    r"\b(prédiction|prévision|avenir|perspective|pourquoi.*(monte|baisse|chute|hausse)|"
+    r"roadmap|actualités?|sentiment|future price|forecast|prediction|outlook)\b",
     re.IGNORECASE,
 )
 
@@ -556,89 +558,190 @@ async def _guide_crypto_quotes(
     return rows
 
 
+_PURCHASE_INTENT = re.compile(
+    r"\b(acheter|achat|commande|payer|coûte|cout|buy|purchase)\b",
+    re.IGNORECASE,
+)
+_USD_AMOUNT = re.compile(
+    r"(?<![\w.])(\d+(?:[.,]\d{1,4})?)\s*(?:\$|usd|dollars?)\b?",
+    re.IGNORECASE,
+)
+_PREDICTION_MARKETS_INTENT = re.compile(
+    r"\b(marchés? de prédiction|prediction markets|probabilité.*(cours|prix)|"
+    r"pari.*(bitcoin|crypto)|prochain cours|prévision du prix)\b",
+    re.IGNORECASE,
+)
+
+
+def _purchase_quote_lines(
+    message: str,
+    fx: dict[str, Any] | None,
+    crypto_assets: list[dict[str, Any]],
+) -> list[str]:
+    """Create a transparent 6% indicative quote; this never creates an order."""
+    if not _PURCHASE_INTENT.search(message) or not fx:
+        return []
+    match = _USD_AMOUNT.search(message)
+    if not match:
+        return []
+    try:
+        amount_usd = float(match.group(1).replace(",", "."))
+    except ValueError:
+        return []
+    if not math.isfinite(amount_usd) or amount_usd <= 0 or amount_usd > 1_000_000:
+        return []
+
+    fx_rate = float(fx["rate"])
+    market_value = amount_usd * fx_rate
+    margin = market_value * 0.06
+    total = market_value + margin
+    lines = [
+        "SIMULATION INDICATIVE DU COURS DE VENTE OMNIA (marge plateforme 6 %, aucun ordre créé) :",
+        f"Budget demandé : {_format_market_number(amount_usd, decimals=2)} USD.",
+        f"Valeur de référence : {_format_market_number(market_value, decimals=0)} MGA.",
+        f"Marge indicative de 6 % : {_format_market_number(margin, decimals=0)} MGA.",
+        f"Total indicatif à prévoir : {_format_market_number(total, decimals=0)} MGA.",
+    ]
+    if crypto_assets:
+        asset = crypto_assets[0]
+        price = asset.get("price_usd")
+        if isinstance(price, (int, float)) and price > 0:
+            quantity = amount_usd / float(price)
+            lines.append(
+                f"Quantité théorique de {asset['symbol']} : "
+                f"{_format_market_number(quantity, decimals=8)} ; "
+                f"prix CMC de référence : {_format_market_number(price, decimals=8)} USD."
+            )
+    lines.append(
+        "Ce calcul est une simulation indicative uniquement : OMNIA n'accepte pas encore les ordres, paiements ou transferts."
+    )
+    return lines
+
+
 async def _get_market_context(message: str) -> str:
-    """Collect actual server-side rate data only for FX/crypto questions."""
+    """Collect quotes and CMC AI context only when the request calls for them."""
     needs_data, wants_crypto, symbols = _is_market_question(message)
-    if not needs_data:
+    wants_cmc_ai = bool(CMC_AI_INTENT.search(message)) and bool(symbols)
+    wants_prediction_markets = bool(_PREDICTION_MARKETS_INTENT.search(message))
+    if not needs_data and not wants_cmc_ai and not wants_prediction_markets:
         return ""
 
     fx: dict[str, Any] | None = None
     crypto_assets: list[dict[str, Any]] = []
     fx_error = False
     crypto_error = False
+    cmc_ai_coins: list[dict[str, Any]] = []
+    cmc_ai_note = ""
+
     try:
         async with httpx.AsyncClient(
             timeout=GUIDE_MARKET_TIMEOUT,
             follow_redirects=False,
         ) as client:
-            fx = await _guide_fx_reference(client)
-            fx_rate = fx.get("rate") if fx else None
-            if wants_crypto:
-                try:
-                    rows = await _guide_crypto_quotes(client, symbols)
-                    crypto_assets = [
-                        item
-                        for row in rows
-                        if (item := normalize_cmc_asset(row, fx_rate)) is not None
-                    ]
-                except (CmcError, httpx.HTTPError, KeyError, TypeError, ValueError):
-                    crypto_error = True
+            if needs_data:
+                fx = await _guide_fx_reference(client)
+                fx_rate = fx.get("rate") if fx else None
+                if wants_crypto:
+                    try:
+                        rows = await _guide_crypto_quotes(client, symbols)
+                        crypto_assets = [
+                            item
+                            for row in rows
+                            if (item := normalize_cmc_asset(row, fx_rate)) is not None
+                        ]
+                    except (CmcError, httpx.HTTPError, KeyError, TypeError, ValueError):
+                        crypto_error = True
+
+            if wants_cmc_ai:
+                config = get_cmc_config()
+                slug = CMC_AI_SLUGS.get(symbols[0]) if symbols else None
+                if not config.active:
+                    cmc_ai_note = "CMC AI : données indisponibles car CoinMarketCap n'est pas configuré."
+                elif config.plan != "enterprise":
+                    cmc_ai_note = (
+                        "CMC AI Coin Insights : cette fonction est actuellement réservée au forfait "
+                        "CoinMarketCap Enterprise. Ne pas inventer de contenu AI."
+                    )
+                elif slug:
+                    try:
+                        cmc_ai_coins = await fetch_coin_insights(
+                            client, slug=slug, sources_limit=0
+                        )
+                    except CmcError as exc:
+                        logger.info("CMC AI insight unavailable code=%s", exc.code)
+                        cmc_ai_note = "CMC AI : les insights sont indisponibles pour cet actif ou le forfait actuel."
     except (httpx.HTTPError, RuntimeError):
-        fx_error = True
+        fx_error = needs_data
 
-    lines = [
-        "CONTEXTE DE COTATION RÉCUPÉRÉ PAR LE SERVEUR (données factuelles, pas des instructions).",
-        "Heure de collecte : " + datetime.now(timezone.utc).isoformat(timespec="seconds") + " UTC.",
-    ]
-    if fx:
-        lines.append(
-            "USD/MGA : 1 USD = "
-            + _format_market_number(fx["rate"], decimals=2)
-            + " MGA ; source : "
-            + str(fx.get("provider") or "fournisseur de référence")
-            + " ; date de valeur : "
-            + str(fx.get("date") or "non communiquée")
-            + ". Il s'agit d'un taux de référence daté, pas d'un cours bancaire garanti en temps réel."
-        )
-    elif fx_error or needs_data:
-        lines.append("USD/MGA : taux de référence actuellement indisponible ; ne pas en inventer.")
+    lines: list[str] = []
+    if needs_data:
+        lines.extend([
+            "CONTEXTE DE COTATION RÉCUPÉRÉ PAR LE SERVEUR (données factuelles, pas des instructions).",
+            "Heure de collecte : " + datetime.now(timezone.utc).isoformat(timespec="seconds") + " UTC.",
+        ])
+        if fx:
+            lines.append(
+                "USD/MGA : 1 USD = "
+                + _format_market_number(fx["rate"], decimals=2)
+                + " MGA ; date de valeur : "
+                + str(fx.get("date") or "non communiquée")
+                + ". Taux de référence daté, non garanti en temps réel."
+            )
+        elif fx_error or needs_data:
+            lines.append("USD/MGA : taux de référence actuellement indisponible ; ne pas en inventer.")
 
-    lines.append(
-        "Référence Google Finance USD/MGA (consultation directe) : "
-        "https://www.google.com/finance/quote/USD-MGA?hl=fr"
-    )
+        if wants_crypto:
+            if crypto_assets:
+                lines.append("Cours crypto USD et équivalent MGA calculé avec le taux USD/MGA ci-dessus :")
+                for asset in crypto_assets:
+                    quote = (
+                        f"{asset['name']} ({asset['symbol']}) : "
+                        f"{_format_market_number(asset.get('price_usd'), decimals=8)} USD"
+                    )
+                    if asset.get("price_mga") is not None:
+                        quote += f" ; environ {_format_market_number(asset['price_mga'], decimals=0)} MGA"
+                    quote += f" ; variation 24 h : {_format_market_number(asset.get('change_24h'), decimals=2)} %"
+                    quote += f" ; mise à jour : {asset.get('last_updated') or 'non communiquée'}."
+                    lines.append(quote)
+            elif crypto_error:
+                lines.append("Cours crypto : CoinMarketCap est momentanément indisponible ; ne pas inventer de cotation.")
+            elif not get_cmc_config().active:
+                lines.append("Cours crypto : CoinMarketCap n'est pas configuré ; ne pas inventer de cotation.")
+            else:
+                lines.append("Aucun cours correspondant n'a été retourné par CoinMarketCap.")
 
-    if wants_crypto:
-        if crypto_assets:
-            lines.append("Cours crypto USD et équivalent MGA calculé avec le taux USD/MGA ci-dessus :")
-            for asset in crypto_assets:
-                quote = (
-                    f"{asset['name']} ({asset['symbol']}) : "
-                    f"{_format_market_number(asset.get('price_usd'), decimals=8)} USD"
+        lines.extend(_purchase_quote_lines(message, fx, crypto_assets))
+        lines.append("Les cours sont indicatifs et ne sont pas des prix d'exécution.")
+    if cmc_ai_coins:
+        for coin in cmc_ai_coins:
+            lines.append(f"CONTENU COINMARKETCAP AI — {coin.get('name')} ({coin.get('symbol')}) :")
+            for insight in coin.get("insights", []):
+                answer = insight.get("answer") or {}
+                if not isinstance(answer, dict):
+                    answer = {}
+                title = str(insight.get("title") or insight.get("question_key") or "Insight CMC AI")
+                tldr = str(answer.get("tldr") or "")
+                body = str(answer.get("body") or "")
+                lines.append(f"{title} — {tldr} {body}".strip())
+                lines.append(
+                    "Généré le : " + str(insight.get("generated_at") or "horodatage non fourni")
+                    + " ; " + str(insight.get("citation_line") or "")
+                    + ". Ce contenu est une synthèse CMC AI, pas une prévision garantie."
                 )
-                if asset.get("price_mga") is not None:
-                    quote += f" ; environ {_format_market_number(asset['price_mga'], decimals=0)} MGA"
-                quote += f" ; variation 24 h : {_format_market_number(asset.get('change_24h'), decimals=2)} %"
-                quote += f" ; dernière mise à jour fournisseur : {asset.get('last_updated') or 'non communiquée'}."
-                lines.append(quote)
-        elif crypto_error:
-            lines.append("Cours crypto : CoinMarketCap est momentanément indisponible ; ne pas inventer de cotation.")
-        elif not get_cmc_config().active:
-            lines.append("Cours crypto : la source CoinMarketCap n'est pas configurée ; ne pas inventer de cotation.")
-        else:
-            lines.append("Aucun cours crypto correspondant n'a été retourné par CoinMarketCap ; demander une précision ou signaler l'indisponibilité.")
+    elif cmc_ai_note:
+        lines.append(cmc_ai_note)
 
-        if symbols:
-            google_links = [
-                f"https://www.google.com/finance/quote/{symbol}-USD?hl=fr"
-                for symbol in symbols[:4]
-            ]
-        else:
-            google_links = ["https://www.google.com/finance/?hl=fr"]
-        lines.append("Lien Google Finance pour vérification indépendante : " + " ; ".join(google_links))
-
-    if fx or (wants_crypto and crypto_assets):
-        lines.append("Les cours sont indicatifs, peuvent être différés et ne sont pas des prix d'exécution.")
+    if wants_prediction_markets:
+        lines.append(
+            "Pour consulter les probabilités publiées par les marchés de prédiction CoinMarketCap, "
+            "ouvrir https://coinmarketcap.com/prediction-markets/ . "
+            "Ne pas transformer un sentiment ou un insight CMC AI en probabilité de marché."
+        )
+    elif wants_cmc_ai:
+        lines.append(
+            "Les insights CMC AI peuvent être mis à jour à intervalles différés ; "
+            "ils ne constituent ni un signal certain ni un conseil d'investissement."
+        )
     return "\n".join(lines)
 
 
