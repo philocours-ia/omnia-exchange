@@ -362,17 +362,28 @@ def _safe_provider_message(payload: Any, status_code: int) -> str:
 
 
 async def _read_error(response: httpx.Response) -> dict[str, Any]:
+    """Read a streamed upstream error body once and log safe diagnostic fields."""
     try:
-        payload = response.json()
-    except (ValueError, json.JSONDecodeError):
+        raw_body = await response.aread()
+        payload = json.loads(raw_body) if raw_body else {}
+    except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
         payload = {}
     error = payload.get("error", {}) if isinstance(payload, dict) else {}
     code = error.get("code") if isinstance(error, dict) else None
+    error_type = error.get("type") if isinstance(error, dict) else None
+    param = error.get("param") if isinstance(error, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    safe_message = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", str(message or ""))
+    safe_message = re.sub(r"(?i)sk-[A-Za-z0-9_-]{12,}", "[redacted-openai-key]", safe_message)
+    safe_message = " ".join(safe_message.split())[:500]
     logger.warning(
-        "Julio Agents API error status=%s code=%s request_id=%s",
+        "Julio Agents API error status=%s code=%s type=%s param=%s request_id=%s message=%s",
         response.status_code,
         str(code or "unknown")[:80],
+        str(error_type or "unknown")[:80],
+        str(param or "none")[:100],
         response.headers.get("x-request-id", "unavailable")[:120],
+        safe_message or "no provider message",
     )
     return {
         "code": str(code or "OPENAI_UPSTREAM_ERROR"),
