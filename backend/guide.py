@@ -645,11 +645,21 @@ async def _get_market_context(message: str) -> str:
                 if wants_crypto:
                     try:
                         rows = await _guide_crypto_quotes(client, symbols)
-                        crypto_assets = [
+                        normalized_assets = [
                             item
                             for row in rows
                             if (item := normalize_cmc_asset(row, fx_rate)) is not None
+                            and item.get("price_usd") is not None
                         ]
+                        if symbols:
+                            crypto_assets = []
+                            for symbol in symbols:
+                                candidates = [item for item in normalized_assets if item["symbol"] == symbol]
+                                candidates.sort(key=lambda item: (item.get("market_cap_rank") or 10**12, item["name"]))
+                                if candidates:
+                                    crypto_assets.append(candidates[0])
+                        else:
+                            crypto_assets = normalized_assets
                     except (CmcError, httpx.HTTPError, KeyError, TypeError, ValueError):
                         crypto_error = True
 
