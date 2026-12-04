@@ -20,6 +20,7 @@ from backend.guide import (
     _requested_crypto_symbols,
     _append_market_context,
     _format_market_number,
+    _append_google_finance_links,
     _model,
     _model_candidates,
     generate_guide_completion,
@@ -193,6 +194,20 @@ class GuideMarketIntentTests(unittest.TestCase):
 
     def test_formats_rates_with_french_decimal_and_thousands_separators(self) -> None:
         self.assertEqual(_format_market_number(4605.25, decimals=2), "4 605,25")
+
+    def test_attaches_direct_google_finance_links_to_quote_answers(self) -> None:
+        answer = _append_google_finance_links(
+            "Le cours de Bitcoin est indicatif.",
+            "Quel est le cours du Bitcoin en ariary ?",
+        )
+        self.assertIn("https://www.google.com/finance/quote/USD-MGA?hl=fr", answer)
+        self.assertIn("https://www.google.com/finance/quote/BTC-USD?hl=fr", answer)
+
+    def test_does_not_add_google_finance_links_to_unrelated_answers(self) -> None:
+        self.assertEqual(
+            _append_google_finance_links("Bienvenue sur OMNIA.", "Que fait OMNIA ?"),
+            "Bienvenue sur OMNIA.",
+        )
 
 
 class GuidePromptTests(unittest.TestCase):
