@@ -36,6 +36,7 @@ from backend.cmc import (
     get_cmc_config,
     normalize_cmc_asset,
 )
+from backend.cmc_ai import fetch_coin_insights
 
 router = APIRouter(prefix="/api/guide", tags=["omnia-visitor-guide"])
 logger = logging.getLogger("omnia.guide")
@@ -105,18 +106,62 @@ def _model() -> str:
     return os.getenv("GEMINI_MODEL", "").strip()
 
 
-def _model_candidates() -> list[str]:
-    """Try the configured model first, then supported current Gemini fallbacks."""
-    configured = os.getenv(
+def _question_difficulty(message: str = "") -> str:
+    """Classify the request to select an appropriate Gemini model first."""
+    text = message.casefold()
+    complex_terms = (
+        "analyse approfondie", "rapport", "compare", "comparaison", "tokenomics",
+        "liquidité", "dérivés", "analyse technique", "prédiction", "prévision",
+        "perspectives", "stratégie", "risques", "dominance", "macro",
+        "deep research", "technical analysis", "forecast", "prediction",
+    )
+    simple_terms = (
+        "bonjour", "salama", "hello", "merci", "définis", "definition",
+        "qu'est-ce que", "c'est quoi", "explique simplement", "taux de change",
+    )
+    if any(term in text for term in complex_terms):
+        return "complex"
+    if len(text) <= 90 and any(term in text for term in simple_terms):
+        return "simple"
+    return "standard"
+
+
+def _model_candidates(message: str = "") -> list[str]:
+    """Choose a model by question difficulty, then fail over across configured models."""
+    configured = _model()
+    raw_fallbacks = os.getenv(
         "GEMINI_FALLBACK_MODELS",
         ",".join(DEFAULT_GEMINI_FALLBACK_MODELS),
     )
-    fallback_models = [item.strip() for item in configured.split(",") if item.strip()]
+    fallbacks = [item.strip() for item in raw_fallbacks.split(",") if item.strip()]
+    difficulty = _question_difficulty(message)
+    simple_model = os.getenv("GEMINI_MODEL_SIMPLE", "gemini-3.5-flash-lite").strip()
+    complex_model = os.getenv("GEMINI_MODEL_COMPLEX", "gemini-3.8-flash").strip()
+    preferred = (
+        simple_model if difficulty == "simple"
+        else complex_model if difficulty == "complex"
+        else configured
+    )
+    ordered = [preferred, configured, *fallbacks, simple_model, complex_model]
     candidates: list[str] = []
-    for candidate in [_model(), *fallback_models]:
+    for candidate in ordered:
         if candidate and candidate not in candidates:
             candidates.append(candidate)
     return candidates
+
+
+CMC_AI_SLUGS = {
+    "BTC": "bitcoin", "ETH": "ethereum", "USDT": "tether", "SOL": "solana",
+    "BNB": "bnb", "XRP": "xrp", "DOGE": "dogecoin", "ADA": "cardano",
+    "TRX": "tron", "AVAX": "avalanche", "SHIB": "shiba-inu", "DOT": "polkadot",
+    "LTC": "litecoin", "LINK": "chainlink", "BCH": "bitcoin-cash",
+    "TON": "toncoin", "XLM": "stellar", "XMR": "monero", "SUI": "sui",
+}
+CMC_AI_INTENT = re.compile(
+    r"\\b(prédiction|prévision|avenir|perspective|pourquoi.*(monte|baisse|chute|hausse)|"
+    r"roadmap|actualités?|sentiment|future price|forecast|prediction|outlook)\\b",
+    re.IGNORECASE,
+)
 
 
 class GuideProviderError(RuntimeError):
@@ -286,9 +331,11 @@ async def generate_guide_completion(
     total_timeout: float = GUIDE_TOTAL_TIMEOUT_SECONDS,
     request_timeout: httpx.Timeout = GUIDE_TIMEOUT,
     conversation_started: bool = False,
+    user_message: str = "",
 ) -> dict[str, Any]:
-    """Retry complete requests across configured Gemini model fallbacks."""
-    candidates = _model_candidates()
+    """Retry across model tiers selected from question difficulty."""
+    difficulty = _question_difficulty(user_message)
+    candidates = _model_candidates(user_message)
     if not candidates:
         raise GuideProviderError(
             "GUIDE_NOT_CONFIGURED", "Aucun modèle Gemini n'est configuré."
@@ -311,6 +358,7 @@ async def generate_guide_completion(
                         "text": answer,
                         "model": model,
                         "fallback_used": index > 0,
+                        "difficulty": difficulty,
                     }
                 except GuideProviderError as exc:
                     last_error = exc
@@ -833,6 +881,7 @@ async def generate_whatsapp_reply(message: str) -> str:
             max_output_tokens=180,
             total_timeout=6.0,
             request_timeout=httpx.Timeout(5.2, connect=2.0),
+            user_message=clean_message,
         )
     except GuideProviderError as exc:
         raise RuntimeError(exc.code) from None
@@ -867,6 +916,8 @@ async def guide_status() -> dict[str, Any]:
         "conversation_storage": "disabled",
         "cmc_mcp_configured": bool(get_cmc_config().active),
         "cmc_skills": ["cmc-mcp", "market-report", "crypto-research", "cmc-x402", "cmc-api-crypto", "cmc-api-dex", "cmc-api-exchange", "cmc-api-market"],
+        "cmc_ai_available": bool(get_cmc_config().active and get_cmc_config().plan == "enterprise"),
+        "model_routing": {"simple": os.getenv("GEMINI_MODEL_SIMPLE", "gemini-3.5-flash-lite"), "standard": model or None, "complex": os.getenv("GEMINI_MODEL_COMPLEX", "gemini-3.8-flash")},
         "notice": (
             "Configuration présente. Une réponse réelle sera tentée au prochain message ; des modèles Gemini de secours seront essayés en cas d'échec."
             if configured
@@ -938,6 +989,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
                 prompt=_append_market_context(prompt, market_context),
                 max_output_tokens=MAX_OUTPUT_TOKENS,
                 conversation_started=conversation_started,
+                user_message=clean_message,
             )
             answer = _append_google_finance_links(str(result["text"]), clean_message)
             # Buffer each attempt until a complete response is confirmed so a
