@@ -21,6 +21,7 @@ from backend.guide import (
     _append_market_context,
     _format_market_number,
     _append_google_finance_links,
+    _market_data_fallback_answer,
     _model,
     _model_candidates,
     generate_guide_completion,
@@ -208,6 +209,21 @@ class GuideMarketIntentTests(unittest.TestCase):
             _append_google_finance_links("Bienvenue sur OMNIA.", "Que fait OMNIA ?"),
             "Bienvenue sur OMNIA.",
         )
+
+    def test_returns_sourced_market_data_if_gemini_is_unavailable(self) -> None:
+        context = (
+            "CONTEXTE DE COTATION RÉCUPÉRÉ PAR LE SERVEUR (données factuelles).\n"
+            "Heure de collecte : 2026-12-04T07:00:00+00:00 UTC.\n"
+            "USD/MGA : 1 USD = 4 600,00 MGA ; source : BFM ; date de valeur : 2026-12-03.\n"
+            "Bitcoin (BTC) : 50 000,00 USD ; environ 230 000 000 MGA."
+        )
+        answer = _market_data_fallback_answer(
+            context, "Quel est le cours du Bitcoin en Ariary ?"
+        )
+        self.assertIn("service de rédaction IA est momentanément indisponible", answer)
+        self.assertIn("4 600,00 MGA", answer)
+        self.assertIn("50 000,00 USD", answer)
+        self.assertIn("https://www.google.com/finance/quote/BTC-USD?hl=fr", answer)
 
 
 class GuidePromptTests(unittest.TestCase):
