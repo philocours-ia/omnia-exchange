@@ -28,7 +28,6 @@ from backend.telerivet import router as telerivet_router
 from backend.infobip import router as infobip_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
-from backend.assistant import router as assistant_router
 from backend.assets import router as assets_router
 from backend.cmc import (
     CmcConfig,
@@ -323,7 +322,6 @@ async def market(response: Response) -> dict[str, Any]:
 
 app.include_router(history_router)
 app.include_router(platform_router)
-app.include_router(assistant_router)
 app.include_router(assets_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
