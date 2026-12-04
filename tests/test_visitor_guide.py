@@ -176,6 +176,14 @@ class GuideMarketIntentTests(unittest.TestCase):
         self.assertTrue(wants_crypto)
         self.assertEqual(symbols, [])
 
+    def test_does_not_fetch_quotes_for_general_crypto_explanations(self) -> None:
+        needs_data, wants_crypto, symbols = _is_market_question(
+            "Expliquez-moi simplement ce qu'est Bitcoin."
+        )
+        self.assertFalse(needs_data)
+        self.assertFalse(wants_crypto)
+        self.assertEqual(symbols, [])
+
     def test_appends_server_quote_context_without_mutating_plain_prompts(self) -> None:
         self.assertEqual(_append_market_context("Question", ""), "Question")
         prompt = _append_market_context("Question", "USD/MGA : 1 USD = 4 500 MGA")
