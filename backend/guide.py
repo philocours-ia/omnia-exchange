@@ -865,6 +865,8 @@ async def guide_status() -> dict[str, Any]:
         "streaming": True,
         "knowledge_version": KNOWLEDGE_VERSION,
         "conversation_storage": "disabled",
+        "cmc_mcp_configured": bool(get_cmc_config().active),
+        "cmc_skills": ["cmc-mcp", "market-report", "crypto-research", "cmc-x402", "cmc-api-crypto", "cmc-api-dex", "cmc-api-exchange", "cmc-api-market"],
         "notice": (
             "Configuration présente. Une réponse réelle sera tentée au prochain message ; des modèles Gemini de secours seront essayés en cas d'échec."
             if configured
