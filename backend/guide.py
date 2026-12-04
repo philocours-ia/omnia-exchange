@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -385,7 +386,7 @@ _CRYPTO_ALIASES: dict[str, str] = {
     "litecoin": "LTC", "ltc": "LTC",
     "chainlink": "LINK", "link": "LINK",
     "bitcoin cash": "BCH", "bch": "BCH",
-    "toncoin": "TON", "ton": "TON",
+    "toncoin": "TON",
     "stellar": "XLM", "xlm": "XLM",
     "monero": "XMR", "xmr": "XMR",
     "sui": "SUI",
