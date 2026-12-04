@@ -151,7 +151,7 @@ async def _request_gemini_completion(
         "input": prompt,
         "system_instruction": _system_prompt(conversation_started=conversation_started),
         "generation_config": {"max_output_tokens": max_output_tokens},
-        "tools": ([{"type": "mcp_server", "name": "coinmarketcap", "url": CMC_MCP_URL, "headers": {"X-CMC-MCP-API-KEY": os.getenv("CMC_API_KEY", "").strip()}, "allowed_tools": CMC_MCP_TOOLS}] if os.getenv("CMC_API_KEY", "").strip() else []),
+        "tools": ([{"type": "mcp_server", "name": "coinmarketcap", "url": CMC_MCP_URL, "headers": {"X-CMC-MCP-API-KEY": os.getenv("CMC_API_KEY", "").strip()}, "allowed_tools": [{"mode": "auto", "tools": CMC_MCP_TOOLS}]}] if os.getenv("CMC_API_KEY", "").strip() else []),
         "stream": True,
         "store": False,
     }
