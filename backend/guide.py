@@ -437,7 +437,7 @@ def _format_market_number(value: Any, *, decimals: int = 2) -> str:
         return "indisponible"
     if not math.isfinite(number):
         return "indisponible"
-    return f"{number:,.{decimals}f}"
+    return f"{number:,.{decimals}f}".replace(",", " ").replace(".", ",")
 
 
 async def _guide_fx_reference(client: httpx.AsyncClient) -> dict[str, Any] | None:
@@ -497,6 +497,9 @@ async def _guide_crypto_quotes(
     else:
         rows, _total = await fetch_listings(client, config, start=1, limit=5)
 
+    # Keep this per-instance cache bounded on a public endpoint.
+    if len(_GUIDE_CRYPTO_CACHE) >= 100:
+        _GUIDE_CRYPTO_CACHE.clear()
     # No quote is fabricated when the upstream provider omits an asset.
     _GUIDE_CRYPTO_CACHE[cache_key] = (now + GUIDE_CRYPTO_TTL_SECONDS, rows)
     return rows
@@ -548,6 +551,11 @@ async def _get_market_context(message: str) -> str:
         )
     elif fx_error or needs_data:
         lines.append("USD/MGA : taux de référence actuellement indisponible ; ne pas en inventer.")
+
+    lines.append(
+        "Référence Google Finance USD/MGA (consultation directe) : "
+        "https://www.google.com/finance/quote/USD-MGA?hl=fr"
+    )
 
     if wants_crypto:
         if crypto_assets:
