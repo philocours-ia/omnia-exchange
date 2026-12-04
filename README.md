@@ -214,14 +214,14 @@ Puis ouvrir http://127.0.0.1:8000.
 
 ## Préproduction — liaison avec OMNIA Guide Core
 
-La branche Git `preproduction` est destinée au déploiement Vercel Preview. Dans cet environnement uniquement, le backend peut appeler `OMNIA Guide Core` via HTTPS et Bearer pour confirmer l'identité du spécialiste `omnia-exchange`.
+La branche Git `preproduction` consomme OMNIA Guide Core via `POST /api/v1/context`, depuis le backend uniquement. Le Core transmet le profil OMNIA EXCHANGE, les connaissances produit locales et les procédures au statut `ready` dont les déclencheurs correspondent à la question. Les skills `review` ou `draft` ne sont jamais chargées.
 
 Variables Vercel à portée **Preview / branche preproduction** :
 - `OMNIA_CORE_ROUTING_ENABLED=true`
-- `OMNIA_CORE_RUNTIME_URL` : URL de base du déploiement Vercel Core de préproduction.
-- `OMNIA_CORE_RUNTIME_API_KEY` : Bearer secret partagé avec le Core.
-- `OMNIA_CORE_DEPLOYMENT_BYPASS_SECRET` : secret de bypass Vercel du projet Core protégé.
+- `OMNIA_CORE_RUNTIME_URL` : URL stable du déploiement Vercel Core de préproduction.
+- `OMNIA_CORE_RUNTIME_API_KEY` : Bearer secret serveur-à-serveur.
+- `OMNIA_CORE_DEPLOYMENT_BYPASS_SECRET` : secret de bypass de la protection Vercel du Core.
 
-Le routage Core est exécuté côté serveur avant l'appel Gemini. Le visiteur ne reçoit ni URL interne ni secret. Si le Core ne répond pas, la préproduction échoue explicitement en 503 au lieu de prétendre avoir routé la demande. Le flux Gemini existant, le contexte CoinMarketCap et le streaming restent gérés par cette application.
+Le contexte Core est injecté dans le prompt système de Gemini, sans transmettre la clé CMC, la clé Gemini ou les données FX au Core. Les appels CMC et FX, le streaming et le contenu de l'interface restent gérés par Exchange. Le Core ne fait qu'apporter ses instructions validées; il n'exécute aucun outil métier ni opération financière. Les compétences de trading ajoutées récemment restent en `review` jusqu'à validation.
 
-Ce branchement ne transfère pas les clés CMC/Gemini vers le Core, ne crée pas de compte utilisateur, ne déclenche aucun ordre et ne branche aucune API Binance. La production conserve le chemin historique tant que ses variables Production ne sont pas activées séparément.
+La production conserve le chemin historique tant que ses variables Production ne sont pas activées séparément.

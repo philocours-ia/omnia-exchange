@@ -9,8 +9,8 @@ import httpx
 from fastapi import HTTPException
 
 CORE_AGENT_ID = "omnia-exchange"
-CORE_ROUTE_PATH = "/api/v1/route"
-CORE_TIMEOUT_SECONDS = 5.0
+CORE_CONTEXT_PATH = "/api/v1/context"
+CORE_TIMEOUT_SECONDS = 8.0
 
 
 def _enabled() -> bool:
@@ -70,7 +70,7 @@ async def route_via_core(
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any] | None:
-    """Ask Core to resolve the Exchange profile; disabled means legacy behavior."""
+    """Fetch the Exchange profile context and trigger-matched approved skills from Core."""
     if not _enabled():
         return None
 
@@ -101,7 +101,7 @@ async def route_via_core(
             transport=transport,
         ) as client:
             response = await client.post(
-                base_url + CORE_ROUTE_PATH,
+                base_url + CORE_CONTEXT_PATH,
                 headers=headers,
                 json={"message": message, "agentId": CORE_AGENT_ID},
             )
@@ -126,26 +126,61 @@ async def route_via_core(
     try:
         payload = response.json()
         route = payload.get("route") if isinstance(payload, dict) else None
+        profile = payload.get("profile") if isinstance(payload, dict) else None
+        raw_skills = payload.get("skills") if isinstance(payload, dict) else None
+        raw_knowledge = payload.get("knowledge") if isinstance(payload, dict) else None
+        execution = payload.get("execution") if isinstance(payload, dict) else None
     except (ValueError, TypeError):
-        route = None
+        route = profile = raw_skills = raw_knowledge = execution = None
 
     if (
         not isinstance(route, dict)
         or route.get("status") != "routed"
         or route.get("agentId") != CORE_AGENT_ID
         or route.get("moduleId") != "finance"
+        or not isinstance(profile, dict)
+        or profile.get("id") != CORE_AGENT_ID
+        or not isinstance(raw_skills, list)
+        or not isinstance(raw_knowledge, list)
+        or not isinstance(execution, dict)
+        or execution.get("mode") != "context_only"
+        or execution.get("toolsEnabled") is not False
     ):
         raise HTTPException(
             status_code=503,
             detail={
-                "code": "CORE_ROUTE_MISMATCH",
-                "message": "Le routeur Core n'a pas confirmé le profil OMNIA EXCHANGE.",
+                "code": "CORE_CONTEXT_MISMATCH",
+                "message": "Le Core n'a pas transmis un contexte valide pour OMNIA EXCHANGE.",
             },
         )
 
+    skills: list[dict[str, str]] = []
+    for item in raw_skills[:10]:
+        if not isinstance(item, dict) or item.get("status") != "ready":
+            continue
+        skill_id, content = item.get("id"), item.get("content")
+        if isinstance(skill_id, str) and isinstance(content, str):
+            skills.append({"id": skill_id[:120], "status": "ready", "content": content[:8_000]})
+
+    knowledge = [item[:12_000] for item in raw_knowledge[:6] if isinstance(item, str)]
     confidence = route.get("confidence")
     return {
         "module_id": "finance",
         "agent_id": CORE_AGENT_ID,
         "confidence": confidence if isinstance(confidence, (int, float)) else None,
+        "core_context": {
+            "context_version": payload.get("contextVersion", "unknown"),
+            "profile": {
+                "id": profile.get("id"),
+                "name": str(profile.get("name", "OMNIA EXCHANGE"))[:120],
+                "purpose": str(profile.get("purpose", ""))[:1_000],
+                "behavior": profile.get("behavior", {}) if isinstance(profile.get("behavior"), dict) else {},
+                "lifecycle": profile.get("lifecycle"),
+                "runtime_loading": profile.get("runtimeLoading"),
+            },
+            "skills": skills,
+            "knowledge": knowledge,
+            "execution": {"mode": "context_only", "tools_enabled": False},
+        },
+        "active_skill_ids": [item["id"] for item in skills],
     }

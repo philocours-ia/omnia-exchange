@@ -51,12 +51,12 @@ class CoreRoutingTests(unittest.TestCase):
             return httpx.Response(
                 200,
                 json={
-                    "route": {
-                        "status": "routed",
-                        "moduleId": "finance",
-                        "agentId": "omnia-exchange",
-                        "confidence": 1,
-                    }
+                    "contextVersion": "1.0",
+                    "route": {"status": "routed", "moduleId": "finance", "agentId": "omnia-exchange", "confidence": 1},
+                    "profile": {"id": "omnia-exchange", "name": "OMNIA EXCHANGE", "purpose": "Analyse crypto"},
+                    "skills": [{"id": "crypto/market-report", "status": "ready", "content": "# Bilan"}],
+                    "knowledge": ["# Connaissance produit"],
+                    "execution": {"mode": "context_only", "toolsEnabled": False},
                 },
             )
 
@@ -68,12 +68,11 @@ class CoreRoutingTests(unittest.TestCase):
                 )
 
         result = asyncio.run(run())
-        self.assertEqual(result, {
-            "module_id": "finance",
-            "agent_id": "omnia-exchange",
-            "confidence": 1,
-        })
-        self.assertEqual(seen["url"], BASE_ENV["OMNIA_CORE_RUNTIME_URL"] + "/api/v1/route")
+        self.assertEqual(result["module_id"], "finance")
+        self.assertEqual(result["agent_id"], "omnia-exchange")
+        self.assertEqual(result["active_skill_ids"], ["crypto/market-report"])
+        self.assertEqual(result["core_context"]["skills"][0]["content"], "# Bilan")
+        self.assertEqual(seen["url"], BASE_ENV["OMNIA_CORE_RUNTIME_URL"] + "/api/v1/context")
         self.assertEqual(seen["authorization"], "Bearer " + BASE_ENV["OMNIA_CORE_RUNTIME_API_KEY"])
         self.assertEqual(seen["bypass"], BASE_ENV["OMNIA_CORE_DEPLOYMENT_BYPASS_SECRET"])
         self.assertIn('"agentId":"omnia-exchange"', str(seen["payload"]))
@@ -83,7 +82,11 @@ class CoreRoutingTests(unittest.TestCase):
         async def upstream(_request: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 200,
-                json={"route": {"status": "routed", "moduleId": "finance", "agentId": "miora"}},
+                json={
+                    "route": {"status": "routed", "moduleId": "finance", "agentId": "miora"},
+                    "profile": {"id": "miora"}, "skills": [], "knowledge": [],
+                    "execution": {"mode": "context_only", "toolsEnabled": False},
+                },
             )
 
         async def run() -> None:
@@ -93,7 +96,7 @@ class CoreRoutingTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as captured:
             asyncio.run(run())
         self.assertEqual(captured.exception.status_code, 503)
-        self.assertEqual(captured.exception.detail["code"], "CORE_ROUTE_MISMATCH")
+        self.assertEqual(captured.exception.detail["code"], "CORE_CONTEXT_MISMATCH")
 
     def test_upstream_auth_or_availability_errors_are_sanitized(self) -> None:
         async def upstream(_request: httpx.Request) -> httpx.Response:
@@ -111,3 +114,26 @@ class CoreRoutingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_core_skills_are_filtered_to_ready_and_context_size_is_bounded(self) -> None:
+        async def upstream(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={
+                "route": {"status": "routed", "moduleId": "finance", "agentId": "omnia-exchange", "confidence": 1},
+                "profile": {"id": "omnia-exchange", "name": "OMNIA EXCHANGE"},
+                "skills": [
+                    {"id": "crypto/ok", "status": "ready", "content": "x" * 9000},
+                    {"id": "crypto/unreviewed", "status": "review", "content": "do not load"},
+                ],
+                "knowledge": ["k" * 13000],
+                "execution": {"mode": "context_only", "toolsEnabled": False},
+            })
+
+        async def run() -> dict[str, object] | None:
+            with patch.dict(os.environ, BASE_ENV, clear=True):
+                return await route_via_core("question", transport=httpx.MockTransport(upstream))
+
+        result = asyncio.run(run())
+        self.assertEqual(result["active_skill_ids"], ["crypto/ok"])
+        self.assertEqual(len(result["core_context"]["skills"][0]["content"]), 8000)
+        self.assertEqual(len(result["core_context"]["knowledge"][0]), 12000)
