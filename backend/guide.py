@@ -1,11 +1,8 @@
-"""OMNIA EXCHANGE visitor guide powered by Google Gemini.
+"""Unified OMNIA assistant powered by Google Gemini and CoinMarketCap.
 
-This module is intentionally separate from the market assistant in
-``backend/assistant.py``:
-
-- the guide explains OMNIA's purpose, sections and limits;
-- it has no CoinMarketCap MCP tool access; FX and price questions receive a server-fetched, read-only quote context;
-- its prompt and output budget are smaller and tuned for a public widget.
+The assistant handles platform questions, market analysis, read-only quotes,
+and the indicative 6% purchase calculator. It never places orders or collects
+payments. CoinMarketCap MCP and REST credentials stay server-side.
 
 The API key is read from ``GEMINI_API_KEY`` at request time. No credential is
 ever stored in code, sent to the browser, or written to logs.
