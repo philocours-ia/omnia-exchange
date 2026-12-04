@@ -26,10 +26,11 @@ Routes disponibles :
 - `GET /api/assets?q=bitcoin` — recherche dans la carte complète des actifs CoinMarketCap.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule, fourni par CoinMarketCap.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
-- `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
+- `GET /api/guide/status` — état d’OMNIA, du routage Gemini et des compétences CMC, sans secrets.
 - `POST /api/guide/chat` — assistant unique OMNIA en streaming Gemini (FR/MG/EN), avec CoinMarketCap MCP et le contexte de cotations serveur.
-- `GET /chat` — page dédiée du guide visiteur.
-- `GET /api/news` — contenus éditoriaux d'exemple.
+- `GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` — simulation de prix avec marge de vente de 6 %, en lecture seule.
+- `GET /api/cmc-ai/coins/latest?slug=bitcoin&sources_limit=0` — insights CMC AI, si le forfait CMC Enterprise est activé.
+- `GET /chat` — page dédiée d’OMNIA.
 - `GET /docs` — documentation interactive de l'API.
 
 ## SMS et vérification du téléphone (Infobip)
@@ -167,7 +168,7 @@ Pour consulter le frontend en local :
 2. Décompresser le dossier.
 3. Ouvrir `frontend/index.html`.
 
-La navigation, le tableau, les graphiques et le convertisseur fonctionnent en mode démo. Les appels directs aux fournisseurs depuis `file://` dépendent des règles CORS et des limites des sources ; le mode démo reste disponible en cas d'échec.
+La navigation et la présentation sont visibles hors connexion, mais les cotations et la simulation de vente requièrent le backend hébergé. Les appels directs aux fournisseurs depuis `file://` dépendent des règles CORS et des limites des sources ; le mode démo reste disponible en cas d'échec.
 
 ## Développement local du backend (facultatif)
 
