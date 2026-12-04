@@ -292,7 +292,6 @@ async def _create_session_payload(
     return {
         "agent_id": OPENAI_AGENT_ID,
         "agent": {
-            "name": "Julio",
             "model": os.getenv("JULIO_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
             "instructions": _system_instructions(),
             "tools": _agent_tools(cmc_api_key),
