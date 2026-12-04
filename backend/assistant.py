@@ -451,19 +451,24 @@ async def _relay_agent_events(
             )
         elif event_type.endswith(".turn.failed") or event_type.endswith(".turn.cancelled"):
             saw_terminal_error = True
-            error = item.get("error")
-            if not isinstance(error, dict):
-                error = item.get("data", {}).get("error") if isinstance(item.get("data"), dict) else {}
+            turn = item.get("turn") if isinstance(item.get("turn"), dict) else {}
+            data = item.get("data") if isinstance(item.get("data"), dict) else {}
+            error = (
+                item.get("error")
+                or turn.get("error")
+                or data.get("error")
+                or {}
+            )
             if not isinstance(error, dict):
                 error = {}
-            code = error.get("code") or item.get("code")
+            code = error.get("code") or item.get("code") or turn.get("code")
             error_type = error.get("type") or item.get("type")
             detail = (
                 error.get("message")
+                or turn.get("message")
                 or item.get("message")
                 or item.get("detail")
-                or item.get("data", {}).get("message") if isinstance(item.get("data"), dict) else
-                error.get("message") or item.get("message") or item.get("detail")
+                or data.get("message")
             )
             safe_detail = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", str(detail or ""))
             safe_detail = re.sub(r"(?i)sk-[A-Za-z0-9_-]{12,}", "[redacted-openai-key]", safe_detail)
@@ -481,15 +486,28 @@ async def _relay_agent_events(
                 safe_detail or "no provider detail",
                 safe_event,
             )
+            if code == "usage_limit_exceeded":
+                user_message = (
+                    "Le compte OpenAI a atteint sa limite d'utilisation ou de facturation. "
+                    "Vérifiez le plafond de dépenses, le solde et les limites du projet OpenAI, "
+                    "puis relancez la question."
+                )
+            elif code in {"rate_limit_exceeded", "insufficient_quota"}:
+                user_message = (
+                    "Le quota OpenAI est temporairement insuffisant. Vérifiez les limites "
+                    "du projet et réessayez lorsque le quota sera disponible."
+                )
+            else:
+                user_message = (
+                    "Julio n'a pas terminé cette analyse. "
+                    + (safe_detail if safe_detail else "Vérifiez les autorisations du modèle, du MCP et de l'environnement.")
+                )
             outgoing.append(
                 _sse(
                     "error",
                     {
                         "code": str(code or "JULIO_TURN_FAILED"),
-                        "message": (
-                            "Julio n'a pas terminé cette analyse. "
-                            + (safe_detail if safe_detail else "Vérifiez les autorisations du modèle, du MCP et de l'environnement.")
-                        ),
+                        "message": user_message,
                     },
                 )
             )
