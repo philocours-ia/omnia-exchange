@@ -26,10 +26,8 @@ Routes disponibles :
 - `GET /api/assets?q=bitcoin` — recherche dans la carte complète des actifs CoinMarketCap.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule, fourni par CoinMarketCap.
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
-- `GET /api/assistant/status` — état de configuration de l'assistant et du MCP CoinMarketCap, sans exposer de secrets.
-- `POST /api/assistant/chat` — conversation Google Gemini Interactions API avec CoinMarketCap MCP comme unique source MCP de données crypto.
 - `GET /api/guide/status` — état du guide visiteur, sans exposer de secrets.
-- `POST /api/guide/chat` — guide visiteur Gemini en streaming (FR/MG/EN), sans outil de marché.
+- `POST /api/guide/chat` — assistant unique OMNIA en streaming Gemini (FR/MG/EN), avec CoinMarketCap MCP et le contexte de cotations serveur.
 - `GET /chat` — page dédiée du guide visiteur.
 - `GET /api/news` — contenus éditoriaux d'exemple.
 - `GET /docs` — documentation interactive de l'API.
@@ -108,70 +106,59 @@ Les graphiques utilisent la série réelle `/v3/cryptocurrency/quotes/historical
 
 OMNIA est actuellement un portail informatif en lecture seule : il ne passe aucun ordre, ne détient aucun actif et n'a pas de paires de négociation propres. Les cours et volumes visibles sont des données mondiales CoinMarketCap, pas l'activité commerciale d'OMNIA.
 
-## Assistant conversationnel Google Gemini
+## Assistant unique OMNIA — Gemini et CoinMarketCap
 
-L'assistant est servi par FastAPI sur `POST /api/assistant/chat` et utilise l'API Interactions de Google Gemini en streaming (Server-Sent Events). Le modèle est configurable via `GEMINI_MODEL`; la clé `GEMINI_API_KEY` reste côté serveur uniquement.
+OMNIA regroupe désormais l'accueil, l'aide sur la plateforme et l'analyse des marchés dans une seule conversation servie par `POST /api/guide/chat`. Il n'y a plus de route conversationnelle Julio séparée.
 
-**CoinMarketCap MCP est l'unique serveur MCP de données crypto déclaré à Gemini.** L'endpoint officiel est `https://mcp.coinmarketcap.com/mcp`, avec l'en-tête `X-CMC-MCP-API-KEY`. Le backend ajoute ce serveur uniquement lorsque `CMC_API_KEY` est renseignée. Aucun autre serveur MCP de données crypto n'est déclaré.
+Les modèles Gemini sont sélectionnés selon la difficulté estimée :
+- Question simple : `GEMINI_MODEL_SIMPLE` (par défaut `gemini-3.5-flash-lite`).
+- Question standard : `GEMINI_MODEL`.
+- Analyse complexe : `GEMINI_MODEL_COMPLEX` (par défaut `gemini-3.8-flash`).
+Les autres modèles configurés restent utilisés en secours lorsqu'un fournisseur refuse ou interrompt une réponse. Les noms de modèles doivent être compatibles avec la clé Google configurée.
 
-L'assistant suit des workflows CMC structurés :
-- **Marché global** : métriques globales, dérivés, tendances narratives et événements macro disponibles.
-- **Analyse d'un actif** : résolution préalable de l'identité via la recherche CMC, puis cotations, informations, métriques de détenteurs, analyse technique et actualités selon la demande.
-- **Explication d'un mouvement** : comparaison avec le marché global, le secteur, les actualités datées et les données disponibles ; les limites et données manquantes sont signalées.
-- **Recherche documentaire** : consultation des contenus publiés par le projet crypto lorsqu'ils sont disponibles dans CMC.
+Les huit familles de compétences CMC intégrées aux instructions d'OMNIA sont `cmc-mcp`, `market-report`, `crypto-research`, `cmc-x402`, `cmc-api-crypto`, `cmc-api-dex`, `cmc-api-exchange` et `cmc-api-market`. L'accès effectif aux outils dépend des droits du compte CMC et de la disponibilité du MCP.
 
-Le catalogue précis d'outils dépend de la version du serveur CMC et des droits du compte. L'assistant ne suppose jamais qu'une métrique non retournée existe. L'API publique utilise CoinMarketCap REST ; l'assistant utilise séparément CoinMarketCap MCP. Aucun fournisseur crypto secondaire n'est utilisé.
+### Données et analyse CMC AI
 
-Variables Vercel :
-- `GEMINI_API_KEY` — clé Gemini, type Sensitive, côté serveur.
-- `GEMINI_MODEL` — modèle Gemini principal.
-- `GEMINI_FALLBACK_MODELS` — modèles de secours séparés par des virgules ; valeur par défaut : `gemini-3.8-flash,gemini-3.5-flash-lite`.
-- `CMC_API_KEY` — clé CoinMarketCap, type Sensitive ; active les appels REST et CoinMarketCap MCP.
-- `CMC_API_HOST` — hôte REST HTTPS CoinMarketCap.
-- `CMC_API_PLAN` — profondeur historique correspondant au forfait réellement souscrit.
-- `CMC_MCP_URL` — endpoint MCP CoinMarketCap (valeur par défaut ci-dessus).
+- Les cours, métriques et le catalogue publics restent fournis par CoinMarketCap REST.
+- CoinMarketCap MCP est configuré côté serveur pour les analyses de conversation.
+- `GET /api/cmc-ai/coins/latest?slug=bitcoin&sources_limit=0` expose les insights CMC AI par actif. `sources_limit` accepte 0 à 100 ; le champ `citation_line` se fonde sur `sources_count` et `sources_truncated`, jamais uniquement sur la longueur de `sources[]`.
+- Selon la documentation CMC actuelle, les endpoints CMC AI par actif sont réservés au forfait Enterprise. Le serveur renvoie un état explicite de restriction si le forfait déclaré n'est pas Enterprise ; aucun texte AI n'est inventé.
+- Pour les probabilités de marchés de prédiction, OMNIA renvoie vers https://coinmarketcap.com/prediction-markets/ et ne transforme pas un sentiment ou un insight éditorial en probabilité.
 
-Les appels Gemini utilisent `store: false`. L'historique récent est renvoyé comme contexte éphémère depuis le navigateur ; recharger la page efface cet historique local. Les réponses restent informatives : aucun ordre, dépôt, retrait, transfert ou service de garde n'est exposé.
+### Cours et simulation de vente
 
-Référentiel d'implémentation : [docs/CMC_AGENT_CONTEXT.md](docs/CMC_AGENT_CONTEXT.md). La documentation officielle CMC reste la référence pour les outils, les quotas, la couverture et les droits du forfait.
+OMNIA récupère le taux USD/MGA de référence par Frankfurter, en demandant BFM en priorité. Le taux est daté et peut différer d'un cours bancaire instantané. Les données crypto sont fournies par CoinMarketCap.
 
-## Guide visiteur (chatbot)
+Google Finance peut être ouvert comme site de référence externe. OMNIA ne scrape pas, ne copie pas et ne redistribue pas automatiquement ses données : les conditions de Google Finance interdisent notamment leur retraitement ou leur redistribution commerciale sans accord écrit préalable.
 
-Le guide visiteur est distinct de l'assistant de marché : il explique les objectifs, le fonctionnement, les sections et les limites d'OMNIA EXCHANGE. Il n'utilise aucun outil MCP, ne fournit pas de cotation en direct et ne remplace pas l'assistant de marché.
+`GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` calcule une simulation indicative :
+- valeur de référence en MGA ;
+- marge de vente OMNIA de 6 % ;
+- total indicatif à prévoir ;
+- quantité théorique de l'actif sélectionné, lorsque son cours CMC est disponible.
 
-- `GET /api/guide/status` — état de configuration du guide, sans secret.
-- `POST /api/guide/chat` — réponse Gemini en streaming SSE (`delta`, `done`, `error`). Message limité à 800 caractères, historique à 6 messages, 400 jetons de sortie.
-- `GET /chat` — page dédiée. La bulle est injectée par `frontend/guide-widget.js` sur les pages qui chargent ce script (`frontend/index.html` et `frontend/chat.html`).
+Cette simulation ne crée aucun ordre, ne réserve aucun stock, ne recueille aucune preuve de paiement et ne déclenche aucun transfert.
 
-Le modèle détecte automatiquement le français, le malagasy ou l'anglais et répond dans la langue du visiteur. Les faits utilisés par le prompt sont centralisés dans `backend/guide_knowledge.py` ; les consignes interdisent d'inventer, de révéler un secret et de donner un conseil financier.
+### Limites transactionnelles actuelles
+
+OMNIA reste un portail de consultation en lecture seule. Les comptes clients, achats/ventes exécutables, paiements Mvola, vérification de reçus côté client, retraits crypto, portefeuilles, soldes détenus, transactions pending, notifications de solde et rapports hebdomadaires ne sont pas activés. La fiche OMNIA les signale comme indisponibles plutôt que d'afficher de faux soldes ou de fausses transactions.
+
+Le guide ne collecte pas de numéros Mvola, de noms de titulaires ou de preuves de paiement dans le chat et ne donne aucune instruction de transfert. Les analyses de marché sont générales et pédagogiques ; elles ne sont pas des recommandations financières personnalisées.
 
 ### Variables d'environnement
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `GEMINI_API_KEY` | Obligatoire pour activer le guide. Variable **Sensitive** côté serveur. | aucune |
-| `GEMINI_MODEL` | Identifiant du modèle Gemini du guide visiteur, autorisé pour votre clé. Obligatoire : aucun modèle par défaut n'est supposé. | aucune |
-
-Aucune clé n'est présente dans le dépôt ni dans `frontend/`. `.env` est ignoré par Git ; `.env.example` ne contient que des emplacements vides. Si `GEMINI_API_KEY` ou `GEMINI_MODEL` manque, `POST /api/guide/chat` renvoie **503 `GUIDE_NOT_CONFIGURED`** avec le nom de la variable à renseigner.
-
-### Lancement local
-
-~~~bash
-cp .env.example .env
-# renseigner GEMINI_API_KEY et GEMINI_MODEL dans .env, sans jamais les commiter
-python -m venv .venv
-source .venv/bin/activate        # Windows : .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn backend.main:app --reload
-~~~
-
-Ouvrir `http://127.0.0.1:8000/` (bulle) et `http://127.0.0.1:8000/chat` (page dédiée). Sans clé, `/api/guide/status` renvoie `available: false` et `POST /api/guide/chat` renvoie `503` avec le code `GUIDE_NOT_CONFIGURED` : c'est le chemin d'erreur attendu.
-
-### Déploiement Vercel
-
-Ajouter `GEMINI_API_KEY` dans Vercel → Project → Settings → Environment Variables, en **Sensitive**, pour Preview et Production, puis redéployer. La configuration Vercel reste l'entrée `[tool.vercel]` de `pyproject.toml` ; il n'y a pas de `vercel.json` ni de build frontend séparé. Les fichiers statiques sont servis par FastAPI.
-
-Le garde-fou intégré est volontairement simple : 8 requêtes par minute et par instance, 800 caractères par message, 6 messages d'historique et 400 jetons de sortie. Comme Vercel peut faire évoluer plusieurs instances, une limite globale doit être ajoutée au niveau du pare-feu/WAF pour une exposition publique importante.
+| `GEMINI_API_KEY` | Clé Google Gemini, côté serveur. | aucune |
+| `GEMINI_MODEL` | Modèle standard Gemini. | obligatoire |
+| `GEMINI_MODEL_SIMPLE` | Modèle privilégié pour les demandes simples. | `gemini-3.5-flash-lite` |
+| `GEMINI_MODEL_COMPLEX` | Modèle privilégié pour les analyses complexes. | `gemini-3.8-flash` |
+| `GEMINI_FALLBACK_MODELS` | Modèles de secours séparés par des virgules. | modèles de secours du projet |
+| `CMC_API_KEY` | Clé CoinMarketCap, utilisée côté serveur REST et MCP. | aucune |
+| `CMC_API_PLAN` | Plan CMC réel ; conditionne notamment l'accès à l'historique et à CMC AI. | `basic` |
+| `CMC_API_HOST` | Hôte REST HTTPS CoinMarketCap. | `https://pro-api.coinmarketcap.com` |
+| `CMC_MCP_URL` | Endpoint MCP CoinMarketCap. | `https://mcp.coinmarketcap.com/mcp` |
 
 ## Ouvrir le prototype sans Python
 
