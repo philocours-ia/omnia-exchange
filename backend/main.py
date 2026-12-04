@@ -79,32 +79,6 @@ ASSET_STYLES: dict[str, dict[str, str]] = {
     "ADA": {"color": "#3b82f6", "icon": "₳"},
 }
 
-NEWS_EXAMPLES: list[dict[str, str]] = [
-    {
-        "category": "PÉDAGOGIE",
-        "title": "Comprendre la volatilité avant de lire un graphique",
-        "summary": "Un repère pédagogique pour distinguer variation de prix, risque et horizon d'observation.",
-        "source": "Rédaction OMNIA · exemple",
-        "date": "Article de démonstration",
-        "tag": "ÉDUCATION",
-    },
-    {
-        "category": "ÉCONOMIE MALGACHE",
-        "title": "Pourquoi le taux USD/MGA doit être daté et sourcé",
-        "summary": "Les cours de référence, les taux indicatifs et les prix réellement proposés ne sont pas interchangeables.",
-        "source": "Rédaction OMNIA · exemple",
-        "date": "Article de démonstration",
-        "tag": "MADAGASCAR",
-    },
-    {
-        "category": "SÉCURITÉ",
-        "title": "Les bons réflexes face aux faux supports et aux liens suspects",
-        "summary": "Vérifier le domaine, ne jamais partager ses codes et contacter le support par les canaux officiels.",
-        "source": "Rédaction OMNIA · exemple",
-        "date": "Article de démonstration",
-        "tag": "PROTECTION",
-    },
-]
 
 app = FastAPI(
     title="OMNIA EXCHANGE API",
@@ -345,17 +319,6 @@ async def market(response: Response) -> dict[str, Any]:
         _market_cache = payload
         _market_cache_expires_at = time.monotonic() + MARKET_CACHE_TTL_SECONDS
         return payload
-
-
-@app.get("/api/news")
-async def news() -> dict[str, Any]:
-    """Editorial placeholders, explicitly marked as examples until sourced."""
-    return {
-        "demo": True,
-        "source": "CONTENUS ÉDITORIAUX D'EXEMPLE",
-        "updated_at": utc_now(),
-        "articles": NEWS_EXAMPLES,
-    }
 
 
 app.include_router(history_router)
