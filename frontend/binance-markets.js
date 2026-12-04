@@ -16,7 +16,10 @@
     reconnectTimer: null,
     reconnectAttempt: 0,
     loading: false,
-    search: ""
+    search: "",
+    stableQuoteMGA: null,
+    fxDate: null,
+    fxProvider: null
   };
 
   const number = (value) => {
@@ -29,6 +32,17 @@
     if (n === null) return "—";
     const digits = n >= 1000 ? 2 : n >= 1 ? 4 : n >= 0.01 ? 6 : 9;
     return n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  }
+
+  function formatMGA(value) {
+    const n = number(value);
+    if (n === null) return "—";
+    return "≈ " + new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 2 }).format(n) + " Ar";
+  }
+
+  function localMGA(item) {
+    if (!item || !["USDT", "USDC"].includes(item.quote_asset) || state.stableQuoteMGA === null) return "—";
+    return formatMGA(item.last_price * state.stableQuoteMGA);
   }
 
   function compact(value) {
@@ -106,7 +120,7 @@
         item.base_asset.toLowerCase().includes(query);
     });
     if (!filtered.length) {
-      body.innerHTML = '<tr><td colspan="6" class="binance-empty">Aucune paire ne correspond à cette recherche.</td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="binance-empty">Aucune paire ne correspond à cette recherche.</td></tr>';
       return;
     }
     body.innerHTML = filtered.map((item) => {
@@ -114,12 +128,13 @@
       return '<tr class="binance-market-row' + selected + '" data-symbol="' + escape(item.symbol) + '" tabindex="0" role="button" aria-label="Afficher ' + escape(item.symbol) + '">' +
         '<td><div class="binance-pair"><span class="binance-pair-icon">' + escape(item.base_asset.slice(0, 1)) + '</span><span><strong>' + escape(item.base_asset) + '</strong><small>/' + escape(item.quote_asset) + '</small></span></div></td>' +
         '<td class="binance-price-cell">' + price(item.last_price) + '</td>' +
+        '<td class="binance-mga-cell">' + localMGA(item) + '</td>' +
         '<td class="' + signedClass(item.price_change_percent) + ' binance-change-cell">' + pct(item.price_change_percent) + '</td>' +
         '<td>' + price(item.high_price) + '</td><td>' + price(item.low_price) + '</td>' +
         '<td>' + compact(item.quote_volume) + ' ' + escape(item.quote_asset) + '</td></tr>';
     }).join("");
     const summary = $("binanceTableSummary");
-    if (summary) summary.textContent = filtered.length + " paire(s) affichée(s) · classement par volume 24 h";
+    if (summary) summary.textContent = filtered.length + " paire(s) affichée(s) · volume 24 h · équivalent MGA indicatif via CMC / BFM";
   }
 
   function renderSelectedHeader(item) {
@@ -127,6 +142,8 @@
     $("binanceSelectedPair").textContent = item.base_asset + " / " + item.quote_asset;
     $("binanceSelectedSymbol").textContent = item.symbol;
     $("binanceSelectedPrice").textContent = price(item.last_price) + " " + item.quote_asset;
+    const localPrice = $("binanceSelectedPriceMGA");
+    if (localPrice) localPrice.textContent = "Équivalent en ariary : " + localMGA(item) + (state.fxDate ? " · référence " + state.fxDate + " (" + (state.fxProvider || "BFM") + ")" : " · conversion CMC / BFM");
     const change = $("binanceSelectedChange");
     change.textContent = pct(item.price_change_percent) + " · 24 h";
     change.className = "binance-selected-change " + signedClass(item.price_change_percent);
@@ -167,13 +184,14 @@
     if (row) {
       const cells = row.children;
       if (cells[1]) cells[1].textContent = price(item.last_price);
-      if (cells[2]) {
-        cells[2].textContent = pct(item.price_change_percent);
-        cells[2].className = "binance-change-cell " + signedClass(item.price_change_percent);
+      if (cells[2]) cells[2].textContent = localMGA(item);
+      if (cells[3]) {
+        cells[3].textContent = pct(item.price_change_percent);
+        cells[3].className = "binance-change-cell " + signedClass(item.price_change_percent);
       }
-      if (cells[3]) cells[3].textContent = price(item.high_price);
-      if (cells[4]) cells[4].textContent = price(item.low_price);
-      if (cells[5]) cells[5].textContent = compact(item.quote_volume) + " " + item.quote_asset;
+      if (cells[4]) cells[4].textContent = price(item.high_price);
+      if (cells[5]) cells[5].textContent = price(item.low_price);
+      if (cells[6]) cells[6].textContent = compact(item.quote_volume) + " " + item.quote_asset;
     }
     if (symbol === state.selected) renderSelectedHeader(item);
   }
@@ -379,6 +397,21 @@
         throw new Error("La réponse ne correspond pas aux marchés Binance Spot.");
       }
       state.markets = payload.markets;
+      try {
+        const globalMarket = await getJson("/api/market");
+        if (globalMarket && globalMarket.provider === "CoinMarketCap" && Array.isArray(globalMarket.assets)) {
+          const stable = globalMarket.assets.find((asset) => asset.symbol === state.quoteAsset && asset.price_mga != null);
+          state.stableQuoteMGA = stable ? number(stable.price_mga) : null;
+          state.fxDate = globalMarket.fxDate || null;
+          state.fxProvider = globalMarket.fxProvider || null;
+        } else {
+          state.stableQuoteMGA = null;
+        }
+      } catch (_) {
+        state.stableQuoteMGA = null;
+        state.fxDate = null;
+        state.fxProvider = null;
+      }
       const selectedExists = state.markets.some((item) => item.symbol === state.selected);
       if (!preserveSelection || !selectedExists) {
         const preferred = state.markets.find((item) => item.symbol === "BTCUSDT") || state.markets[0];
@@ -397,7 +430,7 @@
       }
     } catch (error) {
       if (!state.markets.length) {
-        $("binanceMarketRows").innerHTML = '<tr><td colspan="6" class="binance-empty">' + escape(error.message || "Marchés Binance indisponibles.") + '</td></tr>';
+        $("binanceMarketRows").innerHTML = '<tr><td colspan="7" class="binance-empty">' + escape(error.message || "Marchés Binance indisponibles.") + '</td></tr>';
         setConnectionStatus("error", "Marchés Binance indisponibles");
       } else {
         setConnectionStatus("snapshot", "Dernier instantané conservé · actualisation échouée");

@@ -102,3 +102,6 @@
   .binance-book-trades { grid-template-columns: 1fr; }
   .binance-depth-columns { gap: 9px; }
 }
+
+.binance-mga-cell { color: #c6b38a; font-size: 10px; white-space: nowrap; }
+.binance-selected-price-mga { display: block; margin-top: 5px; color: #c8b48a; font-size: 11px; font-weight: 650; }

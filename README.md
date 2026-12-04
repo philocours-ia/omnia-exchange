@@ -20,7 +20,7 @@ La configuration est stockée dans `pyproject.toml`. Vercel exécute FastAPI cô
 Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
-- `GET /api/market/status` — état de configuration du fournisseur crypto unique CoinMarketCap, sans exposer de clé.
+- `GET /api/market/status` — état de configuration de CoinMarketCap pour le marché crypto mondial, sans exposer de clé.
 - `GET /api/market` — aperçu dynamique des actifs les mieux classés par CoinMarketCap.
 - `GET /api/binance/markets?quote_asset=USDT&limit=40` — paires actives Spot Binance classées par volume 24 h.
 - `GET /api/binance/klines?symbol=BTCUSDT&interval=1h&limit=120` — chandeliers Spot OHLCV.

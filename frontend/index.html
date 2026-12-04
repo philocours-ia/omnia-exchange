@@ -159,7 +159,7 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> MARCHÉS DE NÉGOCIATION</div>
           <h2>Binance Spot <span class="text-red">en direct.</span></h2>
-          <p class="section-subtitle">Paires réellement cotées sur Binance Spot, classées par volume. Les cours et statistiques ci-dessous décrivent exclusivement le marché Binance, pas les prix mondiaux ni les opérations d'OMNIA.</p>
+          <p class="section-subtitle">Paires réellement cotées sur Binance Spot, classées par volume. Les cours et statistiques décrivent ce marché; l'équivalent en ariary est indicatif et calculé à partir de la référence stablecoin CoinMarketCap et du taux USD/MGA BFM.</p>
           <span class="binance-heading-badge">DONNÉES PUBLIQUES · SANS CLÉ API · LECTURE SEULE</span>
         </div>
         <div>
@@ -189,8 +189,8 @@
           </div>
           <div class="binance-table-scroll">
             <table class="binance-table">
-              <thead><tr><th>Paire</th><th>Dernier prix</th><th>Variation 24 h</th><th>Plus haut</th><th>Plus bas</th><th>Volume 24 h</th></tr></thead>
-              <tbody id="binanceMarketRows"><tr><td colspan="6" class="binance-empty">Chargement des marchés Binance Spot…</td></tr></tbody>
+              <thead><tr><th>Paire</th><th>Dernier prix</th><th>Équiv. indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut</th><th>Plus bas</th><th>Volume 24 h</th></tr></thead>
+              <tbody id="binanceMarketRows"><tr><td colspan="7" class="binance-empty">Chargement des marchés Binance Spot…</td></tr></tbody>
             </table>
           </div>
           <div class="binance-market-footer">
@@ -205,6 +205,7 @@
           </div>
           <div class="binance-selected-main">
             <strong class="binance-selected-price" id="binanceSelectedPrice">—</strong>
+            <small class="binance-selected-price-mga" id="binanceSelectedPriceMGA">Équivalent en ariary : —</small>
             <span class="binance-selected-change neutral" id="binanceSelectedChange">— · 24 h</span>
           </div>
           <div class="binance-selected-stats">
@@ -242,7 +243,7 @@
       </div>
       <div class="binance-source-note">
         Source : <a href="https://github.com/binance/binance-spot-api-docs" target="_blank" rel="noopener noreferrer">documentation officielle Binance Spot</a>.
-        Les tableaux de marché et le graphique utilisent le flux public Binance. Le carnet et les dernières transactions sont des instantanés rechargés lors du choix d'une paire. Cette rubrique ne crée aucun ordre et ne représente aucun volume d'activité propre à OMNIA.
+        Les tableaux de marché et le graphique utilisent le flux public Binance. Les équivalents MGA des paires USDT/USDC utilisent la valeur stablecoin CoinMarketCap, convertie avec le taux USD/MGA de référence BFM; ils restent indicatifs. Le carnet et les dernières transactions sont des instantanés rechargés lors du choix d'une paire. Cette rubrique ne crée aucun ordre et ne représente aucun volume d'activité propre à OMNIA.
       </div>
     </section>
 
