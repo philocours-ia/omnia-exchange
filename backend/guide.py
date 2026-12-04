@@ -622,6 +622,26 @@ def _append_google_finance_links(answer: str, message: str) -> str:
     return answer.rstrip() + "\n\nVérification indépendante sur Google Finance :\n" + "\n".join(missing)
 
 
+def _market_data_fallback_answer(market_context: str, message: str) -> str:
+    """Provide factual sourced quotes when Gemini is unavailable or rate-limited."""
+    if not market_context.strip():
+        return ""
+    facts = [
+        line.strip()
+        for line in market_context.splitlines()
+        if line.strip()
+        and not line.startswith("CONTEXTE DE COTATION")
+    ]
+    if not facts:
+        return ""
+    answer = (
+        "Le service de rédaction IA est momentanément indisponible. "
+        "Voici néanmoins les données de marché récupérées directement auprès des fournisseurs :\n"
+        + "\n".join(facts)
+    )
+    return _append_google_finance_links(answer, message)
+
+
 def _system_prompt(*, conversation_started: bool = False) -> str:
     """Build guide instructions with explicit one-time greeting behavior."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -891,6 +911,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
             or request.headers.get("x-request-id")
             or "unavailable"
         )
+        market_context = ""
         try:
             conversation_started = any(
                 entry.role == "assistant" for entry in body.history
@@ -930,6 +951,21 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
                 request_ref,
                 status_code=exc.status_code,
             )
+            fallback_answer = _market_data_fallback_answer(market_context, clean_message)
+            if fallback_answer:
+                for offset in range(0, len(fallback_answer), 120):
+                    yield _sse("delta", {"delta": fallback_answer[offset:offset + 120]})
+                yield _sse(
+                    "done",
+                    {
+                        "model": "market-data-direct",
+                        "fallback_used": True,
+                        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        "conversation_storage": "disabled",
+                        "language_detection": "automatic",
+                    },
+                )
+                return
             yield _sse(
                 "error",
                 {
