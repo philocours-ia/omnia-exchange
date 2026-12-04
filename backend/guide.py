@@ -366,6 +366,8 @@ GUIDE_FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 GUIDE_FX_TTL_SECONDS = 6 * 60 * 60
 GUIDE_CRYPTO_TTL_SECONDS = 30
 GUIDE_MARKET_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+CMC_MCP_URL = "https://mcp.coinmarketcap.com/mcp"
+CMC_MCP_TOOLS = ["search_cryptos", "get_crypto_quotes_latest", "get_crypto_info", "get_crypto_metrics", "get_crypto_technical_analysis", "get_crypto_latest_news", "search_crypto_info", "get_global_metrics_latest", "get_global_crypto_derivatives_metrics", "get_crypto_marketcap_technical_analysis", "trending_crypto_narratives", "get_upcoming_macro_events"]
 
 _GUIDE_FX_CACHE: tuple[float, dict[str, Any] | None] | None = None
 _GUIDE_CRYPTO_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
