@@ -7,7 +7,8 @@
   <meta name="description" content="OMNIA EXCHANGE — aperçu d'un portail de marchés numériques pensé pour Madagascar.">
   <title>OMNIA EXCHANGE — Le marché numérique, en Ariary</title>
   <link rel="stylesheet" href="./styles.css">
-  <script src="./market-data.js" defer></script>
+  <link rel="stylesheet" href="./binance-markets.css">
+  <script src="./binance-markets.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
@@ -35,7 +36,7 @@
     </button>
 
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
-      <a class="active" href="#markets">Marchés</a>
+      <a class="active" href="#spot-markets">Marchés Spot</a>
       <a href="#history">Historique</a>
       <a href="#exchange-info">OMNIA</a>
       <a href="#assistant">Assistant IA</a>
@@ -57,7 +58,7 @@
         <h1>Le marché numérique.<br><span class="headline-accent">L'âme de Madagascar.</span></h1>
         <p class="hero-description">Explorez les actifs numériques, suivez les mouvements du marché et gardez un œil sur l'économie — avec l'ariary au premier plan.</p>
         <div class="hero-actions">
-          <a class="button button-primary button-large" href="#markets">Explorer les marchés <span>↗</span></a>
+          <a class="button button-primary button-large" href="#spot-markets">Explorer les marchés <span>↗</span></a>
           <a class="button button-outline button-large" href="#about">Découvrir OMNIA</a>
         </div>
         <div class="hero-trust">
@@ -81,72 +82,101 @@
       </div>
     </section>
 
-    <section class="ticker-section" aria-label="Cours publics indicatifs">
-      <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong id="tickerMode">CHARGEMENT</strong></div>
-      <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des cours CoinMarketCap…</span></div>
-    </section>
-
-    <section class="section shell" id="markets">
+    <section class="section shell binance-section" id="spot-markets">
       <div class="section-heading">
         <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> VUE DU MARCHÉ</div>
-          <h2>Les actifs <span class="text-red">à suivre.</span></h2>
-          <p class="section-subtitle">Toutes les cryptomonnaies actives répertoriées par notre fournisseur de données de marché, y compris celles sans cours disponible. Parcourez le catalogue par pages ou recherchez un actif par nom et symbole.</p>
+          <div class="eyebrow"><span class="eyebrow-line"></span> MARCHÉS DE NÉGOCIATION</div>
+          <h2>Binance Spot <span class="text-red">en direct.</span></h2>
+          <p class="section-subtitle">Paires réellement cotées sur Binance Spot, classées par volume. Les prix affichés sont ceux de Binance; aucune paire de négociation propre à OMNIA n'est activée.</p>
+          <span class="binance-heading-badge">DONNÉES PUBLIQUES · SANS CLÉ API · LECTURE SEULE</span>
         </div>
-        <div class="market-meta"><span class="live-indicator demo" id="marketIndicator"></span><span id="marketStatus">Chargement des cours publics…</span><small id="marketUpdated">Horodatage en attente</small></div>
+        <div>
+          <div class="binance-connection connecting" id="binanceLiveState"><span class="binance-connection-dot"></span>Chargement des marchés Binance…</div>
+        </div>
       </div>
 
-      <div class="market-overview-grid" id="marketHighlights">
-        <article class="stat-card"><span class="skeleton"></span></article>
-        <article class="stat-card"><span class="skeleton"></span></article>
-        <article class="stat-card"><span class="skeleton"></span></article>
+      <div class="binance-overview">
+        <article class="binance-overview-card"><small>Paires affichées</small><strong id="binanceMarketCount">—</strong></article>
+        <article class="binance-overview-card"><small>Volume cumulé · 24 h</small><strong id="binanceMarketVolume">—</strong></article>
+        <article class="binance-overview-card"><small>Paires en hausse · 24 h</small><strong id="binanceMarketMovers">—</strong></article>
       </div>
 
-      <div class="market-workspace">
-        <div class="panel chart-panel">
-          <div class="panel-heading">
-            <div><span class="panel-kicker">HISTORIQUE DU MARCHÉ</span><h3>Vue du marché</h3></div>
-            <span class="period-selector">7 JOURS</span>
+      <div class="binance-workspace">
+        <div class="panel binance-market-panel">
+          <div class="binance-toolbar">
+            <div><span class="panel-kicker">BINANCE SPOT</span><h3>Marchés disponibles</h3></div>
+            <div class="binance-controls">
+              <input id="binancePairSearch" class="binance-search" type="search" placeholder="Rechercher une paire…" aria-label="Rechercher une paire Binance">
+              <select id="binanceQuoteAsset" class="binance-select" aria-label="Devise de cotation">
+                <option value="USDT" selected>USDT</option>
+                <option value="USDC">USDC</option>
+                <option value="BTC">BTC</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </div>
           </div>
-          <div class="chart-summary">
-            <div><strong id="chartAssetPrice">—</strong><span class="positive" id="chartAssetChange">—</span></div>
-            <span class="chart-demo-label">HISTORIQUE CMC EN ATTENTE</span>
+          <div class="binance-table-scroll">
+            <table class="binance-table">
+              <thead><tr><th>Paire</th><th>Dernier prix</th><th>Équiv. indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut</th><th>Plus bas</th><th>Volume 24 h</th></tr></thead>
+              <tbody id="binanceMarketRows"><tr><td colspan="7" class="binance-empty">Chargement des marchés Binance Spot…</td></tr></tbody>
+            </table>
           </div>
-          <div class="chart-container"><canvas id="marketChart" role="img" aria-label="Historique CoinMarketCap sur sept jours en USD"></canvas></div>
-          <div class="chart-axis"><span>Chargement des points historiques CoinMarketCap…</span></div>
+          <div class="binance-market-footer">
+            <span id="binanceTableSummary">Classement par volume 24 h · Binance Spot</span>
+            <button type="button" id="binanceRefresh">Actualiser ↻</button>
+          </div>
         </div>
 
-        <aside class="panel watchlist-panel">
-          <div class="panel-heading">
-            <div><span class="panel-kicker">SÉLECTION OMNIA</span><h3>À surveiller</h3></div>
-            <span class="watchlist-icon">◈</span>
+        <div class="panel binance-detail-panel">
+          <div class="binance-panel-heading">
+            <div><span class="panel-kicker">FICHE DU MARCHÉ SÉLECTIONNÉ</span><h3 id="binanceSelectedPair">BTC / USDT</h3><span class="binance-selected-symbol" id="binanceSelectedSymbol">BTCUSDT</span></div>
           </div>
-          <div class="watchlist-items" id="watchlistItems"><div class="empty-state">Préparation des actifs…</div></div>
-          <a href="#assetTable" class="text-link">Voir tous les actifs <span>→</span></a>
-        </aside>
+          <div class="binance-selected-main">
+            <strong class="binance-selected-price" id="binanceSelectedPrice">—</strong>
+            <small class="binance-selected-price-mga" id="binanceSelectedPriceMGA">Équivalent en ariary : —</small>
+            <span class="binance-selected-change neutral" id="binanceSelectedChange">— · 24 h</span>
+          </div>
+          <div class="binance-selected-stats">
+            <div><small>Plus haut · 24 h</small><strong id="binanceSelectedHigh">—</strong></div>
+            <div><small>Plus bas · 24 h</small><strong id="binanceSelectedLow">—</strong></div>
+            <div><small>Volume · 24 h</small><strong id="binanceSelectedVolume">—</strong></div>
+          </div>
+          <div class="binance-market-quotes">
+            <div><small>Meilleure offre d'achat</small><strong id="binanceBestBid">—</strong></div>
+            <div><small>Meilleure offre de vente</small><strong id="binanceBestAsk">—</strong></div>
+            <div><small>Écart acheteur / vendeur</small><strong id="binanceSpread">—</strong></div>
+          </div>
+          <div class="binance-chart-toolbar">
+            <span class="panel-kicker">GRAPHIQUE EN CHANDELIERS</span>
+            <div class="binance-intervals" role="group" aria-label="Période du graphique">
+              <button type="button" data-binance-interval="15m">15m</button>
+              <button type="button" data-binance-interval="1h" class="active">1h</button>
+              <button type="button" data-binance-interval="4h">4h</button>
+              <button type="button" data-binance-interval="1d">1j</button>
+            </div>
+          </div>
+          <div class="binance-chart-last" id="binanceCandleLast">Cours en attente</div>
+          <canvas class="binance-candle-chart" id="binanceCandleChart" role="img" aria-label="Graphique en chandeliers Binance Spot"></canvas>
+          <p class="binance-detail-caption">Historique OHLCV Binance · Le dernier chandelier peut être encore en formation.</p>
+        </div>
       </div>
 
-      <div class="panel table-panel" id="assetTable">
-        <div class="table-toolbar">
-          <div><span class="panel-kicker">CATALOGUE COMPLET COINMARKETCAP · PRIX USD ET ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
-          <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher par nom ou symbole…" aria-label="Rechercher un actif dans le catalogue"></label>
+      <div class="binance-book-trades">
+        <div class="panel binance-subpanel binance-depth-panel">
+          <div class="binance-subpanel-heading"><h3>Carnet d'ordres</h3><small id="binanceDepthStatus">Instantané de profondeur</small></div>
+          <div class="binance-depth-columns">
+            <div><div class="binance-depth-label"><span>Acheteurs</span><span>Quantité</span></div><div id="binanceBidLevels"><div class="binance-empty">Sélectionnez une paire.</div></div></div>
+            <div><div class="binance-depth-label"><span>Vendeurs</span><span>Quantité</span></div><div id="binanceAskLevels"><div class="binance-empty">Sélectionnez une paire.</div></div></div>
+          </div>
         </div>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>Actif</th><th>Prix indicatif (USD)</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
-            <tbody id="assetRows"><tr><td colspan="8" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
-          </table>
+        <div class="panel binance-subpanel binance-trades-panel">
+          <div class="binance-subpanel-heading"><h3>Dernières transactions</h3><small>Instantané public</small></div>
+          <div id="binanceTradeRows"><div class="binance-empty">Sélectionnez une paire.</div></div>
         </div>
-        <div class="asset-list-controls">
-          <span id="assetResultSummary" role="status" aria-live="polite">Chargement du catalogue…</span>
-          <nav class="asset-pagination" aria-label="Pagination du catalogue">
-            <button id="assetRefresh" type="button">Actualiser</button>
-            <button id="assetPrev" type="button" disabled>← Précédent</button>
-            <span id="assetPageLabel">Page 1</span>
-            <button id="assetNext" type="button" disabled>Suivant →</button>
-          </nav>
-        </div>
-        <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
+      </div>
+      <div class="binance-source-note">
+        Source : <a href="https://github.com/binance/binance-spot-api-docs" target="_blank" rel="noopener noreferrer">documentation officielle Binance Spot</a>.
+        Les tableaux de marché et le graphique utilisent le flux public Binance. Les équivalents MGA des paires USDT/USDC utilisent la valeur stablecoin CoinMarketCap, convertie avec le taux USD/MGA de référence BFM; ils restent indicatifs. Le carnet et les dernières transactions sont des instantanés rechargés lors du choix d'une paire. Cette rubrique ne crée aucun ordre et ne représente aucun volume d'activité propre à OMNIA.
       </div>
     </section>
 
@@ -228,19 +258,11 @@
           <article><span>NOTIFICATIONS DE SOLDES</span><strong id="exchangeBalanceNotifications">Non activées</strong><small>Aucun espace membre actif</small></article>
           <article><span>RAPPORT HEBDOMADAIRE</span><strong id="exchangeWeeklyReport">Non activé</strong><small>Pas de données de transactions à agréger</small></article>
         </div>
-        <div class="exchange-tickers">
-          <div class="exchange-tickers-heading">
-            <div><span class="panel-kicker">APERÇU DU MARCHÉ MONDIAL · COINMARKETCAP</span><h3>Principaux actifs du marché</h3></div>
-            <span id="exchangeFetchedAt">Actualisation à la consultation</span>
-          </div>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th>Actif</th><th>Prix indicatif (USD)</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
-              <tbody id="exchangeTickerRows"><tr><td colspan="7" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
-            </table>
-          </div>
+        <div class="exchange-market-source-note">
+          Les cotations consultables dans OMNIA proviennent de Binance Spot et décrivent les marchés de cette plateforme.
+          Elles ne constituent pas des paires de négociation propres à OMNIA.
         </div>
-        <p class="exchange-notice" id="exchangeNotice">Les cours et volumes affichés sont des indicateurs mondiaux fournis par notre fournisseur de données de marché. Ils ne représentent pas l'activité propre d'OMNIA.</p>
+        <p class="exchange-notice" id="exchangeNotice">OMNIA reste en mode informatif : les cours observés sur Binance Spot ne représentent pas des transactions exécutées par OMNIA.</p>
         <p class="exchange-source">OMNIA EXCHANGE · Madagascar · Devise d'affichage : ariary (MGA). Portail informatif en lecture seule.</p>
       </div>
     </section>
@@ -265,7 +287,7 @@
         <div class="converter-copy">
           <div class="eyebrow"><span class="eyebrow-line"></span> CONVERTISSEUR INDICATIF</div>
           <h2>L'ariary comme<br><span class="text-red">point de repère.</span></h2>
-          <p>Visualisez une équivalence indicative entre l'ariary et les actifs numériques, à partir des cours publics disponibles. Le mode aperçu est signalé lorsque les sources sont indisponibles.</p>
+          <p>Convertissez vos ariary en cryptomonnaies à partir du dernier prix observé sur leur paire Binance Spot. Les équivalents en ariary utilisent le taux de référence USDT/USDC et le cours de change USD/MGA daté.</p>
           <div class="converter-note"><span>✦</span> Aucun ordre d'achat ou de vente n'est transmis.</div>
         </div>
         <div class="panel converter-card">
@@ -279,11 +301,21 @@
           <label class="field-label" for="cryptoSelect">Équivalent indicatif</label>
           <div class="converter-input-wrap">
             <output id="cryptoAmount" class="conversion-output">—</output>
-            <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie">
-              <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="USDT" selected>USDT</option><option value="SOL">SOL</option><option value="BNB">BNB</option><option value="ADA">ADA</option>
-            </select>
+            <div class="converter-asset-picker">
+              <span class="converter-asset-icon">
+                <img id="cryptoSelectIcon" alt="" hidden>
+                <span id="cryptoSelectFallback" aria-hidden="true">₮</span>
+              </span>
+              <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie Binance Spot">
+                <option value="USDT" selected>USDT — Tether</option>
+                <option value="BTC">BTC — Bitcoin</option>
+                <option value="ETH">ETH — Ethereum</option>
+              </select>
+            </div>
           </div>
-          <div class="conversion-rate" id="conversionRate">En attente des cotations CoinMarketCap.</div>
+          <div class="conversion-rate" id="conversionRate">Chargement des cours Binance Spot…</div>
+          <p class="fx-source-note" id="converterSourceStatus">Prix des cryptomonnaies : Binance Spot. Référence USDT/USDC : CoinMarketCap. Taux USD/MGA : BFM via Frankfurter, daté.</p>
+          <p class="fx-source-note">Référence officielle malagasy : <a href="https://www.banky-foibe.mg/politique-monetaire-de-change" target="_blank" rel="noopener noreferrer">Banky Foiben’i Madagasikara</a>. Comparaison externe : <a href="https://www.google.com/finance/quote/USD-MGA?hl=fr" target="_blank" rel="noopener noreferrer">Google Finance · USD/MGA</a> (consultation uniquement).</p>
           <a class="button button-primary conversion-button" href="#assistant">Interroger OMNIA <span>↗</span></a>
           <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
         </div>
@@ -341,7 +373,7 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">OMNIA</a><a href="/chat">OMNIA</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+      <div class="footer-links"><a href="#spot-markets">Marchés Spot</a><a href="#history">Historique</a><a href="#assistant">OMNIA</a><a href="/chat">OMNIA</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
     </div>
     <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>

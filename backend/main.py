@@ -31,6 +31,7 @@ from backend.platform import router as platform_router
 from backend.assets import router as assets_router
 from backend.cmc_ai import router as cmc_ai_router
 from backend.quotes import router as quotes_router
+from backend.binance_spot import router as binance_spot_router
 from backend.cmc import (
     CmcConfig,
     CmcError,
@@ -246,7 +247,7 @@ async def fetch_market_payload(client: httpx.AsyncClient) -> dict[str, Any]:
 
 @app.get("/api/market/status")
 async def market_provider_status() -> dict[str, Any]:
-    """Expose safe CMC configuration status; never list a secondary crypto provider."""
+    """Expose safe CMC status for the global crypto market, separate from Binance Spot."""
     cmc = get_cmc_config()
     return {
         "available": cmc.active,
@@ -264,10 +265,12 @@ async def market_provider_status() -> dict[str, Any]:
         "provider_order": ["coinmarketcap"],
         "readiness": "configured_unverified" if cmc.active else "not_configured",
         "notice": (
-            "CoinMarketCap est le fournisseur crypto unique. Sa disponibilité réelle "
-            "est vérifiée à chaque requête ; aucune source crypto de secours n'est utilisée."
+            "CoinMarketCap fournit le marché crypto mondial, le catalogue et les historiques. "
+            "Les paires Spot Binance sont exposées séparément ; aucune source de secours "
+            "ne remplace CoinMarketCap pour le périmètre mondial."
             if cmc.active else
-            "La clé CoinMarketCap doit être configurée côté serveur."
+            "La clé CoinMarketCap doit être configurée côté serveur pour le marché crypto mondial. "
+            "Les données publiques Binance Spot disposent d'un endpoint séparé."
         ),
     }
 
@@ -327,6 +330,7 @@ app.include_router(platform_router)
 app.include_router(assets_router)
 app.include_router(cmc_ai_router)
 app.include_router(quotes_router)
+app.include_router(binance_spot_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
 app.include_router(infobip_router)
