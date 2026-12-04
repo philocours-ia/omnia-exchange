@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
+import hashlib
 import io
 import json
 import logging
@@ -82,6 +84,7 @@ _cmc_skill_zip_lock = asyncio.Lock()
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     session_id: str | None = Field(default=None, max_length=160)
+    session_token: str | None = Field(default=None, max_length=128)
     # Accepted for compatibility with older clients; Agents API sessions
     # maintain their own conversation history, so this field is not replayed.
     history: list[dict[str, Any]] = Field(default_factory=list, max_length=8)
@@ -89,6 +92,18 @@ class AssistantChatRequest(BaseModel):
 
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _session_token(session_id: str, signing_secret: str) -> str:
+    """Bind each opaque OpenAI session ID to a server-authenticated browser token."""
+    payload = f"omnia-julio-session:{session_id}".encode("utf-8")
+    return hmac.new(signing_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+def _session_token_valid(session_id: str, token: str | None, signing_secret: str) -> bool:
+    if not token or len(token) != 64:
+        return False
+    return hmac.compare_digest(token, _session_token(session_id, signing_secret))
 
 
 def _client_key(request: Request) -> str:
@@ -168,6 +183,7 @@ def _agent_tools(cmc_api_key: str) -> list[dict[str, Any]]:
     return [
         {
             "type": "web_search",
+            "mode": "live",
             "context_size": "medium",
             "allowed_domains": None,
             "location": None,
@@ -368,6 +384,7 @@ async def _relay_agent_events(
     upstream: httpx.Response,
     *,
     initial_session_id: str | None = None,
+    signing_secret: str,
 ) -> AsyncIterator[str]:
     session_id = initial_session_id
     completed = False
@@ -385,7 +402,15 @@ async def _relay_agent_events(
         session_id = item.get("session_id") or session_id
 
         if session_id:
-            outgoing.append(_sse("session", {"session_id": session_id}))
+            outgoing.append(
+                _sse(
+                    "session",
+                    {
+                        "session_id": session_id,
+                        "session_token": _session_token(session_id, signing_secret),
+                    },
+                )
+            )
 
         if event_type == "agent.session.turn.output_text.delta" or (
             "output_text" in event_type and event_type.endswith(".delta")
@@ -405,6 +430,7 @@ async def _relay_agent_events(
                     "done",
                     {
                         "session_id": session_id,
+                        "session_token": _session_token(session_id, signing_secret) if session_id else None,
                         "model": os.getenv("JULIO_MODEL", DEFAULT_MODEL),
                         "provider": "OpenAI Agents API",
                         "skills": list(CMC_SKILL_NAMES),
@@ -544,8 +570,13 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
     clean_message = body.message.strip()
     if not clean_message:
         raise HTTPException(status_code=422, detail="Votre message est vide.")
-    if body.session_id and not re.fullmatch(r"sess_[A-Za-z0-9_-]{8,150}", body.session_id):
-        raise HTTPException(status_code=422, detail="Identifiant de session Julio invalide.")
+    if body.session_id:
+        if not re.fullmatch(r"sess_[A-Za-z0-9_-]{8,150}", body.session_id):
+            raise HTTPException(status_code=422, detail="Identifiant de session Julio invalide.")
+        if not _session_token_valid(body.session_id, body.session_token, openai_api_key):
+            raise HTTPException(status_code=403, detail="Cette session Julio n'est pas autorisée depuis ce navigateur.")
+    elif body.session_token:
+        raise HTTPException(status_code=422, detail="Jeton de session Julio sans identifiant de session.")
 
     request_ref = (
         request.headers.get("x-vercel-id")
@@ -605,6 +636,7 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                         async for event in _relay_agent_events(
                             upstream,
                             initial_session_id=body.session_id,
+                            signing_secret=openai_api_key,
                         ):
                             yield event
                 else:
@@ -639,7 +671,10 @@ async def assistant_chat(body: AssistantChatRequest, request: Request) -> Stream
                             error = await _read_error(upstream)
                             yield _sse("error", error)
                             return
-                        async for event in _relay_agent_events(upstream):
+                        async for event in _relay_agent_events(
+                            upstream,
+                            signing_secret=openai_api_key,
+                        ):
                             yield event
 
         except httpx.TimeoutException:
