@@ -269,10 +269,44 @@
       return available;
     }
 
+    function renderMessageBody(node, text) {
+      const value = String(text == null ? "" : text);
+      node.replaceChildren();
+      const pattern = /https:\/\/[^\\s<>"']+/g;
+      let cursor = 0;
+      let match;
+      while ((match = pattern.exec(value)) !== null) {
+        const raw = match[0];
+        const clean = raw.replace(/[),.;!?]+$/, "");
+        const trailing = raw.slice(clean.length);
+        if (!clean) continue;
+        node.append(document.createTextNode(value.slice(cursor, match.index)));
+        try {
+          const parsed = new URL(clean);
+          if (parsed.protocol !== "https:") {
+            node.append(document.createTextNode(clean));
+          } else {
+            const link = document.createElement("a");
+            link.href = parsed.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = clean;
+            node.append(link);
+          }
+        } catch (_) {
+          node.append(document.createTextNode(clean));
+        }
+        if (trailing) node.append(document.createTextNode(trailing));
+        cursor = match.index + raw.length;
+      }
+      node.append(document.createTextNode(value.slice(cursor)));
+    }
+
     function appendMessage(role, text, pending) {
       const article = el("article", "guide-message " + (role === "user" ? "from-user" : "from-guide"));
       const labelNode = el("span", "guide-message-label", role === "user" ? TEXT.fr.you : TEXT.fr.guide);
-      const body = el("p", "", text);
+      const body = el("p", "");
+      renderMessageBody(body, text);
       article.append(labelNode, body);
       if (pending) article.classList.add("is-pending");
       messages.append(article);
@@ -366,7 +400,7 @@
         if (!answer.trim()) throw makeError("GUIDE_EMPTY_RESPONSE", "");
 
         pending.article.classList.remove("is-pending");
-        pending.body.textContent = answer;
+        renderMessageBody(pending.body, answer);
         history.push({ role: "user", content: text });
         history.push({ role: "assistant", content: answer.slice(0, 1200) });
         while (history.length > MAX_HISTORY) history.shift();
