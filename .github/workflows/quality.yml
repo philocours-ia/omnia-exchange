@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/openai-luna-streaming
+      - preproduction
   pull_request:
     branches:
       - main

@@ -210,3 +210,18 @@ Puis ouvrir http://127.0.0.1:8000.
 - Aucun secret API n'est placé dans le frontend. La clé CoinMarketCap reste dans la variable serveur Sensitive `CMC_API_KEY`.
 - Aucune clé privée, pièce d'identité ou donnée biométrique ne doit être enregistrée dans ce prototype.
 - Avant tout service financier réel, il faudra examiner le cadre légal malgache et faire auditer les composants concernés par des professionnels compétents.
+
+
+## Préproduction — liaison avec OMNIA Guide Core
+
+La branche Git `preproduction` consomme OMNIA Guide Core via `POST /api/v1/context`, depuis le backend uniquement. Le Core transmet le profil OMNIA EXCHANGE, les connaissances produit locales et les procédures au statut `ready` dont les déclencheurs correspondent à la question. Les skills `review` ou `draft` ne sont jamais chargées.
+
+Variables Vercel à portée **Preview / branche preproduction** :
+- `OMNIA_CORE_ROUTING_ENABLED=true`
+- `OMNIA_CORE_RUNTIME_URL` : URL stable du déploiement Vercel Core de préproduction.
+- `OMNIA_CORE_RUNTIME_API_KEY` : Bearer secret serveur-à-serveur.
+- `OMNIA_CORE_DEPLOYMENT_BYPASS_SECRET` : secret de bypass de la protection Vercel du Core.
+
+Le contexte Core est injecté dans le prompt système de Gemini, sans transmettre la clé CMC, la clé Gemini ou les données FX au Core. Les appels CMC et FX, le streaming et le contenu de l'interface restent gérés par Exchange. Le Core ne fait qu'apporter ses instructions validées; il n'exécute aucun outil métier ni opération financière. Les compétences de trading ajoutées récemment restent en `review` jusqu'à validation.
+
+La production conserve le chemin historique tant que ses variables Production ne sont pas activées séparément.
