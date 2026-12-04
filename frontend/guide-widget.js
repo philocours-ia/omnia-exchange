@@ -272,7 +272,7 @@
     function renderMessageBody(node, text) {
       const value = String(text == null ? "" : text);
       node.replaceChildren();
-      const pattern = /https:\/\/[^\\s<>"']+/g;
+      const pattern = /https:\/\/[^\s<>"']+/g;
       let cursor = 0;
       let match;
       while ((match = pattern.exec(value)) !== null) {
