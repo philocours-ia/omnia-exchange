@@ -36,11 +36,19 @@ async def omnia_platform_profile() -> dict[str, Any]:
         "coins": None,
         "pairs": 0,
         "trade_volume_24h_btc": None,
+        "transactions_enabled": False,
+        "pending_transactions": None,
+        "pending_transactions_status": "Non activé : aucun registre transactionnel.",
+        "managed_assets_status": "Aucun actif détenu ou administré par OMNIA.",
+        "balance_notifications_enabled": False,
+        "weekly_transaction_report_enabled": False,
+        "quote_simulation_enabled": True,
+        "platform_sell_margin_percent": 6.0,
         "tracked_assets": [],
         "source": "Informations produit OMNIA",
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": (
-            "OMNIA EXCHANGE est actuellement un prototype de consultation en lecture seule. Il ne possède aucun portefeuille ni actif propre. "
+            "OMNIA EXCHANGE est actuellement un prototype de consultation en lecture seule. Le simulateur de cours utilise une marge indicative de 6 %, mais ne crée aucun ordre. Les transactions en attente, les soldes clients, les notifications de soldes et les rapports de transactions ne sont pas activés. OMNIA ne possède aucun portefeuille ni actif propre. "
             "Les cours et volumes présentés dans le tableau ci-dessous sont des données "
             "mondiales fournies par CoinMarketCap, et non des transactions ou volumes propres à OMNIA. "
             "OMNIA n'exécute aucun ordre et ne détient aucun actif."
