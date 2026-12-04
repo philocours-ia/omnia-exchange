@@ -452,20 +452,34 @@ async def _relay_agent_events(
         elif event_type.endswith(".turn.failed") or event_type.endswith(".turn.cancelled"):
             saw_terminal_error = True
             error = item.get("error")
-            code = error.get("code") if isinstance(error, dict) else None
-            error_type = error.get("type") if isinstance(error, dict) else None
-            detail = error.get("message") if isinstance(error, dict) else None
+            if not isinstance(error, dict):
+                error = item.get("data", {}).get("error") if isinstance(item.get("data"), dict) else {}
+            if not isinstance(error, dict):
+                error = {}
+            code = error.get("code") or item.get("code")
+            error_type = error.get("type") or item.get("type")
+            detail = (
+                error.get("message")
+                or item.get("message")
+                or item.get("detail")
+                or item.get("data", {}).get("message") if isinstance(item.get("data"), dict) else
+                error.get("message") or item.get("message") or item.get("detail")
+            )
             safe_detail = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", str(detail or ""))
             safe_detail = re.sub(r"(?i)sk-[A-Za-z0-9_-]{12,}", "[redacted-openai-key]", safe_detail)
             safe_detail = re.sub(r"(?i)AIza[0-9A-Za-z_-]{20,}", "[redacted-google-key]", safe_detail)
-            safe_detail = " ".join(safe_detail.split())[:500]
+            safe_detail = " ".join(safe_detail.split())[:700]
+            safe_event = json.dumps(item, ensure_ascii=False, default=str)
+            safe_event = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [redacted]", safe_event)
+            safe_event = re.sub(r"(?i)sk-[A-Za-z0-9_-]{12,}", "[redacted-openai-key]", safe_event)
+            safe_event = re.sub(r"(?i)AIza[0-9A-Za-z_-]{20,}", "[redacted-google-key]", safe_event)[:1400]
             logger.warning(
-                "Julio turn terminal status=%s code=%s type=%s detail=%s request_agent=%s",
+                "Julio turn terminal status=%s code=%s type=%s detail=%s payload=%s",
                 event_type,
                 str(code or "unknown")[:100],
                 str(error_type or "unknown")[:100],
                 safe_detail or "no provider detail",
-                str(item.get("agent_id") or "unknown")[:100],
+                safe_event,
             )
             outgoing.append(
                 _sse(
