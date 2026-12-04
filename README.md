@@ -21,8 +21,9 @@ Routes disponibles :
 - `GET /` — page d'accueil.
 - `GET /api/health` — état de l'API.
 - `GET /api/market/status` — état de configuration de CoinMarketCap pour le marché crypto mondial, sans exposer de clé.
-- `GET /api/market` — aperçu dynamique des actifs les mieux classés par CoinMarketCap.
+- `GET /api/market` — références USDT/USDC en ariary via CoinMarketCap et le taux USD/MGA BFM; aucun catalogue mondial n'est désormais affiché sur l'accueil.
 - `GET /api/binance/markets?quote_asset=USDT&limit=40` — paires actives Spot Binance classées par volume 24 h.
+- `GET /api/binance/converter-assets` — actifs distincts des paires Binance USDT/USDC, derniers prix et icônes.
 - `GET /api/binance/klines?symbol=BTCUSDT&interval=1h&limit=120` — chandeliers Spot OHLCV.
 - `GET /api/binance/depth?symbol=BTCUSDT&limit=10` — instantané du carnet d'ordres.
 - `GET /api/binance/trades?symbol=BTCUSDT&limit=20` — dernières transactions publiques.
@@ -75,7 +76,7 @@ Variables Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEI
 
 ## Données de marché
 
-OMNIA EXCHANGE utilise **CoinMarketCap pour le marché crypto mondial** (cotations de référence, catalogue, recherche et historiques) et **Binance Spot pour les données propres à ses paires de négociation**. Les deux périmètres restent explicitement séparés. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
+OMNIA EXCHANGE affiche désormais **Binance Spot comme source des prix des cryptomonnaies**. Le catalogue complet CoinMarketCap n'est plus affiché sur l'accueil. CoinMarketCap reste utilisé comme référence de valorisation des stablecoins USDT/USDC et pour les instantanés historiques.
 
 Routes publiques :
 - `GET /api/market` — principaux actifs classés par marché, cotations CoinMarketCap.
@@ -124,9 +125,14 @@ Les marchés de négociation Spot sont séparés du classement mondial CoinMarke
 
 Les flux Binance sont strictement consultatifs. Aucun endpoint de compte, signature, ordre, dépôt, retrait ou portefeuille n'est exposé. Les cours Binance décrivent les paires Binance et ne doivent pas être présentés comme des prix mondiaux ou comme les prix exécutables d'OMNIA.
 
+### Icônes de cryptomonnaies
+
+Les actifs Binance Spot affichent les icônes de [spothq/cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons), licence CC0-1.0. Pour les symboles non présents dans le jeu d'icônes, OMNIA affiche un identifiant visuel de remplacement.
+
 ## Sources de référence des cours de change
 
-- **CoinMarketCap** reste la référence des cours crypto mondiaux, du classement, du catalogue et des historiques crypto. Les conversions crypto affichées en ariary utilisent séparément le taux USD/MGA de référence.
+- **Binance Spot** fournit les derniers prix utilisés par le tableau des marchés et le convertisseur. Pour un actif coté en USDT ou USDC, le calcul MGA multiplie le dernier prix Binance par la valeur MGA du stablecoin de cotation.
+- **CoinMarketCap** fournit la référence USD de USDT/USDC; elle est convertie en MGA avec le taux USD/MGA BFM daté. CoinMarketCap n'est plus affiché comme catalogue de prix sur l'accueil.
 - **Banky Foiben'i Madagasikara (BFM)** est la source officielle du taux de référence malagasy. OMNIA interroge actuellement ce taux via Frankfurter avec le fournisseur BFM, et conserve le taux de référence daté dans les réponses.
 - **Google Finance** peut être consulté comme comparateur public USD/MGA : [USD/MGA sur Google Finance](https://www.google.com/finance/quote/USD-MGA?hl=fr). Ce n'est pas l'autorité officielle malagasy et Google précise qu'il ne garantit pas l'exactitude des conversions. Nous ouvrons sa page de consultation sans scraper ni redistribuer ses données.
 - Le taux de change hebdomadaire de la Douane malagasy peut être consulté séparément sur [le portail officiel des Douanes](https://www.douanes.gov.mg/cours-de-change/). Il est calculé sur la base des taux transmis par la Banque centrale durant la semaine précédente; il n'est pas nécessairement identique au cours instantané de Google Finance.

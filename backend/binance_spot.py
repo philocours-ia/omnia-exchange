@@ -26,6 +26,25 @@ DETAIL_CACHE_TTL = 5
 ALLOWED_QUOTE_ASSETS = {"USDT", "USDC", "FDUSD", "BTC", "BNB", "EUR", "TRY"}
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9]{5,25}$")
 INTERVALS = {"1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"}
+ICON_BASE_URL = "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color"
+ASSET_NAMES = {
+    "BTC": "Bitcoin", "ETH": "Ethereum", "USDT": "Tether", "USDC": "USD Coin",
+    "BNB": "BNB", "XRP": "XRP", "SOL": "Solana", "ADA": "Cardano",
+    "DOGE": "Dogecoin", "TRX": "TRON", "TON": "Toncoin", "DOT": "Polkadot",
+    "LINK": "Chainlink", "AVAX": "Avalanche", "SHIB": "Shiba Inu",
+    "LTC": "Litecoin", "BCH": "Bitcoin Cash", "ETC": "Ethereum Classic",
+    "ATOM": "Cosmos", "NEAR": "NEAR Protocol", "UNI": "Uniswap",
+    "AAVE": "Aave", "FIL": "Filecoin", "APT": "Aptos", "ARB": "Arbitrum",
+    "OP": "Optimism", "SUI": "Sui", "INJ": "Injective", "ICP": "Internet Computer",
+    "XLM": "Stellar", "XMR": "Monero", "ALGO": "Algorand", "VET": "VeChain",
+    "HBAR": "Hedera", "MKR": "Maker", "EOS": "EOS", "FTM": "Fantom",
+    "RUNE": "THORChain", "MANA": "Decentraland", "SAND": "The Sandbox",
+    "AXS": "Axie Infinity", "GALA": "Gala", "PEPE": "Pepe", "FLOKI": "Floki",
+    "WIF": "dogwifhat", "BONK": "Bonk", "TIA": "Celestia", "SEI": "Sei",
+    "JUP": "Jupiter", "PYTH": "Pyth Network", "ONDO": "Ondo", "WLD": "Worldcoin",
+    "RENDER": "Render", "FET": "Artificial Superintelligence Alliance",
+    "FDUSD": "First Digital USD", "TUSD": "TrueUSD", "DAI": "Dai"
+}
 _market_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _market_lock = asyncio.Lock()
 _detail_cache: dict[tuple[str, str, str], tuple[float, Any]] = {}
@@ -52,9 +71,13 @@ def normalize_market_ticker(row: dict[str, Any], quote_asset: str) -> dict[str, 
     last_price = _number(row.get("lastPrice"))
     if last_price is None or last_price <= 0:
         return None
+    base_asset = symbol[:-len(quote_asset)]
     return {
         "symbol": symbol,
-        "base_asset": symbol[:-len(quote_asset)],
+        "base_asset": base_asset,
+        "name": ASSET_NAMES.get(base_asset, base_asset),
+        "icon_url": f"{ICON_BASE_URL}/{base_asset.lower()}.png",
+        "icon_fallback": base_asset[:1] or "?",
         "quote_asset": quote_asset,
         "last_price": last_price,
         "price_change": _number(row.get("priceChange")),
@@ -173,11 +196,90 @@ async def _cached_detail(
         return payload
 
 
+def build_converter_assets(
+    usdt_rows: list[dict[str, Any]],
+    usdc_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build unique Binance assets, preferring USDT pairs over USDC pairs."""
+    by_asset: dict[str, dict[str, Any]] = {}
+    for row in usdc_rows:
+        base = str(row.get("base_asset") or "").upper()
+        if base:
+            by_asset[base] = row
+    for row in usdt_rows:
+        base = str(row.get("base_asset") or "").upper()
+        if base:
+            by_asset[base] = row
+
+    # USDT is a quote asset; keep it selectable as a reference conversion unit.
+    if "USDT" not in by_asset:
+        by_asset["USDT"] = {
+            "base_asset": "USDT", "name": "Tether",
+            "icon_url": f"{ICON_BASE_URL}/usdt.png",
+            "icon_fallback": "₮", "quote_asset": "USDT",
+            "last_price": 1.0, "quote_volume": 0.0, "close_time": 0,
+            "symbol": "USDT", "price_change_percent": 0.0,
+            "is_quote_reference": True,
+        }
+
+    assets: list[dict[str, Any]] = []
+    for base, row in by_asset.items():
+        assets.append({
+            "symbol": base,
+            "name": row.get("name") or ASSET_NAMES.get(base, base),
+            "icon_url": row.get("icon_url") or f"{ICON_BASE_URL}/{base.lower()}.png",
+            "icon_fallback": row.get("icon_fallback") or base[:1] or "?",
+            "pair_symbol": row.get("symbol") or base,
+            "quote_asset": row.get("quote_asset") or "USDT",
+            "price_quote": _number(row.get("last_price")),
+            "price_change_percent": _number(row.get("price_change_percent")),
+            "quote_volume": _number(row.get("quote_volume")),
+            "last_trade_time": int(row.get("close_time") or 0),
+            "is_quote_reference": bool(row.get("is_quote_reference", False)),
+        })
+    assets.sort(key=lambda item: item["symbol"])
+    return assets
+
+
+@router.get("/converter-assets")
+async def get_converter_assets(response: Response) -> dict[str, Any]:
+    """Return all unique base assets with a Binance USDT or USDC Spot pair."""
+    response.headers["Cache-Control"] = "public, s-maxage=15, stale-while-revalidate=30"
+    results = await asyncio.gather(
+        _market_rows("USDT"),
+        _market_rows("USDC"),
+        return_exceptions=True,
+    )
+    usdt_rows = results[0] if isinstance(results[0], list) else []
+    usdc_rows = results[1] if isinstance(results[1], list) else []
+    if not usdt_rows and not usdc_rows:
+        error = next(
+            (item for item in results if isinstance(item, BinanceProviderError)),
+            BinanceProviderError("BINANCE_UPSTREAM_ERROR"),
+        )
+        raise _provider_http_error(error) from None
+
+    assets = build_converter_assets(usdt_rows, usdc_rows)
+    return {
+        "provider": "Binance Spot",
+        "market_type": "SPOT",
+        "count": len(assets),
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "assets": assets,
+        "read_only": True,
+        "notice": (
+            "Les derniers prix des cryptomonnaies proviennent de Binance Spot. "
+            "Les équivalents en ariary utilisent séparément les références USDT/USDC "
+            "de CoinMarketCap et le taux USD/MGA officiel daté."
+        ),
+    }
+
+
 @router.get("/markets")
 async def get_spot_markets(
     response: Response,
     quote_asset: str = Query("USDT", min_length=2, max_length=8),
-    limit: int = Query(40, ge=1, le=100),
+    limit: int = Query(40, ge=1, le=600),
 ) -> dict[str, Any]:
     """Return active Binance Spot pairs ranked by 24-hour quote volume."""
     quote = quote_asset.strip().upper()

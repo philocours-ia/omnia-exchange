@@ -126,7 +126,7 @@
     body.innerHTML = filtered.map((item) => {
       const selected = item.symbol === state.selected ? " selected" : "";
       return '<tr class="binance-market-row' + selected + '" data-symbol="' + escape(item.symbol) + '" tabindex="0" role="button" aria-label="Afficher ' + escape(item.symbol) + '">' +
-        '<td><div class="binance-pair"><span class="binance-pair-icon">' + escape(item.base_asset.slice(0, 1)) + '</span><span><strong>' + escape(item.base_asset) + '</strong><small>/' + escape(item.quote_asset) + '</small></span></div></td>' +
+        '<td><div class="binance-pair"><span class="binance-pair-icon"><img src="' + escape(item.icon_url || ("https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/" + item.base_asset.toLowerCase() + ".png")) + '" alt="" loading="lazy" onerror="this.hidden=true"><span>' + escape(item.icon_fallback || item.base_asset.slice(0, 1)) + '</span></span><span><strong>' + escape(item.base_asset) + '</strong><small>/' + escape(item.quote_asset) + '</small></span></div></td>' +
         '<td class="binance-price-cell">' + price(item.last_price) + '</td>' +
         '<td class="binance-mga-cell">' + localMGA(item) + '</td>' +
         '<td class="' + signedClass(item.price_change_percent) + ' binance-change-cell">' + pct(item.price_change_percent) + '</td>' +
@@ -440,6 +440,145 @@
     }
   }
 
+
+  // The converter uses Binance last-traded prices for the asset itself.
+  // CoinMarketCap is queried only for the USDT/USDC-to-MGA reference values.
+  const converterState = { assets: [], quoteMga: {}, fxDate: null, fxProvider: null, updatedAt: null };
+  const iconBase = "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color";
+
+  function converterNumber(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  function converterMGA(value) {
+    const n = converterNumber(value);
+    if (n === null) return "—";
+    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: n < 100 ? 4 : 0 }).format(n) + " Ar";
+  }
+
+  function selectedConverterAsset() {
+    const select = $("cryptoSelect");
+    return select ? converterState.assets.find((asset) => asset.symbol === select.value) : null;
+  }
+
+  function updateConverterIcon(asset) {
+    const img = $("cryptoSelectIcon");
+    const fallback = $("cryptoSelectFallback");
+    if (!img || !fallback || !asset) return;
+    fallback.textContent = asset.icon_fallback || asset.symbol.slice(0, 1);
+    img.hidden = true;
+    img.onerror = () => { img.hidden = true; };
+    img.onload = () => { img.hidden = false; };
+    img.src = asset.icon_url || (iconBase + "/" + encodeURIComponent(asset.symbol.toLowerCase()) + ".png");
+  }
+
+  function renderConverterValue() {
+    const output = $("cryptoAmount");
+    const rateLabel = $("conversionRate");
+    const amountInput = $("mgaAmount");
+    if (!output || !rateLabel || !amountInput) return;
+    const rawAmount = amountInput.value.trim();
+    const amount = converterNumber(rawAmount);
+    const asset = selectedConverterAsset();
+    if (!asset || rawAmount === "" || amount === null || amount < 0) {
+      output.textContent = "—";
+      rateLabel.textContent = "Saisissez un montant et sélectionnez un actif Binance Spot.";
+      return;
+    }
+
+    const quoteMga = converterNumber(converterState.quoteMga[asset.quote_asset]);
+    const priceQuote = converterNumber(asset.price_quote);
+    if (quoteMga === null || quoteMga <= 0 || priceQuote === null || priceQuote <= 0) {
+      output.textContent = "—";
+      rateLabel.textContent = "Cours Binance ou référence de change USDT/USDC indisponible.";
+      updateConverterIcon(asset);
+      return;
+    }
+
+    const unitPriceMga = priceQuote * quoteMga;
+    output.textContent = (amount / unitPriceMga).toLocaleString("fr-FR", { maximumFractionDigits: 10 });
+    const quoteText = asset.is_quote_reference
+      ? "référence USDT"
+      : asset.pair_symbol + " · dernier prix Binance Spot";
+    rateLabel.textContent = "1 " + asset.symbol + " ≈ " + converterMGA(unitPriceMga) + " · " + quoteText;
+
+    const source = $("converterSourceStatus");
+    if (source) {
+      source.textContent = "Cours crypto : Binance Spot · Référence " + asset.quote_asset +
+        "/MGA : CoinMarketCap + USD/MGA " + (converterState.fxProvider || "BFM") +
+        (converterState.fxDate ? " (" + converterState.fxDate + ")" : "") +
+        (converterState.updatedAt ? " · mise à jour " + new Date(converterState.updatedAt).toLocaleTimeString("fr-FR") : "");
+    }
+    updateConverterIcon(asset);
+  }
+
+  function populateConverterAssets(assets) {
+    const select = $("cryptoSelect");
+    if (!select || !assets.length) return;
+    const current = select.value;
+    converterState.assets = assets;
+    select.innerHTML = assets.map((asset) =>
+      '<option value="' + escape(asset.symbol) + '">' +
+      escape(asset.symbol) + " — " + escape(asset.name || asset.symbol) + "</option>"
+    ).join("");
+    const preferred = assets.some((asset) => asset.symbol === current)
+      ? current
+      : (assets.some((asset) => asset.symbol === "USDT") ? "USDT" : assets[0].symbol);
+    select.value = preferred;
+    renderConverterValue();
+  }
+
+  async function refreshConverterPrices() {
+    const payload = await getJson("/api/binance/converter-assets");
+    if (payload.provider !== "Binance Spot" || !Array.isArray(payload.assets) || !payload.assets.length) {
+      throw new Error("La liste des actifs Binance Spot est indisponible.");
+    }
+    converterState.updatedAt = payload.updated_at || null;
+    populateConverterAssets(payload.assets);
+  }
+
+  async function refreshConverterFx() {
+    const payload = await getJson("/api/market");
+    if (payload.provider !== "CoinMarketCap" || !Array.isArray(payload.assets)) {
+      throw new Error("La référence USDT/USDC de CoinMarketCap est indisponible.");
+    }
+    const rates = {};
+    payload.assets.forEach((asset) => {
+      if (["USDT", "USDC"].includes(asset.symbol) && converterNumber(asset.price_mga) > 0) {
+        rates[asset.symbol] = Number(asset.price_mga);
+      }
+    });
+    converterState.quoteMga = rates;
+    converterState.fxDate = payload.fxDate || null;
+    converterState.fxProvider = payload.fxProvider || null;
+    renderConverterValue();
+  }
+
+  function initConverter() {
+    const select = $("cryptoSelect");
+    const amountInput = $("mgaAmount");
+    if (!select || !amountInput || !$("cryptoAmount")) return;
+    select.addEventListener("change", renderConverterValue);
+    amountInput.addEventListener("input", renderConverterValue);
+
+    Promise.allSettled([refreshConverterPrices(), refreshConverterFx()]).then((results) => {
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure && !converterState.assets.length) {
+        $("conversionRate").textContent = failure.reason.message || "Les données de conversion sont indisponibles.";
+      } else {
+        renderConverterValue();
+      }
+    });
+
+    window.setInterval(() => {
+      if (!document.hidden) refreshConverterPrices().catch(() => renderConverterValue());
+    }, 15000);
+    window.setInterval(() => {
+      if (!document.hidden) refreshConverterFx().catch(() => renderConverterValue());
+    }, 90000);
+  }
+
   function init() {
     if (!$("binanceMarketRows")) return;
     $("binancePairSearch").addEventListener("input", (event) => {
@@ -485,6 +624,7 @@
     });
     window.addEventListener("resize", () => drawCandles());
     loadMarkets(false);
+    initConverter();
     window.setInterval(() => {
       if (!document.hidden) loadMarkets(true);
     }, 30000);

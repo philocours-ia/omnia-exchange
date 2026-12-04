@@ -1,4 +1,4 @@
-from backend.binance_spot import normalize_market_ticker, _clean_symbol
+from backend.binance_spot import build_converter_assets, normalize_market_ticker, _clean_symbol
 from fastapi import HTTPException
 
 
@@ -31,3 +31,34 @@ def test_clean_symbol_rejects_malformed_pairs():
 
 def test_clean_symbol_accepts_usdt_pair():
     assert _clean_symbol("btcusdt") == "BTCUSDT"
+
+
+def test_converter_assets_prefers_usdt_pairs_and_adds_quote_reference():
+    usdt_rows = [{
+        "base_asset": "BTC", "symbol": "BTCUSDT", "name": "Bitcoin",
+        "quote_asset": "USDT", "last_price": 68000.0,
+        "price_change_percent": 2.5, "quote_volume": 1000000,
+        "close_time": 123456,
+    }]
+    usdc_rows = [
+        {
+            "base_asset": "BTC", "symbol": "BTCUSDC", "name": "Bitcoin",
+            "quote_asset": "USDC", "last_price": 67900.0,
+            "price_change_percent": 2.0, "quote_volume": 900000,
+            "close_time": 123450,
+        },
+        {
+            "base_asset": "SOL", "symbol": "SOLUSDC", "name": "Solana",
+            "quote_asset": "USDC", "last_price": 150.0,
+            "price_change_percent": 1.0, "quote_volume": 500000,
+            "close_time": 123455,
+        },
+    ]
+    assets = build_converter_assets(usdt_rows, usdc_rows)
+    by_symbol = {item["symbol"]: item for item in assets}
+    assert by_symbol["BTC"]["pair_symbol"] == "BTCUSDT"
+    assert by_symbol["BTC"]["price_quote"] == 68000.0
+    assert by_symbol["SOL"]["pair_symbol"] == "SOLUSDC"
+    assert by_symbol["SOL"]["quote_asset"] == "USDC"
+    assert by_symbol["USDT"]["is_quote_reference"] is True
+    assert by_symbol["USDT"]["price_quote"] == 1.0
