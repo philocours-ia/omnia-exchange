@@ -112,10 +112,6 @@ class CoreRoutingTests(unittest.TestCase):
         self.assertNotIn("sensitive", str(captured.exception.detail))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_core_skills_are_filtered_to_ready_and_context_size_is_bounded(self) -> None:
         async def upstream(_request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={
@@ -137,3 +133,6 @@ if __name__ == "__main__":
         self.assertEqual(result["active_skill_ids"], ["crypto/ok"])
         self.assertEqual(len(result["core_context"]["skills"][0]["content"]), 8000)
         self.assertEqual(len(result["core_context"]["knowledge"][0]), 12000)
+
+if __name__ == "__main__":
+    unittest.main()

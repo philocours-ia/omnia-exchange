@@ -832,7 +832,7 @@ def _format_core_context(core_context: dict[str, Any] | None) -> str:
             content = skill.get("content")
             if not isinstance(skill_id, str) or not isinstance(content, str):
                 continue
-            block = "### " + skill_id[:120] + "\\n" + content[:8_000]
+            block = "### " + skill_id[:120] + "\n" + content[:8_000]
             if total + len(block) > 24_000:
                 break
             sections.append(block)
@@ -841,9 +841,9 @@ def _format_core_context(core_context: dict[str, Any] | None) -> str:
         for item in knowledge[:4]:
             if isinstance(item, str) and total < 28_000:
                 block = item[:8_000]
-                sections.append("### Connaissance produit Core\\n" + block)
+                sections.append("### Connaissance produit Core\n" + block)
                 total += len(block)
-    return "\\n\\n" + "\\n\\n".join(sections) if len(sections) > 4 else ""
+    return "\n\n" + "\n\n".join(sections) if len(sections) > 4 else ""
 
 
 def _system_prompt(*, conversation_started: bool = False, core_context: dict[str, Any] | None = None) -> str:
@@ -1106,8 +1106,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
         raise HTTPException(status_code=422, detail="Votre question est vide.")
 
     _enforce_rate_limit(request)
-    # In the preproduction branch, the Core confirms agent identity before Gemini runs.
-    # The legacy production path remains unchanged unless the feature flag is enabled.
+    # In Preview, Core sends validated skills and product context; Production remains unchanged until separately configured.
     core_route = await route_via_core(clean_message)
     core_context = core_route.get("core_context") if core_route else None
     core_route_summary = (

@@ -37,7 +37,7 @@ def core_routing_status() -> dict[str, Any]:
         "readiness": (
             "disabled" if not enabled else "configured" if configured else "not_configured"
         ),
-        "mode": "server_side_route_only",
+        "mode": "server_side_context_delivery",
         "agent_id": CORE_AGENT_ID,
         "missing_configuration": missing if enabled else [],
     }
