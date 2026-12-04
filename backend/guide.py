@@ -403,6 +403,12 @@ _FX_INTENT = re.compile(
     re.IGNORECASE,
 )
 
+_PRICE_INTENT = re.compile(
+    r"\b(cours|prix|taux|cotations?|combien\s+(?:vaut|coûte)|valeur|"
+    r"convert(?:ir|is|it|issez|isseur|eur|ion)?|price|quote|rate)\b",
+    re.IGNORECASE,
+)
+
 
 def _requested_crypto_symbols(message: str) -> list[str]:
     """Return known ticker symbols explicitly named in a visitor question."""
@@ -418,9 +424,10 @@ def _requested_crypto_symbols(message: str) -> list[str]:
 def _is_market_question(message: str) -> tuple[bool, bool, list[str]]:
     """Return (needs_market_data, needs_crypto, requested_symbols)."""
     symbols = _requested_crypto_symbols(message)
-    wants_crypto = bool(symbols) or bool(_CRYPTO_INTENT.search(message))
+    has_price_intent = bool(_PRICE_INTENT.search(message))
+    wants_crypto = (bool(symbols) or bool(_CRYPTO_INTENT.search(message))) and has_price_intent
     wants_fx = bool(_FX_INTENT.search(message))
-    return wants_crypto or wants_fx, wants_crypto, symbols
+    return wants_crypto or wants_fx, wants_crypto, symbols if wants_crypto else []
 
 
 def _format_market_number(value: Any, *, decimals: int = 2) -> str:
