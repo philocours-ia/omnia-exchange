@@ -29,6 +29,8 @@ from backend.infobip import router as infobip_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
 from backend.assets import router as assets_router
+from backend.cmc_ai import router as cmc_ai_router
+from backend.quotes import router as quotes_router
 from backend.cmc import (
     CmcConfig,
     CmcError,
@@ -323,6 +325,8 @@ async def market(response: Response) -> dict[str, Any]:
 app.include_router(history_router)
 app.include_router(platform_router)
 app.include_router(assets_router)
+app.include_router(cmc_ai_router)
+app.include_router(quotes_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
 app.include_router(infobip_router)
