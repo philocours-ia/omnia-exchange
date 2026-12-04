@@ -7,7 +7,9 @@
   <meta name="description" content="OMNIA EXCHANGE — aperçu d'un portail de marchés numériques pensé pour Madagascar.">
   <title>OMNIA EXCHANGE — Le marché numérique, en Ariary</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./binance-markets.css">
   <script src="./market-data.js" defer></script>
+  <script src="./binance-markets.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
@@ -35,7 +37,8 @@
     </button>
 
     <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
-      <a class="active" href="#markets">Marchés</a>
+      <a class="active" href="#markets">Marchés mondiaux</a>
+      <a href="#spot-markets">Spot Binance</a>
       <a href="#history">Historique</a>
       <a href="#exchange-info">OMNIA</a>
       <a href="#assistant">Assistant IA</a>
@@ -147,6 +150,99 @@
           </nav>
         </div>
         <div class="table-footnote" id="marketFootnote"><span>ⓘ</span> Les cours publics sont indicatifs. Ils ne représentent pas des prix d’achat ou de vente proposés par OMNIA.</div>
+      </div>
+    </section>
+
+
+    <section class="section shell binance-section" id="spot-markets">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> MARCHÉS DE NÉGOCIATION</div>
+          <h2>Binance Spot <span class="text-red">en direct.</span></h2>
+          <p class="section-subtitle">Paires réellement cotées sur Binance Spot, classées par volume. Les cours et statistiques ci-dessous décrivent exclusivement le marché Binance, pas les prix mondiaux ni les opérations d'OMNIA.</p>
+          <span class="binance-heading-badge">DONNÉES PUBLIQUES · SANS CLÉ API · LECTURE SEULE</span>
+        </div>
+        <div>
+          <div class="binance-connection connecting" id="binanceLiveState"><span class="binance-connection-dot"></span>Chargement des marchés Binance…</div>
+        </div>
+      </div>
+
+      <div class="binance-overview">
+        <article class="binance-overview-card"><small>Paires affichées</small><strong id="binanceMarketCount">—</strong></article>
+        <article class="binance-overview-card"><small>Volume cumulé · 24 h</small><strong id="binanceMarketVolume">—</strong></article>
+        <article class="binance-overview-card"><small>Paires en hausse · 24 h</small><strong id="binanceMarketMovers">—</strong></article>
+      </div>
+
+      <div class="binance-workspace">
+        <div class="panel binance-market-panel">
+          <div class="binance-toolbar">
+            <div><span class="panel-kicker">BINANCE SPOT</span><h3>Marchés disponibles</h3></div>
+            <div class="binance-controls">
+              <input id="binancePairSearch" class="binance-search" type="search" placeholder="Rechercher une paire…" aria-label="Rechercher une paire Binance">
+              <select id="binanceQuoteAsset" class="binance-select" aria-label="Devise de cotation">
+                <option value="USDT" selected>USDT</option>
+                <option value="USDC">USDC</option>
+                <option value="BTC">BTC</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </div>
+          </div>
+          <div class="binance-table-scroll">
+            <table class="binance-table">
+              <thead><tr><th>Paire</th><th>Dernier prix</th><th>Variation 24 h</th><th>Plus haut</th><th>Plus bas</th><th>Volume 24 h</th></tr></thead>
+              <tbody id="binanceMarketRows"><tr><td colspan="6" class="binance-empty">Chargement des marchés Binance Spot…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="binance-market-footer">
+            <span id="binanceTableSummary">Classement par volume 24 h · Binance Spot</span>
+            <button type="button" id="binanceRefresh">Actualiser ↻</button>
+          </div>
+        </div>
+
+        <div class="panel binance-detail-panel">
+          <div class="binance-panel-heading">
+            <div><span class="panel-kicker">FICHE DU MARCHÉ SÉLECTIONNÉ</span><h3 id="binanceSelectedPair">BTC / USDT</h3><span class="binance-selected-symbol" id="binanceSelectedSymbol">BTCUSDT</span></div>
+          </div>
+          <div class="binance-selected-main">
+            <strong class="binance-selected-price" id="binanceSelectedPrice">—</strong>
+            <span class="binance-selected-change neutral" id="binanceSelectedChange">— · 24 h</span>
+          </div>
+          <div class="binance-selected-stats">
+            <div><small>Plus haut · 24 h</small><strong id="binanceSelectedHigh">—</strong></div>
+            <div><small>Plus bas · 24 h</small><strong id="binanceSelectedLow">—</strong></div>
+            <div><small>Volume · 24 h</small><strong id="binanceSelectedVolume">—</strong></div>
+          </div>
+          <div class="binance-chart-toolbar">
+            <span class="panel-kicker">GRAPHIQUE EN CHANDELIERS</span>
+            <div class="binance-intervals" role="group" aria-label="Période du graphique">
+              <button type="button" data-binance-interval="15m">15m</button>
+              <button type="button" data-binance-interval="1h" class="active">1h</button>
+              <button type="button" data-binance-interval="4h">4h</button>
+              <button type="button" data-binance-interval="1d">1j</button>
+            </div>
+          </div>
+          <div class="binance-chart-last" id="binanceCandleLast">Cours en attente</div>
+          <canvas class="binance-candle-chart" id="binanceCandleChart" role="img" aria-label="Graphique en chandeliers Binance Spot"></canvas>
+          <p class="binance-detail-caption">Historique OHLCV Binance · Le dernier chandelier peut être encore en formation.</p>
+        </div>
+      </div>
+
+      <div class="binance-book-trades">
+        <div class="panel binance-subpanel binance-depth-panel">
+          <div class="binance-subpanel-heading"><h3>Carnet d'ordres</h3><small id="binanceDepthStatus">Instantané de profondeur</small></div>
+          <div class="binance-depth-columns">
+            <div><div class="binance-depth-label"><span>Acheteurs</span><span>Quantité</span></div><div id="binanceBidLevels"><div class="binance-empty">Sélectionnez une paire.</div></div></div>
+            <div><div class="binance-depth-label"><span>Vendeurs</span><span>Quantité</span></div><div id="binanceAskLevels"><div class="binance-empty">Sélectionnez une paire.</div></div></div>
+          </div>
+        </div>
+        <div class="panel binance-subpanel binance-trades-panel">
+          <div class="binance-subpanel-heading"><h3>Dernières transactions</h3><small>Instantané public</small></div>
+          <div id="binanceTradeRows"><div class="binance-empty">Sélectionnez une paire.</div></div>
+        </div>
+      </div>
+      <div class="binance-source-note">
+        Source : <a href="https://github.com/binance/binance-spot-api-docs" target="_blank" rel="noopener noreferrer">documentation officielle Binance Spot</a>.
+        Les tableaux de marché et le graphique utilisent le flux public Binance. Le carnet et les dernières transactions sont des instantanés rechargés lors du choix d'une paire. Cette rubrique ne crée aucun ordre et ne représente aucun volume d'activité propre à OMNIA.
       </div>
     </section>
 
@@ -284,6 +380,7 @@
             </select>
           </div>
           <div class="conversion-rate" id="conversionRate">En attente des cotations CoinMarketCap.</div>
+          <p class="fx-source-note">Référence officielle malagasy : <a href="https://www.banky-foibe.mg/politique-monetaire-de-change" target="_blank" rel="noopener noreferrer">Banky Foiben’i Madagasikara</a>. Comparaison indicative : <a href="https://www.google.com/finance/quote/USD-MGA?hl=fr" target="_blank" rel="noopener noreferrer">Google Finance · USD/MGA</a> (taux non officiel, exactitude non garantie).</p>
           <a class="button button-primary conversion-button" href="#assistant">Interroger OMNIA <span>↗</span></a>
           <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
         </div>

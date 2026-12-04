@@ -31,6 +31,7 @@ from backend.platform import router as platform_router
 from backend.assets import router as assets_router
 from backend.cmc_ai import router as cmc_ai_router
 from backend.quotes import router as quotes_router
+from backend.binance_spot import router as binance_spot_router
 from backend.cmc import (
     CmcConfig,
     CmcError,
@@ -327,6 +328,7 @@ app.include_router(platform_router)
 app.include_router(assets_router)
 app.include_router(cmc_ai_router)
 app.include_router(quotes_router)
+app.include_router(binance_spot_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
 app.include_router(infobip_router)

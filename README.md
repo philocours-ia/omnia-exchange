@@ -22,6 +22,10 @@ Routes disponibles :
 - `GET /api/health` — état de l'API.
 - `GET /api/market/status` — état de configuration du fournisseur crypto unique CoinMarketCap, sans exposer de clé.
 - `GET /api/market` — aperçu dynamique des actifs les mieux classés par CoinMarketCap.
+- `GET /api/binance/markets?quote_asset=USDT&limit=40` — paires actives Spot Binance classées par volume 24 h.
+- `GET /api/binance/klines?symbol=BTCUSDT&interval=1h&limit=120` — chandeliers Spot OHLCV.
+- `GET /api/binance/depth?symbol=BTCUSDT&limit=10` — instantané du carnet d'ordres.
+- `GET /api/binance/trades?symbol=BTCUSDT&limit=20` — dernières transactions publiques.
 - `GET /api/assets?page=1&per_page=100` — catalogue complet des actifs actifs CoinMarketCap, paginé et enrichi des cotations disponibles.
 - `GET /api/assets?q=bitcoin` — recherche dans la carte complète des actifs CoinMarketCap.
 - `GET /api/history/{coin_id}?date=YYYY-MM-DD` — instantané historique quotidien en lecture seule, fourni par CoinMarketCap.
@@ -71,7 +75,7 @@ Variables Vercel : `TELERIVET_API_KEY`, `TELERIVET_PROJECT_ID`, `TELERIVET_RECEI
 
 ## Données de marché
 
-OMNIA EXCHANGE utilise **CoinMarketCap comme source crypto unique** pour les cotations, le catalogue, la recherche et les données historiques. Aucune source secondaire de données crypto n'est utilisée. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
+OMNIA EXCHANGE utilise **CoinMarketCap pour le marché crypto mondial** (cotations de référence, catalogue, recherche et historiques) et **Binance Spot pour les données propres à ses paires de négociation**. Les deux périmètres restent explicitement séparés. Si CMC est indisponible, l'API signale l'indisponibilité au lieu de réutiliser ou d'inventer des cours.
 
 Routes publiques :
 - `GET /api/market` — principaux actifs classés par marché, cotations CoinMarketCap.
@@ -106,6 +110,26 @@ Les graphiques utilisent la série réelle `/v3/cryptocurrency/quotes/historical
 ### Fiche propre à OMNIA EXCHANGE
 
 OMNIA est actuellement un portail informatif en lecture seule : il ne passe aucun ordre, ne détient aucun actif et n'a pas de paires de négociation propres. Les cours et volumes visibles sont des données mondiales CoinMarketCap, pas l'activité commerciale d'OMNIA.
+
+## Marchés Spot Binance
+
+Les marchés de négociation Spot sont séparés du classement mondial CoinMarketCap.
+
+- Binance est la source des paires Spot, des prix de dernière transaction, des variations 24 h, des plus hauts/bas, des volumes, des chandeliers, des instantanés du carnet d'ordres et des dernières transactions.
+- Les données publiques Binance sont consultées sans clé API via `https://data-api.binance.vision`; le navigateur reçoit les mises à jour temps réel via `wss://data-stream.binance.vision`.
+- Le tableau met en avant les paires actives triées par volume coté, avec sélection de l'actif de cotation (USDT, USDC, BTC ou EUR).
+- Le graphique utilise les chandeliers Binance Spot. Le flux WebSocket met à jour les tickers des paires affichées et le dernier chandelier.
+- Le carnet d'ordres et la liste des dernières transactions sont des instantanés REST lors du changement de paire; ils ne constituent pas un carnet local synchronisé en continu.
+- Endpoints internes : `GET /api/binance/markets`, `GET /api/binance/klines`, `GET /api/binance/depth`, `GET /api/binance/trades`.
+
+Les flux Binance sont strictement consultatifs. Aucun endpoint de compte, signature, ordre, dépôt, retrait ou portefeuille n'est exposé. Les cours Binance décrivent les paires Binance et ne doivent pas être présentés comme des prix mondiaux ou comme les prix exécutables d'OMNIA.
+
+## Sources de référence des cours de change
+
+- **CoinMarketCap** reste la référence des cours crypto mondiaux, du classement, du catalogue et des historiques crypto. Les conversions crypto affichées en ariary utilisent séparément le taux USD/MGA de référence.
+- **Banky Foiben'i Madagasikara (BFM)** est la source officielle du taux de référence malagasy. OMNIA interroge actuellement ce taux via Frankfurter avec le fournisseur BFM, et conserve le taux de référence daté dans les réponses.
+- **Google Finance** peut être consulté comme comparateur public USD/MGA : [USD/MGA sur Google Finance](https://www.google.com/finance/quote/USD-MGA?hl=fr). Ce n'est pas l'autorité officielle malagasy et Google précise qu'il ne garantit pas l'exactitude des conversions. Nous ouvrons sa page de consultation sans scraper ni redistribuer ses données.
+- Le taux de change hebdomadaire de la Douane malagasy peut être consulté séparément sur [le portail officiel des Douanes](https://www.douanes.gov.mg/cours-de-change/). Il est calculé sur la base des taux transmis par la Banque centrale durant la semaine précédente; il n'est pas nécessairement identique au cours instantané de Google Finance.
 
 ## Assistant unique OMNIA — Gemini et CoinMarketCap
 
