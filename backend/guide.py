@@ -597,6 +597,31 @@ def _append_market_context(prompt: str, market_context: str) -> str:
     return prompt + "\n\n" + market_context
 
 
+def _append_google_finance_links(answer: str, message: str) -> str:
+    """Always show direct Google Finance links after answering a quote question."""
+    needs_data, wants_crypto, symbols = _is_market_question(message)
+    if not needs_data:
+        return answer
+
+    links: list[str] = []
+    if wants_crypto or _FX_INTENT.search(message):
+        links.append("USD/MGA : https://www.google.com/finance/quote/USD-MGA?hl=fr")
+    if wants_crypto:
+        if symbols:
+            links.extend(
+                f"{symbol}/USD : https://www.google.com/finance/quote/{symbol}-USD?hl=fr"
+                for symbol in symbols
+            )
+        else:
+            links.append("Marché crypto : https://www.google.com/finance/?hl=fr")
+
+    existing = answer.casefold()
+    missing = [link for link in links if link.split(" : ", 1)[-1].casefold() not in existing]
+    if not missing:
+        return answer
+    return answer.rstrip() + "\n\nVérification indépendante sur Google Finance :\n" + "\n".join(missing)
+
+
 def _system_prompt(*, conversation_started: bool = False) -> str:
     """Build guide instructions with explicit one-time greeting behavior."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -777,7 +802,9 @@ async def generate_whatsapp_reply(message: str) -> str:
         )
     except GuideProviderError as exc:
         raise RuntimeError(exc.code) from None
-    return str(result["text"])[:1300]
+    return _append_google_finance_links(
+        str(result["text"]), clean_message
+    )[:1300]
 
 
 @router.get("/status")
@@ -875,7 +902,7 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
                 max_output_tokens=MAX_OUTPUT_TOKENS,
                 conversation_started=conversation_started,
             )
-            answer = str(result["text"])
+            answer = _append_google_finance_links(str(result["text"]), clean_message)
             # Buffer each attempt until a complete response is confirmed so a
             # failed primary model can never leak a partial/duplicated answer.
             for offset in range(0, len(answer), 120):
