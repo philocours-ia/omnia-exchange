@@ -11,7 +11,6 @@
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
-  <script src="./assistant.js" defer></script>
   <script src="./guide-widget.js" defer></script>
 </head>
 <body>
@@ -242,41 +241,14 @@
       <div class="section-heading">
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
-          <h2>Posez vos questions à <span class="text-red">Julio.</span></h2>
-          <p class="section-subtitle">Votre analyste financier intelligent, connecté aux données CoinMarketCap et à huit compétences spécialisées : recherche crypto, analyse technique, tokenomics, DEX, CEX et rapports de marché.</p>
+          <h2>Posez vos questions au <span class="text-red">Guide OMNIA.</span></h2>
+          <p class="section-subtitle">Un seul assistant pour découvrir la plateforme, consulter les données CoinMarketCap, étudier les cryptomonnaies et comprendre les tendances du marché.</p>
         </div>
-        <span class="assistant-badge">JULIO · OPENAI AGENTS · CMC</span>
+        <span class="assistant-badge">GUIDE OMNIA · GEMINI · CMC MCP</span>
       </div>
       <div class="panel assistant-panel">
-        <div class="assistant-panel-top">
-          <div class="assistant-avatar" aria-hidden="true">J<span>✦</span></div>
-          <div>
-            <strong>Julio</strong>
-            <small>Analyste crypto · données CMC · recherche</small>
-          </div>
-          <div class="assistant-connectivity" id="assistantConnectivity">
-            <span id="assistantStatusDot" class="assistant-status-dot is-offline"></span>
-            <span id="assistantStatus">Vérification du moteur conversationnel…</span>
-          </div>
-        </div>
-        <div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite" aria-relevant="additions text">
-          <article class="assistant-message from-assistant">
-            <span class="assistant-message-label">JULIO</span>
-            <p>Bonjour, je suis Julio. Je peux analyser les cryptomonnaies, leurs fondamentaux, les indicateurs techniques et les tendances du marché à partir des données CoinMarketCap. Posez-moi votre première question.</p>
-          </article>
-        </div>
-        <div class="assistant-suggestions" aria-label="Questions proposées">
-          <button type="button" data-assistant-prompt="Quelle est la différence entre une cryptomonnaie et un jeton ?">Cryptomonnaie ou jeton ?</button>
-          <button type="button" data-assistant-prompt="Comment interpréter la capitalisation et le volume sur 24 heures ?">Comprendre les indicateurs</button>
-          <button type="button" data-assistant-prompt="Quelles sont les principales données de marché disponibles et leurs sources ?">Explorer les données de marché</button>
-        </div>
-        <form class="assistant-form" id="assistantForm">
-          <label class="sr-only" for="assistantInput">Votre question à Julio</label>
-          <textarea id="assistantInput" name="message" rows="2" maxlength="1200" placeholder="Posez une question à Julio…" required disabled></textarea>
-          <button class="button button-primary assistant-send" id="assistantSend" type="submit" disabled>Envoyer ↗</button>
-        </form>
-        <p class="assistant-disclaimer">Les réponses sont informatives et ne constituent pas des conseils financiers. Aucune opération d’achat ou de vente n’est exécutée. La conversation est conservée dans une session Julio gérée par OpenAI afin de permettre les questions de suivi.</p>
-        <a class="guide-inline-link" href="/chat">Une question sur le projet ? Ouvrir le guide visiteur →</a>
+        <div id="guideChatApp" data-guide-page="chat" aria-label="Conversation avec le Guide OMNIA"></div>
+        <p class="assistant-disclaimer">Réponses informatives uniquement. Les données dépendent des outils et des droits du compte CoinMarketCap. Aucune opération d’achat ou de vente n’est exécutée.</p>
       </div>
     </section>
 
@@ -304,7 +276,7 @@
             </select>
           </div>
           <div class="conversion-rate" id="conversionRate">En attente des cotations CoinMarketCap.</div>
-          <a class="button button-primary conversion-button" href="#assistant">Interroger Julio <span>↗</span></a>
+          <a class="button button-primary conversion-button" href="#assistant">Interroger le Guide OMNIA <span>↗</span></a>
           <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
         </div>
       </div>
@@ -328,7 +300,7 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">Julio</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">Guide OMNIA</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
     </div>
     <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>
