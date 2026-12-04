@@ -16,6 +16,9 @@ from backend.guide import (
     SlidingWindowLimiter,
     _build_conversation_input,
     _extract_text_delta,
+    _is_market_question,
+    _requested_crypto_symbols,
+    _append_market_context,
     _model,
     _model_candidates,
     generate_guide_completion,
@@ -144,6 +147,40 @@ class GuideConfigurationTests(unittest.TestCase):
     def test_dedicated_chat_page_route_is_registered(self) -> None:
         paths = [getattr(route, "path", "") for route in app.routes]
         self.assertIn("/chat", paths)
+
+
+class GuideMarketIntentTests(unittest.TestCase):
+    def test_detects_usd_mga_exchange_rate_questions(self) -> None:
+        needs_data, wants_crypto, symbols = _is_market_question(
+            "Quel est le taux de change du dollar en ariary (USD/MGA) ?"
+        )
+        self.assertTrue(needs_data)
+        self.assertFalse(wants_crypto)
+        self.assertEqual(symbols, [])
+
+    def test_detects_specific_crypto_symbols_and_aliases(self) -> None:
+        self.assertEqual(
+            _requested_crypto_symbols("Combien vaut Bitcoin et ETH en ariary ?"),
+            ["BTC", "ETH"],
+        )
+        needs_data, wants_crypto, symbols = _is_market_question("Quel est le cours du BTC ?")
+        self.assertTrue(needs_data)
+        self.assertTrue(wants_crypto)
+        self.assertEqual(symbols, ["BTC"])
+
+    def test_detects_general_crypto_market_questions(self) -> None:
+        needs_data, wants_crypto, symbols = _is_market_question(
+            "Donnez-moi les cours des principales cryptomonnaies."
+        )
+        self.assertTrue(needs_data)
+        self.assertTrue(wants_crypto)
+        self.assertEqual(symbols, [])
+
+    def test_appends_server_quote_context_without_mutating_plain_prompts(self) -> None:
+        self.assertEqual(_append_market_context("Question", ""), "Question")
+        prompt = _append_market_context("Question", "USD/MGA : 1 USD = 4 500 MGA")
+        self.assertIn("USD/MGA", prompt)
+        self.assertTrue(prompt.startswith("Question"))
 
 
 class GuidePromptTests(unittest.TestCase):
