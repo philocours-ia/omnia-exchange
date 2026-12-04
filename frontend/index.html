@@ -11,6 +11,7 @@
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
+  <script src="./purchase-quote.js" defer></script>
   <script src="./guide-widget.js" defer></script>
 </head>
 <body>
@@ -127,12 +128,12 @@
 
       <div class="panel table-panel" id="assetTable">
         <div class="table-toolbar">
-          <div><span class="panel-kicker">CATALOGUE COMPLET COINMARKETCAP · COTATIONS EN ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
+          <div><span class="panel-kicker">CATALOGUE COMPLET COINMARKETCAP · PRIX USD ET ARIARY</span><h3>Toutes les cryptomonnaies</h3></div>
           <label class="search-box"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" placeholder="Rechercher par nom ou symbole…" aria-label="Rechercher un actif dans le catalogue"></label>
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
+            <thead><tr><th>Actif</th><th>Prix indicatif (USD)</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Plus haut (MGA)</th><th>Plus bas (MGA)</th><th>Volume 24 h (MGA)</th><th>Capitalisation (MGA)</th></tr></thead>
             <tbody id="assetRows"><tr><td colspan="7" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
           </table>
         </div>
@@ -176,6 +177,7 @@
           <button class="button button-primary history-submit" type="submit">Consulter l'instantané <span>↗</span></button>
         </form>
         <p class="history-message" id="historyMessage" role="status" aria-live="polite">Sélectionnez un actif et une date passée. La consultation dépend des droits d'accès et des quotas du fournisseur de données de marché.</p>
+        <div class="history-message" role="note">Historique des transactions OMNIA : non activé. Cette rubrique présente uniquement les instantanés historiques des cours CoinMarketCap ; aucune transaction propre à OMNIA n'est enregistrée.</div>
         <div class="history-results" id="historyResults" hidden>
           <div class="history-result-heading">
             <div class="history-coin-title"><img id="historyImage" alt="" width="34" height="34"><div><strong id="historyName"></strong><small id="historySymbol"></small></div></div>
@@ -220,6 +222,12 @@
           <article><span>PAIRES OMNIA</span><strong id="exchangePairs">0</strong><small>Aucune paire de négociation opérationnelle</small></article>
           <article><span>VOLUME OMNIA 24 H</span><strong>Non applicable</strong><small>Aucune transaction exécutée par la plateforme</small></article>
         </div>
+        <div class="exchange-stats exchange-operations-status">
+          <article><span>TRANSACTIONS EN ATTENTE</span><strong id="exchangePending">Non activé</strong><small>Registre des opérations non disponible</small></article>
+          <article><span>ACTIFS GÉRÉS PAR OMNIA</span><strong id="exchangeManagedAssets">Aucun</strong><small>Aucun portefeuille ni stock crypto détenu</small></article>
+          <article><span>NOTIFICATIONS DE SOLDES</span><strong id="exchangeBalanceNotifications">Non activées</strong><small>Aucun espace membre actif</small></article>
+          <article><span>RAPPORT HEBDOMADAIRE</span><strong id="exchangeWeeklyReport">Non activé</strong><small>Pas de données de transactions à agréger</small></article>
+        </div>
         <div class="exchange-tickers">
           <div class="exchange-tickers-heading">
             <div><span class="panel-kicker">APERÇU DU MARCHÉ MONDIAL · COINMARKETCAP</span><h3>Principaux actifs du marché</h3></div>
@@ -227,7 +235,7 @@
           </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Actif</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
+              <thead><tr><th>Actif</th><th>Prix indicatif (USD)</th><th>Prix indicatif (MGA)</th><th>Variation 24 h</th><th>Volume mondial 24 h (MGA)</th><th>Capitalisation mondiale (MGA)</th><th>Dernière mise à jour</th></tr></thead>
               <tbody id="exchangeTickerRows"><tr><td colspan="6" class="empty-state">Chargement des données CoinMarketCap…</td></tr></tbody>
             </table>
           </div>
@@ -241,10 +249,10 @@
       <div class="section-heading">
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
-          <h2>Posez vos questions au <span class="text-red">Guide OMNIA.</span></h2>
+          <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
           <p class="section-subtitle">Un seul assistant pour découvrir la plateforme, consulter les données CoinMarketCap, étudier les cryptomonnaies et comprendre les tendances du marché.</p>
         </div>
-        <span class="assistant-badge">GUIDE OMNIA · GEMINI · CMC MCP</span>
+        <span class="assistant-badge">OMNIA · GEMINI · CMC MCP</span>
       </div>
       <div class="panel assistant-panel">
         <div id="guideChatApp" data-guide-page="chat" aria-label="Conversation avec le Guide OMNIA"></div>
@@ -282,6 +290,39 @@
       </div>
     </section>
 
+    <section class="section shell" id="exchange-simulator">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> COURS DE VENTE OMNIA</div>
+          <h2>Simuler un <span class="text-red">achat indicatif.</span></h2>
+          <p class="section-subtitle">Le calcul applique la marge de vente de 6 % au taux USD/MGA de référence. Il ne crée aucun ordre et ne déclenche aucun paiement.</p>
+        </div>
+        <span class="exchange-badge">MARGE INDICATIVE · 6 %</span>
+      </div>
+      <div class="panel history-panel purchase-simulator-panel">
+        <form id="purchaseSimulationForm" class="history-controls">
+          <label class="history-field">Budget en USD
+            <input id="purchaseUsdAmount" type="number" min="0.01" max="1000000" step="0.01" value="3" required>
+          </label>
+          <label class="history-field">Actif souhaité
+            <select id="purchaseAssetSymbol"><option value="USD">Équivalent USD</option><option value="USDT">Tether (USDT)</option><option value="BTC">Bitcoin (BTC)</option><option value="ETH">Ethereum (ETH)</option><option value="SOL">Solana (SOL)</option><option value="BNB">BNB</option></select>
+          </label>
+          <button class="button button-primary history-submit" type="submit">Calculer le montant <span>↗</span></button>
+        </form>
+        <p class="history-message" id="purchaseSimulationMessage" role="status" aria-live="polite">Exemple : pour un budget de 3 USD, OMNIA calcule l'équivalent en ariary avec la marge indicative de 6 %.</p>
+        <div id="purchaseSimulationResults" class="history-results" hidden>
+          <div class="history-result-heading"><div><strong id="purchaseAssetResult">—</strong><small id="purchaseQuantityResult">—</small></div><span id="purchaseQuoteExpiry">—</span></div>
+          <div class="history-metrics">
+            <article><span>TAUX DE RÉFÉRENCE</span><strong id="purchaseBaseMGA">—</strong><small id="purchaseFxDate">—</small></article>
+            <article><span>MARGE OMNIA · 6 %</span><strong id="purchaseMarginMGA">—</strong><small>Ajoutée à la valeur de référence</small></article>
+            <article><span>TOTAL INDICATIF À PRÉVOIR</span><strong id="purchaseTotalMGA">—</strong><small id="purchaseTotalUSD">—</small></article>
+          </div>
+          <p class="history-disclaimer" id="purchaseQuoteNotice"></p>
+        </div>
+        <p class="history-disclaimer">Aucun achat, paiement Mvola, transfert de cryptomonnaie ou réservation de stock n'est activé. N'envoyez aucun paiement sur la base de cette simulation.</p>
+      </div>
+    </section>
+
     <section class="closing-section shell" id="about">
       <div class="closing-content">
         <span class="eyebrow"><span class="eyebrow-line"></span> CONÇU POUR MADAGASCAR</span>
@@ -300,7 +341,7 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">Guide OMNIA</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">Guide OMNIA</a><a href="/chat">OMNIA</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
     </div>
     <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>
