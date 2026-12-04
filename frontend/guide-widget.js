@@ -8,29 +8,29 @@
 
   const TEXT = {
     fr: {
-      title: "Guide OMNIA",
-      subtitle: "Objectifs & fonctionnement · FR / MG / EN",
-      greeting: "Bonjour, je suis le guide OMNIA. Je peux expliquer la plateforme, analyser les cryptomonnaies et consulter les données CoinMarketCap. Posez votre question en français, en malagasy ou en anglais.",
-      placeholder: "Écrivez en français, malagasy ou anglais…",
+      title: "OMNIA",
+      subtitle: "Assistant marchés & plateforme · FR / MG / EN",
+      greeting: "Bonjour, je suis OMNIA. Je peux expliquer la plateforme, analyser les cryptomonnaies et consulter les données CoinMarketCap. Posez votre question en français, en malagasy ou en anglais.",
+      placeholder: "Écrivez à OMNIA en français, malagasy ou anglais…",
       offlinePlaceholder: "Guide indisponible sur ce déploiement.",
       send: "Envoyer",
       sending: "Réponse…",
       pending: "Connexion au guide…",
       interrupted: "Réponse interrompue.",
-      statusChecking: "Vérification du guide…",
+      statusChecking: "Vérification d’OMNIA…",
       statusCheckingShort: "Vérification…",
       statusReady: "Configuration présente · test réel à l'envoi",
       statusReadyShort: "Configuré",
       statusAnswer: "Réponse produite · conversation non enregistrée",
       statusAnswerShort: "Réponse reçue",
-      statusOffline: "Guide indisponible sur ce déploiement.",
+      statusOffline: "OMNIA est indisponible sur ce déploiement.",
       statusOfflineShort: "Indisponible",
       launcher: "Une question ?",
-      open: "Ouvrir le guide OMNIA",
+      open: "Ouvrir OMNIA",
       close: "Fermer le guide",
-      fullPage: "Ouvrir en pleine page →",
+      fullPage: "Ouvrir OMNIA en pleine page →",
       you: "VOUS",
-      guide: "GUIDE OMNIA",
+      guide: "OMNIA",
       suggestions: [
         "Quel est l’état actuel du marché crypto ?",
         "Faites une analyse approfondie de Bitcoin.",
@@ -182,7 +182,7 @@
     });
 
     const form = el("form", "guide-form");
-    const label = el("label", "sr-only", "Votre question au guide OMNIA");
+    const label = el("label", "sr-only", "Votre question à OMNIA");
     label.htmlFor = "guideInput";
     const input = el("textarea", "guide-input");
     input.id = "guideInput";
@@ -192,7 +192,7 @@
     input.placeholder = TEXT.fr.placeholder;
     input.required = true;
     input.disabled = true;
-    input.setAttribute("aria-label", "Votre question au guide OMNIA");
+    input.setAttribute("aria-label", "Votre question à OMNIA");
     const sendButton = el("button", "guide-send", TEXT.fr.send);
     sendButton.type = "submit";
     sendButton.disabled = true;
