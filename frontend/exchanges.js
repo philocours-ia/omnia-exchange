@@ -63,7 +63,7 @@
     setText("exchangeStatus", payload.operating_mode);
     setText("exchangeTrust", payload.trust_score_label);
     setText("exchangeTrustRank", "Aucun classement d'exchange attribué à OMNIA.");
-    setText("exchangeCoins", payload.coins);
+    setText("exchangeCoins", payload.coins == null ? "Aucun" : payload.coins);
     setText("exchangePairs", payload.pairs === 0 ? "Aucune paire active" : payload.pairs);
     setText("exchangePending", payload.pending_transactions_status || "Non activé");
     setText("exchangeManagedAssets", payload.managed_assets_status || "Aucun actif détenu");
