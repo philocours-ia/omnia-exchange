@@ -135,12 +135,13 @@ async def _request_gemini_completion(
     prompt: str,
     max_output_tokens: int,
     timeout: httpx.Timeout,
+    conversation_started: bool = False,
 ) -> str:
     """Return a complete answer from one model, or raise a safe provider error."""
     request_payload = {
         "model": model,
         "input": prompt,
-        "system_instruction": _system_prompt(),
+        "system_instruction": _system_prompt(conversation_started=conversation_started),
         "generation_config": {"max_output_tokens": max_output_tokens},
         "stream": True,
         "store": False,
@@ -275,6 +276,7 @@ async def generate_guide_completion(
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
     total_timeout: float = GUIDE_TOTAL_TIMEOUT_SECONDS,
     request_timeout: httpx.Timeout = GUIDE_TIMEOUT,
+    conversation_started: bool = False,
 ) -> dict[str, Any]:
     """Retry complete requests across configured Gemini model fallbacks."""
     candidates = _model_candidates()
@@ -294,6 +296,7 @@ async def generate_guide_completion(
                         prompt=prompt,
                         max_output_tokens=max_output_tokens,
                         timeout=request_timeout,
+                        conversation_started=conversation_started,
                     )
                     return {
                         "text": answer,
@@ -346,14 +349,29 @@ def _build_conversation_input(
     return current_message.strip()
 
 
-def _system_prompt() -> str:
-    """Build the guide instructions at request time so the date stays fresh."""
+def _system_prompt(*, conversation_started: bool = False) -> str:
+    """Build guide instructions with explicit one-time greeting behavior."""
     current_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    continuity_rule = (
+        "La conversation est déjà en cours : tu as déjà salué le visiteur. "
+        "Ne redis jamais « Bonjour », « Hello » ou « Salama », ne répète pas "
+        "ta présentation et ne recommence pas par une formule d'accueil. "
+        "Réponds directement à la nouvelle question en tenant compte du contexte."
+        if conversation_started
+        else
+        "C'est le premier échange : une seule salutation brève est permise si elle "
+        "est naturelle. Ne te présente pas longuement et n'enchaîne pas plusieurs salutations."
+    )
     return f"""Tu es le guide des visiteurs d'OMNIA EXCHANGE, un portail malgache de consultation des marchés numériques.
 
 Ta mission : expliquer les objectifs, le fonctionnement, les sections et les limites d'OMNIA EXCHANGE de façon claire, concise et pédagogique.
 
 Langues : détecte la langue du dernier message du visiteur et réponds dans cette langue. Tu dois répondre en français, en malagasy ou en anglais. Si la langue n'est pas claire, réponds en français. En français, vouvoie le visiteur.
+
+RÈGLE DE CONVERSATION ET DE SALUTATION (prioritaire) :
+- {continuity_rule}
+- Ne commence pas chaque réponse par « Bonjour ». Une salutation ne doit apparaître qu'une seule fois au début d'une conversation.
+- Pour les messages suivants, donne directement l'information, la précision ou la réponse demandée. Évite aussi les introductions répétitives comme « Bienvenue », « Ravi de vous aider » ou « Je suis le guide OMNIA ».
 
 Règles de fiabilité :
 - Appuie-toi uniquement sur les faits de référence ci-dessous et sur le contenu public du site.
@@ -594,10 +612,14 @@ async def guide_chat(body: GuideChatRequest, request: Request) -> StreamingRespo
             or "unavailable"
         )
         try:
+            conversation_started = any(
+                entry.role == "assistant" for entry in body.history
+            )
             result = await generate_guide_completion(
                 api_key=api_key,
                 prompt=prompt,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
+                conversation_started=conversation_started,
             )
             answer = str(result["text"])
             # Buffer each attempt until a complete response is confirmed so a
