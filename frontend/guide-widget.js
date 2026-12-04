@@ -400,7 +400,10 @@
       if (abortController) abortController.abort();
     }
 
+    // The greeting is already visible in the conversation. Send it with the
+    // first request so the model knows it must not greet the visitor again.
     appendMessage("assistant", TEXT.fr.greeting);
+    history.push({ role: "assistant", content: TEXT.fr.greeting });
 
     return {
       checkStatus: checkStatus,
