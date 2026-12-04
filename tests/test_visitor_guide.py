@@ -19,6 +19,7 @@ from backend.guide import (
     _is_market_question,
     _requested_crypto_symbols,
     _append_market_context,
+    _format_market_number,
     _model,
     _model_candidates,
     generate_guide_completion,
@@ -189,6 +190,9 @@ class GuideMarketIntentTests(unittest.TestCase):
         prompt = _append_market_context("Question", "USD/MGA : 1 USD = 4 500 MGA")
         self.assertIn("USD/MGA", prompt)
         self.assertTrue(prompt.startswith("Question"))
+
+    def test_formats_rates_with_french_decimal_and_thousands_separators(self) -> None:
+        self.assertEqual(_format_market_number(4605.25, decimals=2), "4 605,25")
 
 
 class GuidePromptTests(unittest.TestCase):
