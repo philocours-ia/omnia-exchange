@@ -1,4 +1,4 @@
-/* OMNIA EXCHANGE — private, ephemeral conversation UI with streamed assistant output. */
+/* OMNIA EXCHANGE — Julio with persistent Agents API sessions. */
 (function () {
   "use strict";
 
@@ -10,11 +10,16 @@
   const messagesNode = document.getElementById("assistantMessages");
   const statusNode = document.getElementById("assistantStatus");
   const statusDot = document.getElementById("assistantStatusDot");
-  const history = [];
+  const SESSION_KEY = "omnia_julio_agent_session_v1";
+  let sessionId = "";
   let busy = false;
   let assistantConfigured = false;
-  let assistantProvider = "CMC non configuré";
-  const MAX_HISTORY = 8;
+
+  try {
+    sessionId = sessionStorage.getItem(SESSION_KEY) || "";
+  } catch (_) {
+    sessionId = "";
+  }
 
   function setIndicator(state) {
     statusDot.classList.toggle("is-ready", state === "ready");
@@ -35,7 +40,7 @@
     article.className = "assistant-message " + (role === "user" ? "from-user" : "from-assistant");
     const label = document.createElement("span");
     label.className = "assistant-message-label";
-    label.textContent = role === "user" ? "VOUS" : "OMNIA IA";
+    label.textContent = role === "user" ? "VOUS" : "JULIO";
     const body = document.createElement("p");
     body.textContent = text;
     article.append(label, body);
@@ -48,7 +53,7 @@
   function setBusy(value) {
     busy = value;
     sendButton.disabled = value || input.disabled;
-    sendButton.textContent = value ? "Analyse…" : "Envoyer ↗";
+    sendButton.textContent = value ? "Julio analyse…" : "Envoyer ↗";
     form.setAttribute("aria-busy", String(value));
   }
 
@@ -56,7 +61,7 @@
     const detail = payload && payload.detail;
     if (typeof detail === "string") return detail;
     if (detail && typeof detail.message === "string") return detail.message;
-    return "Le service conversationnel est momentanément indisponible.";
+    return "Le service Julio est momentanément indisponible.";
   }
 
   function parseSseFrame(frame) {
@@ -82,13 +87,13 @@
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      assistantProvider = data.market_data_primary === "coinmarketcap" ? "CoinMarketCap" : "CMC non configuré";
-      setAvailability(Boolean(data.available), data.notice || "Assistant OMNIA");
+      setAvailability(Boolean(data.available), data.notice || "Assistant Julio");
       if (data.available) {
-        statusNode.textContent = "Clé Gemini configurée · ressources " + assistantProvider + " déclarées";
+        const count = Array.isArray(data.skills) ? data.skills.length : 0;
+        statusNode.textContent = "Julio configuré · " + count + " Skills CMC prévues · test réel à la première question";
       }
     } catch (_) {
-      setAvailability(false, "Statut du moteur conversationnel indisponible.");
+      setAvailability(false, "Statut du moteur Julio indisponible.");
     }
   }
 
@@ -98,7 +103,7 @@
     if (!clean) return;
 
     appendMessage("user", clean);
-    const pending = appendMessage("assistant", "Connexion au moteur conversationnel…", { pending: true });
+    const pending = appendMessage("assistant", "Connexion à Julio et préparation de l'analyse…", { pending: true });
     const pendingText = pending.querySelector("p");
     input.value = "";
     setBusy(true);
@@ -112,7 +117,7 @@
         },
         body: JSON.stringify({
           message: clean,
-          history: history.slice(-MAX_HISTORY)
+          session_id: sessionId || null
         })
       });
 
@@ -132,14 +137,32 @@
       function handleFrame(frame) {
         const parsed = parseSseFrame(frame);
         if (!parsed) return;
-        if (parsed.event === "delta" && typeof parsed.data.delta === "string") {
-          answer += parsed.data.delta;
+        const data = parsed.data || {};
+
+        if (parsed.event === "session" && typeof data.session_id === "string") {
+          sessionId = data.session_id;
+          try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* session still works in memory */ }
+        } else if (parsed.event === "progress" && typeof data.message === "string") {
+          statusNode.textContent = data.message;
+        } else if (parsed.event === "delta" && typeof data.delta === "string") {
+          answer += data.delta;
           pendingText.textContent = answer;
           messagesNode.scrollTop = messagesNode.scrollHeight;
+        } else if (parsed.event === "final_text" && typeof data.text === "string" && !answer) {
+          answer = data.text;
+          pendingText.textContent = answer;
         } else if (parsed.event === "done") {
-          completion = parsed.data;
+          completion = data;
+          if (typeof data.session_id === "string") {
+            sessionId = data.session_id;
+            try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* keep in memory */ }
+          }
         } else if (parsed.event === "error") {
-          throw new Error(parsed.data.message || "Le moteur conversationnel a rencontré une erreur.");
+          if (typeof data.session_id === "string") {
+            sessionId = data.session_id;
+            try { sessionStorage.setItem(SESSION_KEY, sessionId); } catch (_) { /* keep in memory */ }
+          }
+          throw new Error(data.message || "Julio a rencontré une erreur.");
         }
       }
 
@@ -153,32 +176,20 @@
       }
       if (buffer.trim()) handleFrame(buffer);
 
-      if (!completion) throw new Error("Le flux s'est terminé sans confirmation de réponse.");
-      if (!answer.trim()) throw new Error("Le moteur n'a retourné aucun texte exploitable.");
+      if (!completion) throw new Error("La session s'est terminée sans confirmation de Julio.");
+      if (!answer.trim()) throw new Error("Julio n'a retourné aucun texte exploitable.");
 
       pending.classList.remove("is-pending");
       pendingText.textContent = answer;
-      history.push({ role: "user", content: clean });
-      history.push({ role: "assistant", content: answer });
-      while (history.length > MAX_HISTORY) history.shift();
-
       setIndicator("ready");
-      if (Number(completion.mcp_failures) > 0) {
-        statusNode.textContent = "Réponse produite · une ressource " + assistantProvider + " n'a pas répondu";
-      } else if (Array.isArray(completion.tools_used) && completion.tools_used.length) {
-        statusNode.textContent = "Réponse assistée par les ressources " + assistantProvider + " · " + completion.created_at;
-      } else {
-        statusNode.textContent = "Réponse produite par " + (completion.model || "Gemini") + " · conversation non enregistrée";
-      }
+      statusNode.textContent = "Julio · MCP CoinMarketCap · " + (completion.created_at || "");
       messagesNode.scrollTop = messagesNode.scrollHeight;
     } catch (error) {
       pending.classList.remove("is-pending");
       pendingText.textContent = error.message || "Une erreur est survenue.";
       pending.classList.add("is-error");
       setIndicator(assistantConfigured ? "configured" : "offline");
-      if (assistantConfigured) {
-        statusNode.textContent = "Clé configurée · dernière requête non aboutie";
-      }
+      if (assistantConfigured) statusNode.textContent = "Julio configuré · dernière requête non aboutie";
     } finally {
       setBusy(false);
       input.focus();
