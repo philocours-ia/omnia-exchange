@@ -28,6 +28,12 @@ const formatMGA = (value, compact = false) => {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: n < 100 ? 4 : 0 }).format(n) + " Ar";
 };
 
+const formatUSD = (value) => {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+  const number = Number(value);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: number < 0.01 ? 8 : 2 }).format(number);
+};
+
 const signedPercent = (value) => {
   if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
   const number = Number(value);
@@ -85,7 +91,7 @@ function renderWatchlist(assets) {
 function renderTable(assets) {
   const rows = document.getElementById("assetRows");
   if (!assets.length) {
-    rows.innerHTML = '<tr><td colspan="7" class="empty-state">Aucun actif ne correspond à cette recherche.</td></tr>';
+    rows.innerHTML = '<tr><td colspan="8" class="empty-state">Aucun actif ne correspond à cette recherche.</td></tr>';
     return;
   }
   rows.innerHTML = assets.map((asset) => {
@@ -98,6 +104,7 @@ function renderTable(assets) {
     const rank = asset.market_cap_rank ? '<span class="asset-rank">Rang #' + escapeHtml(asset.market_cap_rank) + '</span>' : "";
     return '<tr><td><div class="table-asset"><span class="mini-coin" style="background:' + safeColor(asset.color) + '">' + escapeHtml(asset.icon || (asset.name || "?").slice(0, 1)) +
       '</span><span class="asset-title"><strong>' + escapeHtml(asset.name) + '</strong><small>' + escapeHtml(asset.symbol) + ' ' + rank + '</small></span></div></td>' +
+      '<td><strong>' + formatUSD(asset.price_usd) + '</strong></td>' +
       '<td><strong>' + formatMGA(asset.price_mga) + '</strong></td>' +
       '<td class="' + priceClass(asset.change_24h) + '">' + signedPercent(asset.change_24h) + '</td>' +
       '<td>' + formatMGA(asset.high_24h) + '</td><td>' + formatMGA(asset.low_24h) + '</td>' +
@@ -155,7 +162,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
   const previous = document.getElementById("assetPrev");
   const next = document.getElementById("assetNext");
   const refresh = document.getElementById("assetRefresh");
-  rows.innerHTML = '<tr><td colspan="7" class="empty-state">Chargement du catalogue…</td></tr>';
+  rows.innerHTML = '<tr><td colspan="8" class="empty-state">Chargement du catalogue…</td></tr>';
   if (summary) summary.textContent = "Actualisation du catalogue…";
   if (previous) previous.disabled = true;
   if (next) next.disabled = true;
@@ -207,7 +214,7 @@ async function loadAssetCatalogue(page = 1, query = "") {
   } catch (error) {
     if (requestId !== assetLoadRequest) return;
     assetCatalogueLive = false;
-    rows.innerHTML = '<tr><td colspan="7" class="empty-state">' + escapeHtml(error.message || "Le catalogue est indisponible.") + '</td></tr>';
+    rows.innerHTML = '<tr><td colspan="8" class="empty-state">' + escapeHtml(error.message || "Le catalogue est indisponible.") + '</td></tr>';
     if (summary) summary.textContent = "Catalogue indisponible · réessayez dans quelques instants";
     if (previous) previous.disabled = true;
     if (next) next.disabled = true;
