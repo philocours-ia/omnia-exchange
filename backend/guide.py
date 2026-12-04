@@ -4,7 +4,7 @@ This module is intentionally separate from the market assistant in
 ``backend/assistant.py``:
 
 - the guide explains OMNIA's purpose, sections and limits;
-- it has no live-data tools, so a visitor question cannot trigger MCP calls;
+- it has no CoinMarketCap MCP tool access; FX and price questions receive a server-fetched, read-only quote context;
 - its prompt and output budget are smaller and tuned for a public widget.
 
 The API key is read from ``GEMINI_API_KEY`` at request time. No credential is
@@ -399,7 +399,7 @@ _CRYPTO_INTENT = re.compile(
 )
 _FX_INTENT = re.compile(
     r"\b(usd|mga|ariary|ariaries|dollar(?:s)?|taux de change|cours de change|"
-    r"devise|devises|convert(?:ir|is|it|issez|isseur|eur|ion)?|change)\b",
+    r"devise|devises|convert(?:ir|is|it|issez|isseur|eur|ion)?|change de devise)\b",
     re.IGNORECASE,
 )
 
