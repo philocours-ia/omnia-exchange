@@ -175,6 +175,43 @@ class GuidePromptTests(unittest.TestCase):
         self.assertIn("Visiteur: Première question", prompt)
         self.assertIn("Guide OMNIA: Première réponse", prompt)
         self.assertTrue(prompt.endswith("Nouvelle question du visiteur : Deuxième question"))
+ 
+    def test_first_turn_allows_only_one_brief_greeting(self) -> None:
+        prompt = _system_prompt(conversation_started=False)
+        self.assertIn("premier échange", prompt.lower())
+        self.assertIn("une seule salutation", prompt.lower())
+        self.assertIn("ne commence pas chaque réponse par", prompt.lower())
+
+    def test_follow_up_turn_explicitly_forbids_repeated_greetings(self) -> None:
+        prompt = _system_prompt(conversation_started=True)
+        self.assertIn("conversation est déjà en cours", prompt.lower())
+        self.assertIn("ne redis jamais", prompt.lower())
+        self.assertIn("réponds directement", prompt.lower())
+        self.assertIn("ne commence pas chaque réponse par", prompt.lower())
+
+    def test_generate_guide_completion_passes_continuation_state_to_provider(self) -> None:
+        async def run():
+            with patch.dict(
+                os.environ,
+                {"GEMINI_MODEL": "primary", "GEMINI_FALLBACK_MODELS": ""},
+                clear=True,
+            ):
+                with patch(
+                    "backend.guide._request_gemini_completion",
+                    new=AsyncMock(return_value="Réponse directe, sans nouvelle salutation."),
+                ) as request:
+                    result = await generate_guide_completion(
+                        api_key="test-key",
+                        prompt="Question de suivi",
+                        total_timeout=2.0,
+                        conversation_started=True,
+                    )
+                    return result, request
+
+        result, request = asyncio.run(run())
+        self.assertIn("Réponse directe", result["text"])
+        self.assertTrue(request.await_args.kwargs["conversation_started"])
+
 
 
 class GuideValidationTests(unittest.TestCase):
