@@ -478,8 +478,9 @@ def _is_market_question(message: str) -> tuple[bool, bool, list[str]]:
     """Return (needs_market_data, needs_crypto, requested_symbols)."""
     symbols = _requested_crypto_symbols(message)
     has_price_intent = bool(_PRICE_INTENT.search(message))
-    wants_crypto = (bool(symbols) or bool(_CRYPTO_INTENT.search(message))) and has_price_intent
-    wants_fx = bool(_FX_INTENT.search(message))
+    purchase_intent = bool(re.search(r"\b(acheter|achat|commande|payer|coûte|cout|buy|purchase)\b", message, re.IGNORECASE))
+    wants_crypto = (bool(symbols) or bool(_CRYPTO_INTENT.search(message))) and (has_price_intent or purchase_intent)
+    wants_fx = bool(_FX_INTENT.search(message)) or purchase_intent
     return wants_crypto or wants_fx, wants_crypto, symbols if wants_crypto else []
 
 
@@ -563,7 +564,7 @@ _PURCHASE_INTENT = re.compile(
     re.IGNORECASE,
 )
 _USD_AMOUNT = re.compile(
-    r"(?<![\w.])(\d+(?:[.,]\d{1,4})?)\s*(?:\$|usd|dollars?)\b?",
+    r"(?<![\w.])(\d+(?:[.,]\d{1,4})?)\s*(?:\$|usd\b|dollars?\b)",
     re.IGNORECASE,
 )
 _PREDICTION_MARKETS_INTENT = re.compile(
