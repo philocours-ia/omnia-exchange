@@ -14,6 +14,7 @@
   const compact = value => value == null
     ? "—"
     : new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 2 }).format(value);
+  const usd = value => value == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: Number(value) < 0.01 ? 8 : 2 }).format(value);
   const mga = value => value == null
     ? "—"
     : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: value < 100 ? 4 : 0 }).format(value) + " Ar";
@@ -37,7 +38,7 @@
     rows.replaceChildren();
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 6;
+    cell.colSpan = 7;
     cell.className = "empty-state";
     cell.textContent = message;
     row.appendChild(cell);
@@ -63,7 +64,11 @@
     setText("exchangeTrust", payload.trust_score_label);
     setText("exchangeTrustRank", "Aucun classement d'exchange attribué à OMNIA.");
     setText("exchangeCoins", payload.coins);
-    setText("exchangePairs", payload.pairs);
+    setText("exchangePairs", payload.pairs === 0 ? "Aucune paire active" : payload.pairs);
+    setText("exchangePending", payload.pending_transactions_status || "Non activé");
+    setText("exchangeManagedAssets", payload.managed_assets_status || "Aucun actif détenu");
+    setText("exchangeBalanceNotifications", payload.balance_notifications_enabled ? "Activées" : "Non activées");
+    setText("exchangeWeeklyReport", payload.weekly_transaction_report_enabled ? "Activé" : "Non activé");
     setText("exchangeNotice", payload.notice);
   }
 
@@ -83,6 +88,7 @@
       market.assets.forEach(asset => {
         const row = document.createElement("tr");
         makeCell(row, asset.name + " (" + asset.symbol + ")");
+        makeCell(row, usd(asset.price_usd));
         makeCell(row, mga(asset.price_mga));
         makeCell(row, percent(asset.change_24h), Number(asset.change_24h) >= 0 ? "positive" : "negative");
         makeCell(row, mga(asset.volume_24h_mga));
