@@ -1,25 +1,17 @@
 """Offline regression tests for OMNIA's CMC-only read-only API."""
 from __future__ import annotations
 
-import asyncio
 import math
-import os
 import unittest
-from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 
 from backend.assistant import (
     AssistantChatRequest,
-    AssistantProviderError,
-    _model_candidates,
-    generate_assistant_completion,
-    _log_provider_failure,
-    _mcp_tools,
-    _provider_error_details,
-    _provider_error_message,
-    _build_conversation_input,
-    ConversationMessage,
+    _agent_tools,
+    _session_token,
+    _session_token_valid,
+    _system_instructions,
 )
 from backend.assets import _ranked_catalogue, _search_cmc_catalogue
 from backend.cmc import normalize_cmc_asset
@@ -27,128 +19,58 @@ from backend.main import _finite_float, _read_ttl, app
 from backend.history import COIN_ID_PATTERN
 
 
-class AssistantDiagnosticsTests(unittest.TestCase):
-    def test_http_400_has_a_specific_non_generic_error(self) -> None:
-        code, message = _provider_error_message(400)
-        self.assertEqual(code, "GEMINI_BAD_REQUEST")
-        self.assertIn("HTTP 400", message)
+class JulioAgentConfigurationTests(unittest.TestCase):
+    def test_agent_tools_expose_live_web_search_and_read_only_cmc_mcp(self) -> None:
+        tools = _agent_tools("unit-test-cmc-key")
+        self.assertEqual([tool["type"] for tool in tools], ["web_search", "mcp"])
+        self.assertEqual(tools[0]["mode"], "live")
+        self.assertEqual(tools[0]["context_size"], "medium")
+        cmc = tools[1]
+        self.assertEqual(cmc["server_label"], "coinmarketcap")
+        self.assertEqual(cmc["transport"]["server_url"], "https://mcp.coinmarketcap.com/mcp")
+        self.assertEqual(cmc["transport"]["headers"]["X-CMC-MCP-API-KEY"], "unit-test-cmc-key")
+        self.assertEqual(cmc["connection_origin"], "service")
+        self.assertTrue(cmc["required"])
+        self.assertIn("get_crypto_quotes_latest", cmc["allowed_tools"])
 
-    def test_common_provider_statuses_are_distinguished(self) -> None:
-        self.assertEqual(_provider_error_message(401)[0], "GEMINI_AUTH_FAILED")
-        self.assertEqual(_provider_error_message(403)[0], "GEMINI_PERMISSION_DENIED")
-        self.assertEqual(_provider_error_message(404)[0], "GEMINI_RESOURCE_NOT_FOUND")
-        self.assertEqual(_provider_error_message(429)[0], "GEMINI_QUOTA_OR_RATE_LIMIT")
-
-    def test_error_details_allowlist_only(self) -> None:
-        details = _provider_error_details({
-            "error": {
-                "type": "invalid_request_error",
-                "code": "invalid_value",
-                "message": "Invalid request",
-                "status": "INVALID_ARGUMENT",
-                "secret": "must not be copied",
-            }
-        })
-        self.assertEqual(set(details), {"type", "code", "message", "status"})
-        self.assertNotIn("secret", details)
-
-    def test_diagnostic_log_redacts_google_credentials(self) -> None:
-        api_key = "AIzaSyD-0123456789abcdef0123456789"
-        with self.assertLogs("omnia.assistant", level="WARNING") as captured:
-            _log_provider_failure(
-                "http",
-                {"message": f"Invalid key {api_key}"},
-                "test-request",
-                status_code=400,
-            )
-        output = "\n".join(captured.output)
-        self.assertNotIn(api_key, output)
-        self.assertIn("[redacted-google-key]", output)
-
-    def test_assistant_model_candidates_use_primary_then_fallbacks(self) -> None:
-        with patch.dict(
-            os.environ,
-            {
-                "GEMINI_MODEL": "gemini-3.6-flash",
-                "GEMINI_FALLBACK_MODELS": "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.8-flash",
-            },
-            clear=True,
+    def test_julio_instructions_include_eight_official_skills_and_read_only_limits(self) -> None:
+        instructions = _system_instructions()
+        for skill in (
+            "cmc-mcp",
+            "market-report",
+            "crypto-research",
+            "cmc-x402",
+            "cmc-api-crypto",
+            "cmc-api-dex",
+            "cmc-api-exchange",
+            "cmc-api-market",
         ):
-            self.assertEqual(
-                _model_candidates(),
-                ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
-            )
+            self.assertIn(skill, instructions)
+        self.assertIn("lecture seule", instructions.lower())
+        self.assertIn("aucune transaction", instructions.lower())
 
-    def test_assistant_completion_retries_fallback_without_partial_answer(self) -> None:
-        async def run():
-            with patch.dict(
-                os.environ,
-                {"GEMINI_MODEL": "primary", "GEMINI_FALLBACK_MODELS": "backup"},
-                clear=True,
-            ):
-                with patch(
-                    "backend.assistant._request_assistant_completion",
-                    new=AsyncMock(
-                        side_effect=[
-                            AssistantProviderError("GEMINI_RESOURCE_NOT_FOUND", "missing"),
-                            {
-                                "text": "Réponse complète.",
-                                "model": "backup",
-                                "tools_used": ["coinmarketcap"],
-                                "mcp_failures": 0,
-                            },
-                        ]
-                    ),
-                ) as request:
-                    result = await generate_assistant_completion(
-                        api_key="test-key", prompt="Analyse du BTC", total_timeout=2.0
-                    )
-                    return result, request
+    def test_session_token_is_bound_to_session_and_server_secret(self) -> None:
+        session_id = "sess_1234567890abcdefgh"
+        token = _session_token(session_id, "server-secret")
+        self.assertEqual(len(token), 64)
+        self.assertTrue(_session_token_valid(session_id, token, "server-secret"))
+        self.assertFalse(_session_token_valid(session_id + "x", token, "server-secret"))
+        self.assertFalse(_session_token_valid(session_id, token, "different-secret"))
+        self.assertFalse(_session_token_valid(session_id, None, "server-secret"))
 
-        result, request = asyncio.run(run())
-        self.assertEqual(result["text"], "Réponse complète.")
-        self.assertEqual(result["model"], "backup")
-        self.assertTrue(result["fallback_used"])
-        self.assertEqual(result["tools_used"], ["coinmarketcap"])
-        self.assertEqual(request.await_count, 2)
-
-    def test_assistant_uses_only_cmc_mcp_and_requires_a_key(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(_mcp_tools(), [])
-
-        with patch.dict(os.environ, {"CMC_API_KEY": "unit-test-key"}, clear=True):
-            tools = _mcp_tools()
-
-        self.assertEqual(len(tools), 1)
-        self.assertEqual(tools[0]["type"], "mcp_server")
-        self.assertEqual(tools[0]["name"], "coinmarketcap")
-        self.assertEqual(tools[0]["url"], "https://mcp.coinmarketcap.com/mcp")
-        self.assertEqual(
-            tools[0]["headers"]["X-CMC-MCP-API-KEY"],
-            "unit-test-key",
+    def test_chat_request_validates_message_and_signed_session_fields(self) -> None:
+        request = AssistantChatRequest(
+            message="Analyse du BTC",
+            session_id="sess_1234567890abcdefgh",
+            session_token="a" * 64,
         )
-        self.assertNotIn("unit-test-key", tools[0]["url"])
-
-    def test_recent_history_is_packed_as_ephemeral_prompt_context(self) -> None:
-        prompt = _build_conversation_input(
-            [
-                ConversationMessage(role="user", content="Première question"),
-                ConversationMessage(role="assistant", content="Première réponse"),
-            ],
-            "Deuxième question",
-        )
-        self.assertIn("Utilisateur: Première question", prompt)
-        self.assertIn("OMNIA: Première réponse", prompt)
-        self.assertTrue(prompt.endswith("Nouvelle question de l'utilisateur : Deuxième question"))
-
-    def test_message_and_history_limits_are_enforced(self) -> None:
+        self.assertEqual(request.message, "Analyse du BTC")
         with self.assertRaises(ValidationError):
             AssistantChatRequest(message="x" * 1201)
         with self.assertRaises(ValidationError):
-            AssistantChatRequest(
-                message="Question",
-                history=[{"role": "user", "content": "old"} for _ in range(9)],
-            )
+            AssistantChatRequest(message="Question", session_id="x" * 161)
+        with self.assertRaises(ValidationError):
+            AssistantChatRequest(message="Question", history=[{}] * 9)
 
 
 class DynamicAssetCatalogueTests(unittest.TestCase):
