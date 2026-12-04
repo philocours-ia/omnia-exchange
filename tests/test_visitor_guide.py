@@ -24,6 +24,9 @@ from backend.guide import (
     _market_data_fallback_answer,
     _model,
     _model_candidates,
+    _question_difficulty,
+    _purchase_quote_lines,
+    _USD_AMOUNT,
     generate_guide_completion,
     GuideProviderError,
     _provider_error_details,
@@ -292,6 +295,44 @@ class GuidePromptTests(unittest.TestCase):
         self.assertIn("Réponse directe", result["text"])
         self.assertTrue(request.await_args.kwargs["conversation_started"])
 
+
+
+    def test_question_difficulty_routes_simple_standard_and_complex(self) -> None:
+        self.assertEqual(_question_difficulty("Bonjour"), "simple")
+        self.assertEqual(_question_difficulty("Quel est le cours du Bitcoin ?"), "standard")
+        self.assertEqual(_question_difficulty("Faites une analyse approfondie de Bitcoin."), "complex")
+
+    def test_model_candidates_prioritize_tier_for_question_difficulty(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GEMINI_MODEL": "standard-model",
+                "GEMINI_MODEL_SIMPLE": "simple-model",
+                "GEMINI_MODEL_COMPLEX": "complex-model",
+                "GEMINI_FALLBACK_MODELS": "backup-model",
+            },
+            clear=True,
+        ):
+            self.assertEqual(_model_candidates("Bonjour")[0], "simple-model")
+            self.assertEqual(_model_candidates("Cours Bitcoin ?")[0], "standard-model")
+            self.assertEqual(_model_candidates("Analyse approfondie de BTC")[0], "complex-model")
+
+    def test_detects_a_three_dollar_crypto_purchase_for_quote_simulation(self) -> None:
+        self.assertEqual(_is_market_question("Je veux acheter 3$ de BTC."), (True, True, ["BTC"]))
+        match = _USD_AMOUNT.search("Je veux acheter 3$ de BTC.")
+        self.assertIsNotNone(match)
+        self.assertEqual(float(match.group(1)), 3.0)
+
+    def test_calculates_platform_margin_separately_in_purchase_simulation(self) -> None:
+        lines = _purchase_quote_lines(
+            "Je veux acheter 3$.",
+            {"rate": 4500.0, "date": "2026-12-04"},
+            [],
+        )
+        self.assertTrue(any("13 500 MGA" in line for line in lines))
+        self.assertTrue(any("810 MGA" in line for line in lines))
+        self.assertTrue(any("14 310 MGA" in line for line in lines))
+        self.assertTrue(any("aucun ordre créé" in line for line in lines))
 
 
 class GuideValidationTests(unittest.TestCase):
