@@ -21,7 +21,7 @@
 
   <div class="demo-ribbon" role="status">
     <span class="status-dot"></span>
-    COURS PUBLICS INDICATIFS · ACTUALITÉS D’EXEMPLE · AUCUNE TRANSACTION
+    COURS PUBLICS INDICATIFS · MODE LECTURE SEULE · AUCUNE TRANSACTION
   </div>
 
   <header class="site-header">
@@ -40,15 +40,13 @@
       <a href="#exchange-info">OMNIA</a>
       <a href="#assistant">Assistant IA</a>
       <a href="#converter">Convertisseur</a>
-      <a href="#news">Actualités</a>
       <a href="#about">À propos</a>
       <a class="nav-whatsapp" href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer" aria-label="Contacter OMNIA EXCHANGE sur WhatsApp">WhatsApp ↗</a>
     </nav>
 
     <div class="header-actions">
       <span class="currency-pill"><span class="flag-mg">▰</span> MGA <span class="chevron">⌄</span></span>
-      <button class="button button-quiet" data-open-auth="login" type="button">Connexion</button>
-      <button class="button button-primary button-small" data-open-auth="signup" type="button">Espace membre <span>↗</span></button>
+
     </div>
   </header>
 
@@ -85,7 +83,7 @@
 
     <section class="ticker-section" aria-label="Cours publics indicatifs">
       <div class="ticker-label"><span class="ticker-live"></span> MARCHÉ <strong id="tickerMode">CHARGEMENT</strong></div>
-      <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des valeurs de démonstration…</span></div>
+      <div class="ticker-track" id="tickerTrack"><span class="ticker-item">Chargement des cours CoinMarketCap…</span></div>
     </section>
 
     <section class="section shell" id="markets">
@@ -244,17 +242,17 @@
       <div class="section-heading">
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE CONVERSATIONNELLE</div>
-          <h2>Posez vos questions à <span class="text-red">OMNIA.</span></h2>
-          <p class="section-subtitle">Un assistant pédagogique qui consulte les sources de données de marché (CoinMarketCap) pour expliquer les données publiques et les notions du marché.</p>
+          <h2>Posez vos questions à <span class="text-red">Julio.</span></h2>
+          <p class="section-subtitle">Votre analyste financier intelligent, connecté aux données CoinMarketCap et à huit compétences spécialisées : recherche crypto, analyse technique, tokenomics, DEX, CEX et rapports de marché.</p>
         </div>
-        <span class="assistant-badge">GEMINI · CMC MCP</span>
+        <span class="assistant-badge">JULIO · OPENAI AGENTS · CMC</span>
       </div>
       <div class="panel assistant-panel">
         <div class="assistant-panel-top">
-          <div class="assistant-avatar" aria-hidden="true">O<span>✦</span></div>
+          <div class="assistant-avatar" aria-hidden="true">J<span>✦</span></div>
           <div>
-            <strong>Assistant OMNIA</strong>
-            <small>Marchés · données publiques · pédagogie</small>
+            <strong>Julio</strong>
+            <small>Analyste crypto · données CMC · recherche</small>
           </div>
           <div class="assistant-connectivity" id="assistantConnectivity">
             <span id="assistantStatusDot" class="assistant-status-dot is-offline"></span>
@@ -263,8 +261,8 @@
         </div>
         <div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite" aria-relevant="additions text">
           <article class="assistant-message from-assistant">
-            <span class="assistant-message-label">OMNIA IA</span>
-            <p>Bonjour. Je peux vous aider à comprendre les données de marché, les indicateurs, les réseaux blockchain et les notions liées aux cryptomonnaies. Mes réponses restent informatives et pédagogiques.</p>
+            <span class="assistant-message-label">JULIO</span>
+            <p>Bonjour, je suis Julio. Je peux analyser les cryptomonnaies, leurs fondamentaux, les indicateurs techniques et les tendances du marché à partir des données CoinMarketCap. Posez-moi votre première question.</p>
           </article>
         </div>
         <div class="assistant-suggestions" aria-label="Questions proposées">
@@ -273,11 +271,11 @@
           <button type="button" data-assistant-prompt="Quelles sont les principales données de marché disponibles et leurs sources ?">Explorer les données de marché</button>
         </div>
         <form class="assistant-form" id="assistantForm">
-          <label class="sr-only" for="assistantInput">Votre question à l'assistant OMNIA</label>
-          <textarea id="assistantInput" name="message" rows="2" maxlength="1200" placeholder="Écrivez votre question…" required disabled></textarea>
+          <label class="sr-only" for="assistantInput">Votre question à Julio</label>
+          <textarea id="assistantInput" name="message" rows="2" maxlength="1200" placeholder="Posez une question à Julio…" required disabled></textarea>
           <button class="button button-primary assistant-send" id="assistantSend" type="submit" disabled>Envoyer ↗</button>
         </form>
-        <p class="assistant-disclaimer">Les réponses sont fournies à titre informatif et éducatif. Pas de recommandations d'achat ou de vente, de prévisions de prix ni d'opérations financières. La conversation reste dans cette session du navigateur et n'est pas enregistrée par OMNIA.</p>
+        <p class="assistant-disclaimer">Les réponses sont informatives et ne constituent pas des conseils financiers. Aucune opération d’achat ou de vente n’est exécutée. La conversation est conservée dans une session Julio gérée par OpenAI afin de permettre les questions de suivi.</p>
         <a class="guide-inline-link" href="/chat">Une question sur le projet ? Ouvrir le guide visiteur →</a>
       </div>
     </section>
@@ -306,25 +304,9 @@
             </select>
           </div>
           <div class="conversion-rate" id="conversionRate">Équivalence basée sur les valeurs d'exemple.</div>
-          <button class="button button-primary conversion-button" data-open-auth="signup" type="button">Découvrir OMNIA EXCHANGE <span>↗</span></button>
+          <a class="button button-primary conversion-button" href="#assistant">Interroger Julio <span>↗</span></a>
           <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
         </div>
-      </div>
-    </section>
-
-    <section class="section shell news-section" id="news">
-      <div class="section-heading">
-        <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> LE FIL DE L'ÉCONOMIE</div>
-          <h2>Les idées en <span class="text-red">mouvement.</span></h2>
-          <p class="section-subtitle">À terme : actualités financières internationales et économiques malgaches, avec sources et horodatage.</p>
-        </div>
-        <span class="news-demo-badge">CONTENUS D'EXEMPLE</span>
-      </div>
-      <div class="news-grid" id="newsGrid">
-        <article class="news-card"><div class="news-art art-one"><span>01 / REPÈRES</span><b>◈</b></div><div class="news-content"><span class="news-category">PÉDAGOGIE</span><h3>Comprendre les marchés numériques</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
-        <article class="news-card"><div class="news-art art-two"><span>02 / MADAGASCAR</span><b>✦</b></div><div class="news-content"><span class="news-category">ÉCONOMIE MALGACHE</span><h3>Lire le taux de change avec prudence</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
-        <article class="news-card"><div class="news-art art-three"><span>03 / PROTECTION</span><b>⌁</b></div><div class="news-content"><span class="news-category">SÉCURITÉ</span><h3>Les réflexes de sécurité essentiels</h3><p>Carte éditoriale de démonstration.</p><span class="news-source">Rédaction OMNIA · exemple</span></div></article>
       </div>
     </section>
 
@@ -346,32 +328,10 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#markets">Marchés</a><a href="#news">Actualités</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+      <div class="footer-links"><a href="#markets">Marchés</a><a href="#history">Historique</a><a href="#assistant">Julio</a><a href="/chat">Guide visiteur</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
     </div>
     <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
   </footer>
 
-  <dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
-    <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Fermer" type="submit">×</button></form>
-    <div class="dialog-brand"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></div>
-    <span class="panel-kicker">VÉRIFICATION DU TÉLÉPHONE · INFOBIP 2FA</span>
-    <h2 id="authTitle">Sécurisez votre numéro<br><span class="text-red">avec OMNIA.</span></h2>
-    <p>Un code à usage unique sera envoyé par SMS. Cette vérification prouve que vous contrôlez le numéro indiqué ; elle ne crée pas encore un compte et n'ouvre pas une session OMNIA.</p>
-    <form id="otpSendForm" class="otp-form">
-      <label for="otpPhone">Numéro de téléphone (format international)</label>
-      <input id="otpPhone" name="phone_number" type="tel" inputmode="tel" autocomplete="tel" placeholder="+261 34 00 000 00" minlength="8" maxlength="20" required>
-      <button class="button button-primary dialog-ok" id="otpSendButton" type="submit">Envoyer le code SMS</button>
-    </form>
-    <form id="otpVerifyForm" class="otp-form" hidden>
-      <label for="otpCode">Code de vérification à 6 chiffres</label>
-      <input id="otpCode" name="pin" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
-      <button class="button button-primary dialog-ok" id="otpVerifyButton" type="submit">Vérifier le numéro</button>
-    </form>
-    <p class="otp-status" id="otpStatus" role="status" aria-live="polite">Le code expire après 5 minutes. Ne le communiquez à personne.</p>
-    <div class="dialog-notice"><span>ⓘ</span> L'inscription, la connexion et les opérations financières restent désactivées dans cette version.</div>
-    <button class="button button-outline dialog-dismiss" id="dialogOk" type="button">Fermer</button>
-  </dialog>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
