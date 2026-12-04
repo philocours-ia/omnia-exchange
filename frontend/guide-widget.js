@@ -10,7 +10,7 @@
     fr: {
       title: "Guide OMNIA",
       subtitle: "Objectifs & fonctionnement · FR / MG / EN",
-      greeting: "Bonjour, je suis le guide OMNIA. Je peux expliquer les objectifs et le fonctionnement de la plateforme. Posez votre question en français, en malagasy ou en anglais.",
+      greeting: "Bonjour, je suis le guide OMNIA. Je peux expliquer la plateforme, analyser les cryptomonnaies et consulter les données CoinMarketCap. Posez votre question en français, en malagasy ou en anglais.",
       placeholder: "Écrivez en français, malagasy ou anglais…",
       offlinePlaceholder: "Guide indisponible sur ce déploiement.",
       send: "Envoyer",
@@ -32,10 +32,10 @@
       you: "VOUS",
       guide: "GUIDE OMNIA",
       suggestions: [
-        "Quels sont les objectifs d'OMNIA EXCHANGE ?",
-        "Comment fonctionne la consultation en lecture seule ?",
+        "Quel est l’état actuel du marché crypto ?",
+        "Faites une analyse approfondie de Bitcoin.",
         "D'où viennent les prix et le taux USD/MGA ?",
-        "Puis-je acheter ou déposer des cryptos sur OMNIA ?"
+        "Comment fonctionne l’analyse technique d’un actif ?"
       ],
       disclaimer: "Réponses informatives et pédagogiques. Aucun conseil financier, aucune recommandation d'achat ou de vente, aucune opération."
     }
