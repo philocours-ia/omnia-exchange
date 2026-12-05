@@ -15,6 +15,7 @@ const state = {
   profile: null,
   user: null,
   walletAddresses: [],
+  externalPlatforms: [],
   myTradeRequests: [],
   adminMembers: [],
   adminTradeRequests: []
@@ -184,6 +185,87 @@ function calculateConversion() {
 }
 
 
+function safeHttpsUrl(value) {
+  let parsed;
+  try { parsed = new URL(String(value || "").trim()); } catch (_) {
+    throw new Error("Saisissez une adresse web complète, par exemple https://litepick.io.");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("Seules les adresses HTTPS sans identifiants intégrés sont acceptées.");
+  }
+  return parsed.toString();
+}
+function renderExternalPlatforms() {
+  const list = $("externalPlatformsList");
+  if (!list) return;
+  $("externalPlatformsCount").textContent = state.externalPlatforms.length +
+    (state.externalPlatforms.length > 1 ? " plateformes" : " plateforme");
+  if (!state.externalPlatforms.length) {
+    list.innerHTML = '<div class="table-empty">Aucune plateforme enregistrée. Ajoutez le lien HTTPS d'un service que vous utilisez.</div>';
+    return;
+  }
+  list.innerHTML = state.externalPlatforms.map(row => {
+    let host = "";
+    try { host = new URL(row.platform_url).hostname; } catch (_) {}
+    return '<article class="external-platform-card">' +
+      '<div class="external-platform-main"><div><strong>' + escapeHtml(row.platform_name) + '</strong>' +
+      '<small>' + escapeHtml(row.label || host) + '</small></div>' +
+      '<a class="button button-outline button-small" href="' + escapeHtml(row.platform_url) +
+      '" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a></div>' +
+      '<code>' + escapeHtml(row.platform_url) + '</code>' +
+      '<button type="button" class="text-action danger" data-delete-external-platform="' + escapeHtml(row.id) + '">Supprimer</button>' +
+    '</article>';
+  }).join("");
+}
+async function loadExternalPlatforms() {
+  const { data, error } = await supabase.from("member_external_platforms")
+    .select("id,platform_name,platform_url,label,created_at")
+    .order("created_at", { ascending: false }).limit(100);
+  if (error) {
+    $("externalPlatformsList").innerHTML = '<div class="table-empty error">Impossible de charger vos plateformes. Réessayez.</div>';
+    console.error("External platform load failed:", error);
+    return;
+  }
+  state.externalPlatforms = data || [];
+  renderExternalPlatforms();
+}
+async function handleExternalPlatformSubmit(event) {
+  event.preventDefault();
+  const button = $("saveExternalPlatformButton");
+  button.disabled = true;
+  setFeedback("externalPlatformFormMessage", "Enregistrement du lien…");
+  try {
+    const platformName = $("externalPlatformName").value.trim();
+    const platformUrl = safeHttpsUrl($("externalPlatformUrl").value);
+    const label = $("externalPlatformLabel").value.trim() || null;
+    if (!platformName) throw new Error("Indiquez le nom de la plateforme.");
+    const { error } = await supabase.from("member_external_platforms").insert({
+      user_id: state.user.id,
+      platform_name: platformName,
+      platform_url: platformUrl,
+      label
+    });
+    if (error) throw error;
+    $("externalPlatformForm").reset();
+    setFeedback("externalPlatformFormMessage", "Plateforme ajoutée à votre carnet.", "success");
+    await loadExternalPlatforms();
+  } catch (error) {
+    setFeedback("externalPlatformFormMessage", error.message || "Le lien n'a pas pu être enregistré.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+async function handleExternalPlatformDelete(id) {
+  const row = state.externalPlatforms.find(item => item.id === id);
+  if (!row) return;
+  const { error } = await supabase.from("member_external_platforms").delete().eq("id", id);
+  if (error) {
+    setFeedback("externalPlatformFormMessage", "Suppression impossible. Réessayez.", "error");
+    console.error("External platform delete failed:", error);
+    return;
+  }
+  await loadExternalPlatforms();
+}
 function setFeedback(id, message, kind = "") {
   const node = $(id);
   if (!node) return;
@@ -483,7 +565,10 @@ async function toggleMemberStatus(id) {
   const member = state.adminMembers.find(row => row.id === id);
   if (!member || member.role === "admin") return;
   const next = member.membership_status === "active" ? "suspended" : "active";
-  const { error } = await supabase.from("profiles").update({membership_status:next,updated_at:new Date().toISOString()}).eq("id",id);
+  const { error } = await supabase.rpc("admin_set_membership_status", {
+    p_user_id: id,
+    p_status: next
+  });
   if (error) {
     console.error("Membership update failed:", error);
     alert("Impossible de modifier l'adhésion. Vérifiez les droits Administrateur.");
@@ -537,6 +622,7 @@ function showDashboard(profile, user) {
   $("memberEmail").textContent = user.email || profile.email || "";
   updateMembershipGate(profile.membership_status || "inactive");
   if (role === "client") {
+    loadExternalPlatforms();
     loadWalletAddresses();
     loadMyTradeRequests();
   } else {
@@ -618,6 +704,11 @@ $("swapConversionAssets").addEventListener("click", () => {
   calculateConversion();
 });
 
+$("externalPlatformForm").addEventListener("submit", handleExternalPlatformSubmit);
+$("externalPlatformsList").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-delete-external-platform]");
+  if (button) handleExternalPlatformDelete(button.dataset.deleteExternalPlatform);
+});
 $("memberWalletForm").addEventListener("submit", handleWalletSubmit);
 $("walletAddressList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-wallet]");

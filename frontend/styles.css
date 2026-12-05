@@ -147,7 +147,7 @@ button { cursor: pointer; }
 .ticker-label strong { color:var(--red-bright); }
 .ticker-live { width:5px; height:5px; }
 .ticker-viewport { flex:1; min-width:0; overflow:hidden; }
-.ticker-track { display:flex; align-items:center; width:max-content; white-space:nowrap; animation:tickerMove 100s linear infinite; }
+.ticker-track { display:flex; align-items:center; width:max-content; white-space:nowrap; animation:tickerMove 115s linear infinite; }
 .ticker-track:hover { animation-play-state:paused; }
 .ticker-group { display:flex; align-items:center; gap:38px; padding:0 38px; }
 .ticker-item { display:inline-flex; align-items:center; gap:9px; color:#d8d1d1; font-size:10px; }

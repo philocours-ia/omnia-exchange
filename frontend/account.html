@@ -78,12 +78,40 @@
       </div>
 
       <section class="member-workspace" id="clientWorkspace">
+        <section class="panel member-platform-links" aria-labelledby="externalPlatformsTitle">
+          <div class="account-section-heading">
+            <div>
+              <span class="panel-kicker">MES OUTILS EXTERNES</span>
+              <h2 id="externalPlatformsTitle">Mes plateformes externes</h2>
+              <p>Enregistrez les adresses web des plateformes que vous utilisez, comme Litepick ou d'autres services.</p>
+            </div>
+            <span class="workspace-count" id="externalPlatformsCount">0 plateforme</span>
+          </div>
+          <form id="externalPlatformForm" class="member-form-grid">
+            <label>Nom de la plateforme
+              <input id="externalPlatformName" type="text" maxlength="80" required placeholder="Ex. Litepick, Binance, Kraken">
+            </label>
+            <label>Adresse web de la plateforme
+              <input id="externalPlatformUrl" type="url" maxlength="500" required inputmode="url" placeholder="https://litepick.io">
+            </label>
+            <label class="member-form-wide">Repère personnel (facultatif)
+              <input id="externalPlatformLabel" type="text" maxlength="100" placeholder="Ex. Mon compte principal">
+            </label>
+            <div class="member-form-wide member-form-actions">
+              <button class="button button-primary" type="submit" id="saveExternalPlatformButton">Ajouter la plateforme</button>
+              <span id="externalPlatformFormMessage" class="form-feedback" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="member-safety-note">Ce carnet enregistre uniquement des liens HTTPS. Il ne connecte pas vos comptes externes. Ne saisissez jamais de mot de passe, de clé API, de clé privée ou de phrase de récupération.</div>
+          <div class="external-platform-list" id="externalPlatformsList"><div class="table-empty">Chargement de vos plateformes…</div></div>
+        </section>
+
         <section class="panel member-wallets" aria-labelledby="walletsTitle">
           <div class="account-section-heading">
             <div>
               <span class="panel-kicker">CARNET PERSONNEL</span>
-              <h2 id="walletsTitle">Mes adresses de plateformes</h2>
-              <p>Enregistrez vos adresses publiques de réception sur Litepick, Binance, Trust Wallet ou d'autres plateformes.</p>
+              <h2 id="walletsTitle">Mes adresses de réception crypto</h2>
+              <p>Enregistrez vos adresses blockchain publiques pour recevoir vos cryptomonnaies lors d'une demande d'achat auprès d'OMNIA.</p>
             </div>
             <span class="workspace-count" id="walletAddressCount">0 adresse</span>
           </div>
@@ -113,6 +141,18 @@
           </form>
           <div class="member-safety-note">Adresse publique uniquement. Ne saisissez jamais de clé privée, phrase de récupération, mot de passe ou code 2FA. Vérifiez toujours le réseau exact avant tout transfert.</div>
           <div class="wallet-address-list" id="walletAddressList"><div class="table-empty">Chargement de vos adresses…</div></div>
+        </section>
+
+        <section class="panel member-custody-note" aria-labelledby="memberCustodyTitle">
+          <div class="account-section-heading">
+            <div>
+              <span class="panel-kicker">PORTEFEUILLE OMNIA</span>
+              <h2 id="memberCustodyTitle">Conservation de vos actifs</h2>
+              <p>La garde de véritables crypto-actifs par OMNIA n'est pas encore activée.</p>
+            </div>
+            <span class="membership-status-pill">NON ACTIVÉE</span>
+          </div>
+          <p>Aucun solde de garde ni aucune adresse de dépôt OMNIA n'est disponible pour le moment. N'envoyez aucune cryptomonnaie à OMNIA avant l'annonce officielle de l'ouverture de ce service.</p>
         </section>
 
         <section class="panel member-trading" aria-labelledby="memberTradingTitle">

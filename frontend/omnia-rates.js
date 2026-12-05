@@ -62,7 +62,7 @@
       track.innerHTML = '<div class="ticker-group">' + markup + '</div><div class="ticker-group" aria-hidden="true">' + markup + '</div>';
       const firstGroup = track.querySelector(".ticker-group");
       const distance = firstGroup ? firstGroup.scrollWidth : 0;
-      const durationSeconds = Math.max(210, distance / 32);
+      const durationSeconds = Math.max(230, distance / 28);
       track.style.animationDuration = durationSeconds + "s";
       const nextAnimation = track.getAnimations ? track.getAnimations()[0] : null;
       if (nextAnimation) nextAnimation.currentTime = progress * durationSeconds * 1000;
@@ -80,7 +80,7 @@
       const items = makeItems(payload);
       if (!items.length) throw new Error("Aucun cours disponible");
       renderItems(items);
-      if (status) status.textContent = items.length + " références · actualisation toutes les 15 s · " +
+      if (status) status.textContent = items.length + " références · défilement ralenti · actualisation toutes les 15 s · " +
         new Date(payload.updated_at || Date.now()).toLocaleTimeString("fr-FR");
     } catch (_) {
       if (status) status.textContent = "Cours en cours de chargement ou temporairement indisponibles.";
