@@ -565,10 +565,9 @@ async function toggleMemberStatus(id) {
   const member = state.adminMembers.find(row => row.id === id);
   if (!member || member.role === "admin") return;
   const next = member.membership_status === "active" ? "suspended" : "active";
-  const { error } = await supabase.rpc("admin_set_membership_status", {
-    p_user_id: id,
-    p_status: next
-  });
+  const { error } = await supabase.from("profiles")
+    .update({membership_status:next,updated_at:new Date().toISOString()})
+    .eq("id",id);
   if (error) {
     console.error("Membership update failed:", error);
     alert("Impossible de modifier l'adhésion. Vérifiez les droits Administrateur.");
