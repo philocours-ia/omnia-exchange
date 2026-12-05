@@ -70,6 +70,20 @@ Variables Vercel :
 - `INFOBIP_SMS_SENDER`
 - `OMNIA_INTERNAL_API_KEY` (secret distinct, serveur-à-serveur uniquement)
 
+## Factures de transaction (Resend)
+
+Le module `backend/resend_mail.py` prépare l'envoi de factures PDF A4 par e-mail, après finalisation d'une opération. Le document contient le nom du client, le motif, le montant et sa devise, la référence de transaction, la date/heure de Madagascar, le numéro de facture et la signature textuelle OMNIA Exchange.
+
+- `GET /api/notifications/email/status` — état de présence des variables Resend, sans exposer les secrets.
+- `POST /api/notifications/invoice` — envoi serveur-à-serveur, protégé par `X-Omnia-Internal-Key`.
+- Variables Vercel : `RESEND_API_KEY`, `RESEND_FROM_EMAIL` et `OMNIA_INTERNAL_API_KEY`.
+- L'opération doit avoir le statut `completed`; une demande simplement approuvée ou en cours ne déclenche pas de facture.
+- La réponse confirme l'acceptation par Resend, pas la livraison finale. Les webhooks de suivi ne sont pas encore intégrés.
+
+**Limite actuelle :** l'application enregistre des demandes d'opérations, mais ne possède pas encore de grand livre ni de règlement exécuté. La route de facture est donc disponible côté serveur, sans être reliée à l'approbation manuelle actuelle. Resend sert ici aux e-mails et aux PDF ; il ne remplace pas un fournisseur SMS ou WhatsApp.
+
+Voir [docs/RESEND_INVOICES.md](docs/RESEND_INVOICES.md) pour le contrat API et la configuration. Le format est un justificatif électronique de transaction ; sa validation comme facture fiscale officielle reste à faire selon les exigences applicables à Madagascar.
+
 ## WhatsApp Business et reçus Mobile Money (Telerivet)
 
 Le numéro WhatsApp Business configuré dans Telerivet pour OMNIA EXCHANGE est **+261 38 55 283 49**. Le site expose un lien de contact direct via `https://wa.me/261385528349` dans la navigation, le bloc de contact et le pied de page.
