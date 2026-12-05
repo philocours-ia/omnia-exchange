@@ -17,6 +17,8 @@ def test_normalize_market_ticker_keeps_only_requested_quote_asset():
     assert normalized["base_asset"] == "BTC"
     assert normalized["last_price"] == 68000.12
     assert normalized["quote_volume"] == 8400000.0
+    assert normalized["bid_price"] == 67999.9
+    assert normalized["ask_price"] == 68000.2
     assert normalize_market_ticker(row, "USDC") is None
 
 

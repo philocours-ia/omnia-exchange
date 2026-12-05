@@ -4,7 +4,7 @@
 
 Identité visuelle : noir profond, rouge incandescent, braises et fumée. Devise d'affichage : ariary (MGA).
 
-> **Périmètre actuel : consultation en lecture seule.** Cette version ne crée pas de comptes, ne passe aucun ordre, ne prend pas de dépôts ou retraits et ne conserve aucun actif numérique. Les prix affichés sont des références informatives, jamais des cotations exécutables. Les actualités restent des exemples éditoriaux.
+> **Périmètre actuel : comptes membres et consultation en lecture seule.** Les espaces Client et Administrateur sont sécurisés par Supabase Auth. Le convertisseur et les cours OMNIA achat/vente sont indicatifs ; aucun ordre réel, dépôt, retrait, paiement, portefeuille ou actif numérique n'est exécuté ou conservé par cette version. Les actualités restent des exemples éditoriaux.
 
 ## FastAPI sur Vercel
 
@@ -33,10 +33,20 @@ Routes disponibles :
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/guide/status` — état d’OMNIA, du routage Gemini et des compétences CMC, sans secrets.
 - `POST /api/guide/chat` — assistant unique OMNIA en streaming Gemini (FR/MG/EN), avec CoinMarketCap MCP et le contexte de cotations serveur.
+- `GET /api/quotes/omnia-rates` — cours indicatifs OMNIA achat/vente en MGA pour les actifs disponibles sur Binance Spot USDT/USDC, avec actualisation des cotations toutes les 15 secondes.
 - `GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` — montant total indicatif à prévoir en MGA et quantité théorique, en lecture seule.
+- `GET /account`, `GET /client`, `GET /admin` — espaces membres sécurisés Client / Administrateur avec convertisseur.
 - `GET /api/cmc-ai/coins/latest?slug=bitcoin&sources_limit=0` — insights CMC AI, si le forfait CMC Enterprise est activé.
 - `GET /chat` — page dédiée d’OMNIA.
 - `GET /docs` — documentation interactive de l'API.
+
+## Comptes Client et Administrateur
+
+L'authentification de l'espace membre utilise Supabase Auth et la table `public.profiles`. Toute inscription publique crée uniquement un profil `client`. Le rôle `admin` ne peut pas être choisi dans le formulaire et n'est pas modifiable par un membre depuis le navigateur.
+
+Pour attribuer le premier accès administrateur, après inscription et confirmation de l'adresse e-mail, le propriétaire doit affecter le rôle `admin` au profil correspondant depuis l'espace Supabase sécurisé. Les lignes de profil sont protégées par RLS et un client ne peut modifier que son nom d'affichage. L'URL `https://omnia-exchange-topaz.vercel.app/account` doit être ajoutée aux URL de redirection autorisées dans Supabase Auth afin de finaliser les confirmations d'inscription.
+
+Le convertisseur est disponible après connexion dans les deux espaces. L'achat d'une crypto avec MGA utilise le cours indicatif « OMNIA vend » ; la vente d'une crypto contre MGA utilise « OMNIA achète ». Les résultats sont des simulations et ne transmettent pas d'ordre.
 
 ## SMS et vérification du téléphone (Infobip)
 

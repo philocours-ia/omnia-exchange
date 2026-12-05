@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="Espace sécurisé OMNIA EXCHANGE — compte Client et Administrateur, convertisseur indicatif MGA/crypto.">
+  <title>Mon espace — OMNIA EXCHANGE</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/account.css">
+  <script type="module" src="/account.js"></script>
+</head>
+<body class="account-page">
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="demo-ribbon"><span class="status-dot"></span> ESPACE SÉCURISÉ · SIMULATIONS INDICATIVES · AUCUNE TRANSACTION</div>
+  <header class="site-header account-header">
+    <a class="brand" href="/" aria-label="OMNIA EXCHANGE, accueil">
+      <span class="brand-mark"><span>O</span><i></i></span>
+      <span class="brand-name">OMNIA<span>EXCHANGE</span></span>
+    </a>
+    <nav class="account-nav" aria-label="Navigation de l'espace">
+      <a href="/">Accueil</a>
+      <a href="/chat">OMNIA Guide</a>
+      <a href="https://wa.me/261385528349" target="_blank" rel="noopener noreferrer">Assistance ↗</a>
+    </nav>
+    <button class="button button-outline button-small" id="signOutButton" type="button" hidden>Déconnexion</button>
+  </header>
+
+  <main class="shell account-main">
+    <section class="account-heading">
+      <div class="eyebrow"><span class="eyebrow-line"></span> OMNIA · ESPACE MEMBRE</div>
+      <h1 id="accountTitle">Votre espace <span class="text-red">OMNIA.</span></h1>
+      <p id="accountSubtitle">Connectez-vous pour accéder au convertisseur indicatif et suivre les cours d'achat et de vente OMNIA.</p>
+    </section>
+
+    <section class="panel auth-panel" id="authPanel">
+      <div class="auth-intro">
+        <span class="panel-kicker">ACCÈS SÉCURISÉ</span>
+        <h2 id="authTitle">Connexion à votre compte</h2>
+        <p id="authDescription">Un compte Client est créé lors de l'inscription. Les accès Administrateur sont attribués séparément.</p>
+      </div>
+
+      <div class="auth-tabs" id="authTabs" role="tablist" aria-label="Type d'accès">
+        <button class="auth-tab active" type="button" id="clientLoginTab">Compte Client</button>
+        <button class="auth-tab" type="button" id="adminLoginTab">Administrateur</button>
+      </div>
+
+      <form id="authForm" class="auth-form">
+        <label id="nameField" hidden>Nom affiché
+          <input id="displayName" type="text" autocomplete="name" maxlength="80" placeholder="Votre nom">
+        </label>
+        <label>Adresse e-mail
+          <input id="email" type="email" autocomplete="email" required placeholder="nom@exemple.com">
+        </label>
+        <label>Mot de passe
+          <input id="password" type="password" autocomplete="current-password" minlength="8" required placeholder="8 caractères minimum">
+        </label>
+        <button class="button button-primary auth-submit" id="authSubmit" type="submit">Se connecter <span>↗</span></button>
+      </form>
+
+      <div class="auth-switch" id="signupSwitch">
+        <span>Vous n'avez pas encore de compte Client ?</span>
+        <button type="button" id="signupToggle">Créer un compte</button>
+      </div>
+      <p class="account-message" id="authMessage" role="status" aria-live="polite"></p>
+      <p class="auth-security-note">Ne partagez jamais votre mot de passe. OMNIA ne vous demandera ni phrase de récupération ni clé privée.</p>
+    </section>
+
+    <section class="account-dashboard" id="accountDashboard" hidden>
+      <div class="account-welcome panel">
+        <div>
+          <span class="panel-kicker" id="roleLabel">ESPACE CLIENT</span>
+          <h2>Bienvenue, <span id="memberName">membre OMNIA</span>.</h2>
+          <p id="memberEmail"></p>
+        </div>
+        <span class="account-role-pill" id="roleBadge">CLIENT</span>
+      </div>
+
+      <section class="panel account-converter" aria-labelledby="converterTitle">
+        <div class="account-section-heading">
+          <div>
+            <span class="panel-kicker">OUTIL DE CONVERSION OMNIA</span>
+            <h2 id="converterTitle">Convertisseur <span class="text-red">MGA ⇄ Crypto.</span></h2>
+            <p>Simulez un achat de crypto avec des ariary ou une vente de crypto contre des ariary, aux cours indicatifs OMNIA.</p>
+          </div>
+          <span class="rate-live-badge"><i></i> Cours actualisés</span>
+        </div>
+
+        <div class="converter-grid">
+          <div class="converter-controls">
+            <label>Type d'opération
+              <select id="conversionDirection">
+                <option value="buy">Acheter une crypto avec des MGA</option>
+                <option value="sell">Vendre une crypto contre des MGA</option>
+              </select>
+            </label>
+            <label id="conversionAmountLabel" for="conversionAmount">Montant en MGA
+              <input id="conversionAmount" type="number" min="0" step="any" inputmode="decimal" value="100000" placeholder="Ex. 100000">
+            </label>
+            <label>Cryptomonnaie
+              <select id="conversionAsset" required>
+                <option value="">Chargement des actifs Binance Spot…</option>
+              </select>
+            </label>
+            <div class="converter-price-reference" id="converterPriceReference">Chargement des cours OMNIA…</div>
+            <div class="converter-source" id="converterSource">Source : Binance Spot · Référence stablecoin : CoinMarketCap · USD/MGA : BFM.</div>
+          </div>
+
+          <div class="conversion-result-card">
+            <span class="panel-kicker">RÉSULTAT INDICATIF</span>
+            <div class="conversion-result-label" id="conversionResultLabel">Quantité crypto estimée</div>
+            <output id="conversionResult">—</output>
+            <small id="conversionResultUnit">Sélectionnez une crypto et saisissez un montant.</small>
+            <div class="conversion-result-meta" id="conversionResultMeta">Aucun ordre n'est créé par ce convertisseur.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel member-rates">
+        <div class="account-section-heading">
+          <div><span class="panel-kicker">RÉFÉRENTIEL OMNIA</span><h2>Cours d'achat et de vente</h2><p>Les cours sont indicatifs et évoluent avec les marchés de référence.</p></div>
+          <span id="memberRatesUpdated">En attente…</span>
+        </div>
+        <div class="member-rates-table-wrap">
+          <table class="member-rates-table">
+            <thead><tr><th>Actif</th><th>OMNIA achète</th><th>OMNIA vend</th></tr></thead>
+            <tbody id="memberRatesRows"><tr><td colspan="3">Chargement des cours…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <p class="account-footnote">Les cours OMNIA sont des références indicatives calculées à partir de cotations publiques Binance Spot et d'un taux USD/MGA daté. Ce convertisseur ne transmet aucun ordre, ne réserve aucun actif et ne confirme aucun paiement.</p>
+  </main>
+
+  <div class="account-toast" id="accountToast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,79 @@
+.account-page { min-height:100vh; }
+.account-header { position:sticky; top:0; }
+.account-nav { display:flex; align-items:center; gap:24px; margin-left:auto; }
+.account-nav a { color:#aaa; font-size:10px; font-weight:700; }
+.account-nav a:hover { color:#fff; }
+.account-main { padding-top:54px; padding-bottom:90px; }
+.account-heading { max-width:780px; margin-bottom:28px; }
+.account-heading h1 { margin:14px 0 8px; font-size:clamp(35px,5vw,54px); letter-spacing:-.05em; line-height:1.05; }
+.account-heading p { color:#9b9292; font-size:12px; line-height:1.8; }
+.auth-panel { width:min(100%,540px); margin:0 auto; padding:30px; }
+.auth-intro h2 { margin:8px 0; font-size:23px; }
+.auth-intro p { margin:0; color:#948b8b; font-size:11px; line-height:1.8; }
+.auth-tabs { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:22px 0; padding:5px; border:1px solid rgba(255,255,255,.07); border-radius:9px; background:rgba(0,0,0,.2); }
+.auth-tab { min-height:40px; border:0; border-radius:6px; color:#8f8585; background:transparent; font-size:10px; font-weight:800; }
+.auth-tab.active { color:#fff; background:linear-gradient(110deg,rgba(169,22,32,.75),rgba(240,68,61,.35)); box-shadow:inset 0 0 0 1px rgba(255,100,90,.2); }
+.auth-form { display:grid; gap:14px; }
+.auth-form label,.converter-controls label { display:grid; gap:7px; color:#b9aeae; font-size:10px; font-weight:750; }
+.auth-form input,.converter-controls input,.converter-controls select { width:100%; min-height:46px; padding:0 13px; border:1px solid rgba(255,255,255,.12); border-radius:8px; color:#f4eeee; background:#111010; outline:0; font-size:12px; }
+.auth-form input:focus,.converter-controls input:focus,.converter-controls select:focus { border-color:rgba(239,48,55,.65); box-shadow:0 0 0 3px rgba(239,48,55,.08); }
+.auth-form input::placeholder,.converter-controls input::placeholder { color:#6d6565; }
+.auth-submit { width:100%; min-height:47px; margin-top:6px; }
+.auth-switch { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-top:20px; color:#928888; font-size:10px; }
+.auth-switch button { padding:0; border:0; color:#ff786d; background:transparent; font-size:10px; font-weight:850; }
+.account-message { min-height:20px; margin:15px 0 0; color:#e5b0a8; font-size:10px; line-height:1.7; }
+.account-message.success { color:#69d5a5; }
+.account-message.error { color:#ff8d87; }
+.auth-security-note { margin:8px 0 0; color:#6b6262; font-size:9px; line-height:1.7; text-align:center; }
+.account-dashboard { display:grid; gap:16px; }
+.account-welcome { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:23px 25px; }
+.account-welcome h2 { margin:6px 0 2px; font-size:24px; letter-spacing:-.035em; }
+.account-welcome p { margin:0; color:#887e7e; font-size:10px; }
+.account-role-pill { flex-shrink:0; padding:8px 12px; border:1px solid rgba(255,90,80,.28); border-radius:999px; color:#ff9b92; background:rgba(190,27,35,.1); font-size:9px; font-weight:900; letter-spacing:.12em; }
+.account-converter,.member-rates { padding:26px; }
+.account-section-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; }
+.account-section-heading h2 { margin:5px 0 5px; font-size:22px; letter-spacing:-.03em; }
+.account-section-heading p { margin:0; color:#918888; font-size:10px; line-height:1.7; }
+.rate-live-badge { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; padding:7px 10px; border:1px solid rgba(54,201,139,.18); border-radius:999px; color:#7bd5ae; background:rgba(54,201,139,.06); font-size:8px; font-weight:850; }
+.rate-live-badge i { width:6px; height:6px; border-radius:50%; background:#36c98b; box-shadow:0 0 10px rgba(54,201,139,.65); }
+.converter-grid { display:grid; grid-template-columns:1fr .86fr; gap:18px; }
+.converter-controls { display:grid; align-content:start; gap:14px; }
+.converter-controls select { appearance:auto; cursor:pointer; }
+.converter-price-reference { padding:12px 13px; border:1px solid rgba(255,255,255,.07); border-radius:8px; color:#c8baba; background:rgba(0,0,0,.2); font-size:10px; line-height:1.8; }
+.converter-source { color:#706868; font-size:9px; line-height:1.7; }
+.conversion-result-card { display:flex; flex-direction:column; justify-content:center; min-height:270px; padding:22px; border:1px solid rgba(255,80,70,.22); border-radius:13px; background:radial-gradient(ellipse at 90% 10%,rgba(168,25,33,.22),transparent 55%),linear-gradient(145deg,#1b1112,#100e0e); }
+.conversion-result-label { margin-top:22px; color:#9b8e8e; font-size:10px; }
+.conversion-result-card output { display:block; margin:9px 0 3px; color:#fff; font-size:clamp(24px,3.5vw,37px); font-weight:850; letter-spacing:-.045em; overflow-wrap:anywhere; }
+.conversion-result-card small { color:#9d9292; font-size:10px; line-height:1.7; }
+.conversion-result-meta { margin-top:20px; padding-top:13px; border-top:1px solid rgba(255,255,255,.07); color:#847979; font-size:9px; line-height:1.7; }
+.member-rates .account-section-heading { align-items:flex-end; }
+.member-rates .account-section-heading > span { color:#776e6e; font-size:9px; }
+.member-rates-table-wrap { overflow-x:auto; }
+.member-rates-table { min-width:520px; }
+.member-rates-table th { text-align:right; }
+.member-rates-table th:first-child,.member-rates-table td:first-child { text-align:left; }
+.member-rates-table td { text-align:right; }
+.member-asset { display:flex; align-items:center; gap:9px; }
+.member-asset img { width:24px; height:24px; border-radius:50%; background:#1b1717; }
+.member-asset strong { display:block; color:#f1eaea; font-size:10px; }
+.member-asset small { display:block; color:#817777; font-size:8px; }
+.rate-buy { color:#72d2a8; font-weight:800; }
+.rate-sell { color:#ff9489; font-weight:800; }
+.account-footnote { margin:22px auto 0; max-width:850px; color:#6f6666; font-size:9px; line-height:1.8; text-align:center; }
+.account-toast { position:fixed; right:18px; bottom:18px; z-index:60; max-width:min(380px,calc(100% - 36px)); padding:12px 15px; border:1px solid rgba(255,88,75,.3); border-radius:9px; color:#eedada; background:#1c1112; box-shadow:0 15px 45px rgba(0,0,0,.45); font-size:10px; opacity:0; transform:translateY(10px); pointer-events:none; transition:.2s; }
+.account-toast.visible { opacity:1; transform:translateY(0); }
+@media(max-width:760px) {
+  .account-header { height:68px; padding-inline:18px; }
+  .account-nav { display:none; }
+  .account-main { padding-top:35px; }
+  .auth-panel { padding:21px; }
+  .account-converter,.member-rates { padding:18px; }
+  .account-section-heading { flex-direction:column; }
+  .converter-grid { grid-template-columns:1fr; }
+  .conversion-result-card { min-height:215px; }
+}
+@media(max-width:420px) {
+  .account-welcome { align-items:flex-start; flex-direction:column; }
+  .auth-tabs { gap:4px; }
+  .auth-tab { font-size:9px; }
+}

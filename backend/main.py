@@ -336,6 +336,14 @@ app.include_router(telerivet_router)
 app.include_router(infobip_router)
 
 
+@app.get("/account", include_in_schema=False)
+@app.get("/client", include_in_schema=False)
+@app.get("/admin", include_in_schema=False)
+async def member_account_page() -> FileResponse:
+    """Serve the shared sign-in page for Client and Administrator account roles."""
+    return FileResponse(FRONTEND_DIR / "account.html")
+
+
 @app.get("/chat", include_in_schema=False)
 @app.get("/chat/", include_in_schema=False)
 async def visitor_guide_page() -> FileResponse:

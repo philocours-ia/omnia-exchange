@@ -24,7 +24,7 @@ async def omnia_platform_profile() -> dict[str, Any]:
             "avec affichage des cours indicatifs en ariary (MGA)."
         ),
         "platform_type": "Portail d'information sur les marchés numériques",
-        "operating_status": "Prototype informatif",
+        "operating_status": "Portail informatif avec espaces membres",
         "operating_mode": "Lecture seule",
         "centralized": None,
         "centralization_label": "Sans objet : aucune place de négociation n'est actuellement opérée.",
@@ -43,14 +43,17 @@ async def omnia_platform_profile() -> dict[str, Any]:
         "balance_notifications_enabled": False,
         "weekly_transaction_report_enabled": False,
         "quote_simulation_enabled": True,
-        "platform_sell_margin_percent": 6.0,
+        "member_accounts_enabled": True,
+        "member_roles": ["client", "admin"],
         "tracked_assets": [],
         "source": "Informations produit OMNIA",
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notice": (
-            "OMNIA EXCHANGE est actuellement un prototype de consultation en lecture seule. Le simulateur de cours utilise une marge indicative de 6 %, mais ne crée aucun ordre. Les transactions en attente, les soldes clients, les notifications de soldes et les rapports de transactions ne sont pas activés. OMNIA ne possède aucun portefeuille ni actif propre. "
-            "Les cours et volumes présentés dans le tableau ci-dessous sont des données "
-            "mondiales fournies par CoinMarketCap, et non des transactions ou volumes propres à OMNIA. "
-            "OMNIA n'exécute aucun ordre et ne détient aucun actif."
+            "OMNIA EXCHANGE est un portail informatif en lecture seule avec des espaces membres "
+            "sécurisés Client et Administrateur. Les cours d'achat et de vente OMNIA sont des "
+            "références indicatives calculées à partir des cotations publiques Binance Spot et "
+            "d'un taux de change de référence daté. Les simulations ne créent aucun ordre, ne "
+            "confirment aucun paiement et ne réservent aucun actif. OMNIA ne détient aucun "
+            "portefeuille ni actif propre et ne revendique aucun volume de transactions exécutées."
         ),
     }

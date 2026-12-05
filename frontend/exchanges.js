@@ -27,9 +27,9 @@
     setText("exchangePairs", payload.pairs === 0 ? "Aucune paire active" : payload.pairs);
     setText("exchangePending", payload.pending_transactions_status || "Non activé");
     setText("exchangeManagedAssets", payload.managed_assets_status || "Aucun actif détenu");
-    setText("exchangeBalanceNotifications", payload.balance_notifications_enabled ? "Activées" : "Non activées");
+    setText("exchangeBalanceNotifications", payload.member_accounts_enabled ? "Comptes sécurisés" : "Non activés");
     setText("exchangeWeeklyReport", payload.weekly_transaction_report_enabled ? "Activé" : "Non activé");
-    setText("exchangeNotice", "OMNIA reste un portail informatif. Les cours Binance Spot affichés ailleurs sur la page ne constituent pas des transactions exécutées par OMNIA.");
+    setText("exchangeNotice", "OMNIA affiche des cours indicatifs d'achat et de vente dérivés de Binance Spot. Les espaces membres donnent accès aux simulations, sans exécuter d'ordre ni confirmer de paiement.");
   }
 
   document.addEventListener("DOMContentLoaded", async () => {

@@ -233,6 +233,8 @@ def build_converter_assets(
             "pair_symbol": row.get("symbol") or base,
             "quote_asset": row.get("quote_asset") or "USDT",
             "price_quote": _number(row.get("last_price")),
+            "bid_price": _number(row.get("bid_price")),
+            "ask_price": _number(row.get("ask_price")),
             "price_change_percent": _number(row.get("price_change_percent")),
             "quote_volume": _number(row.get("quote_volume")),
             "last_trade_time": int(row.get("close_time") or 0),
@@ -248,8 +250,11 @@ def build_converter_assets(
 
 
 @router.get("/converter-assets")
-async def get_converter_assets(response: Response) -> dict[str, Any]:
-    """Return the 40 most active unique Binance Spot assets, plus the USDT reference."""
+async def get_converter_assets(
+    response: Response,
+    limit: int = Query(40, ge=1, le=600),
+) -> dict[str, Any]:
+    """Return up to 600 unique Binance Spot assets, ranked by live 24 h volume."""
     response.headers["Cache-Control"] = "public, s-maxage=15, stale-while-revalidate=30"
     results = await asyncio.gather(
         _market_rows("USDT"),
@@ -266,19 +271,19 @@ async def get_converter_assets(response: Response) -> dict[str, Any]:
         raise _provider_http_error(error) from None
 
     all_assets = build_converter_assets(usdt_rows, usdc_rows)
-    assets = all_assets[:CONVERTER_ASSET_LIMIT]
+    assets = all_assets[:limit]
     return {
         "provider": "Binance Spot",
         "market_type": "SPOT",
         "count": len(assets),
         "available_count": len(all_assets),
-        "selection_limit": CONVERTER_ASSET_LIMIT,
+        "selection_limit": limit,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "assets": assets,
         "read_only": True,
         "notice": (
             "Les actifs affichés sont issus des paires Spot USDT/USDC réellement retournées par Binance, "
-            "classées par volume 24 h et limitées aux 40 choix les plus actifs. "
+            "classés par volume 24 h ; la limite de réponse est contrôlée par le paramètre limit. "
             "Les équivalents en ariary utilisent séparément les références USDT/USDC "
             "de CoinMarketCap et le taux USD/MGA officiel daté."
         ),

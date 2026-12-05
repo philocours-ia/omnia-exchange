@@ -18,6 +18,8 @@ from backend.guide import (
     _extract_text_delta,
     _is_market_question,
     _requested_crypto_symbols,
+    _OMNIA_RATE_INTENT,
+    _get_market_context,
     _append_market_context,
     _format_market_number,
     _append_google_finance_links,
@@ -173,6 +175,38 @@ class GuideMarketIntentTests(unittest.TestCase):
         self.assertTrue(needs_data)
         self.assertTrue(wants_crypto)
         self.assertEqual(symbols, ["BTC"])
+
+    def test_detects_omnia_buy_sell_rate_requests(self) -> None:
+        self.assertTrue(_OMNIA_RATE_INTENT.search("Quels sont les cours d'achat et de vente chez OMNIA ?"))
+
+    def test_market_context_includes_live_omnia_buy_sell_rates(self) -> None:
+        payload = {
+            "fx_reference": {"usd_mga": 4600.0, "date": "2026-12-04", "provider": "BFM"},
+            "assets": [{
+                "symbol": "BTC", "name": "Bitcoin", "pair_symbol": "BTCUSDT",
+                "buy_price_mga": 400000000.0, "sell_price_mga": 450000000.0,
+            }],
+            "refresh_interval_seconds": 15,
+        }
+        async def run():
+            with patch(
+                "backend.guide._guide_fx_reference",
+                new=AsyncMock(return_value={"rate": 4600.0, "date": "2026-12-04", "provider": "BFM"}),
+            ), patch(
+                "backend.guide.build_omnia_rates_payload",
+                new=AsyncMock(return_value=payload),
+            ):
+                return await _get_market_context("Quels sont les cours d'achat et de vente chez OMNIA ?")
+        context = asyncio.run(run())
+        self.assertIn("1 USD = 4 600,00 MGA", context)
+        self.assertIn("OMNIA achète : 400 000 000,00 MGA", context)
+        self.assertIn("OMNIA vend : 450 000 000,00 MGA", context)
+
+    def test_member_account_routes_are_registered(self) -> None:
+        paths = [getattr(route, "path", "") for route in app.routes]
+        self.assertIn("/account", paths)
+        self.assertIn("/client", paths)
+        self.assertIn("/admin", paths)
 
     def test_detects_general_crypto_market_questions(self) -> None:
         needs_data, wants_crypto, symbols = _is_market_question(

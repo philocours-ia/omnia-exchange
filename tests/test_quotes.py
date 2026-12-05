@@ -8,7 +8,7 @@ from fastapi import HTTPException, Response
 
 from backend.cmc import CmcConfig
 from backend.main import app
-from backend.quotes import purchase_simulation
+from backend.quotes import build_omnia_rate_rows, purchase_simulation
 
 
 class PurchaseSimulationTests(unittest.TestCase):
@@ -56,8 +56,30 @@ class PurchaseSimulationTests(unittest.TestCase):
         self.assertEqual(result["estimated_asset_quantity"], 0.00005)
         self.assertEqual(result["estimated_total_mga"], 14310.0)
 
-    def test_quote_simulation_route_is_registered(self) -> None:
-        self.assertIn("/api/quotes/purchase-simulation", app.openapi()["paths"])
+    def test_omnia_buy_sell_rates_use_market_bid_ask_in_mga(self) -> None:
+        rates = build_omnia_rate_rows(
+            [{
+                "symbol": "BTC",
+                "name": "Bitcoin",
+                "icon_url": None,
+                "icon_fallback": "B",
+                "pair_symbol": "BTCUSDT",
+                "quote_asset": "USDT",
+                "price_quote": 10.0,
+                "bid_price": 9.9,
+                "ask_price": 10.1,
+                "quote_volume": 1000.0,
+            }],
+            {"USDT": 4500.0},
+        )
+        self.assertEqual(len(rates), 1)
+        self.assertAlmostEqual(rates[0]["buy_price_mga"], 41877.0)
+        self.assertAlmostEqual(rates[0]["sell_price_mga"], 48177.0)
+
+    def test_quote_simulation_routes_are_registered(self) -> None:
+        paths = app.openapi()["paths"]
+        self.assertIn("/api/quotes/purchase-simulation", paths)
+        self.assertIn("/api/quotes/omnia-rates", paths)
 
     def test_crypto_simulation_fails_closed_without_cmc_key(self) -> None:
         async def run():

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./binance-markets.css">
   <script src="./binance-markets.js" defer></script>
+  <script src="./omnia-rates.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
@@ -23,6 +24,16 @@
     <span class="status-dot"></span>
     COURS PUBLICS INDICATIFS · MODE LECTURE SEULE · AUCUNE TRANSACTION
   </div>
+
+  <section class="ticker-section" aria-label="Cours de change et cours OMNIA">
+    <div class="ticker-label"><span class="live-indicator ticker-live"></span><strong>OMNIA</strong> COURS · ACTUALISATION AUTO</div>
+    <div class="ticker-viewport">
+      <div class="ticker-track" id="omniaTickerTrack">
+        <div class="ticker-group"><span class="ticker-item">Chargement des cours OMNIA…</span></div>
+      </div>
+    </div>
+    <div class="ticker-status" id="omniaTickerStatus" role="status" aria-live="polite">Connexion aux marchés…</div>
+  </section>
 
   <header class="site-header">
     <a class="brand" href="#" aria-label="OMNIA EXCHANGE, accueil">
@@ -39,14 +50,14 @@
       <a href="#history">Historique</a>
       <a href="#exchange-info">OMNIA</a>
       <a href="#assistant">Assistant IA</a>
-      <a href="#converter">Convertisseur</a>
+      <a href="/account">Espace client</a>
       <a href="#about">À propos</a>
       <a class="nav-whatsapp" href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer" aria-label="Contacter OMNIA EXCHANGE sur WhatsApp">WhatsApp ↗</a>
     </nav>
 
     <div class="header-actions">
-      <span class="currency-pill"><span class="flag-mg">▰</span> MGA <span class="chevron">⌄</span></span>
-
+      <span class="currency-pill"><span class="flag-mg">▰</span> MGA</span>
+      <a class="button button-primary button-small" href="/account">Mon compte <span>↗</span></a>
     </div>
   </header>
 
@@ -254,14 +265,14 @@
         <div class="exchange-stats exchange-operations-status">
           <article><span>TRANSACTIONS EN ATTENTE</span><strong id="exchangePending">Non activé</strong><small>Registre des opérations non disponible</small></article>
           <article><span>ACTIFS GÉRÉS PAR OMNIA</span><strong id="exchangeManagedAssets">Aucun</strong><small>Aucun portefeuille ni stock crypto détenu</small></article>
-          <article><span>NOTIFICATIONS DE SOLDES</span><strong id="exchangeBalanceNotifications">Non activées</strong><small>Aucun espace membre actif</small></article>
+          <article><span>ESPACE MEMBRE</span><strong id="exchangeBalanceNotifications">Comptes sécurisés</strong><small>Accès Client et Administrateur</small></article>
           <article><span>RAPPORT HEBDOMADAIRE</span><strong id="exchangeWeeklyReport">Non activé</strong><small>Pas de données de transactions à agréger</small></article>
         </div>
         <div class="exchange-market-source-note">
           Les cotations consultables dans OMNIA proviennent de Binance Spot et décrivent les marchés de cette plateforme.
           Elles ne constituent pas des paires de négociation propres à OMNIA.
         </div>
-        <p class="exchange-notice" id="exchangeNotice">OMNIA reste en mode informatif : les cours observés sur Binance Spot ne représentent pas des transactions exécutées par OMNIA.</p>
+        <p class="exchange-notice" id="exchangeNotice">OMNIA présente des cours indicatifs d'achat et de vente calculés à partir des marchés Binance Spot. Les simulations des espaces membres ne déclenchent aucune opération réelle.</p>
         <p class="exchange-source">OMNIA EXCHANGE · Madagascar · Devise d'affichage : ariary (MGA). Portail informatif en lecture seule.</p>
       </div>
     </section>
@@ -278,49 +289,6 @@
       <div class="panel assistant-panel">
         <div id="guideChatApp" data-guide-page="chat" aria-label="Conversation avec OMNIA"></div>
         <p class="assistant-disclaimer">Réponses informatives uniquement. Les données dépendent des outils et des droits du compte CoinMarketCap. Aucune opération d’achat ou de vente n’est exécutée.</p>
-      </div>
-    </section>
-
-    <section class="converter-section" id="converter">
-      <div class="shell converter-layout">
-        <div class="converter-copy">
-          <div class="eyebrow"><span class="eyebrow-line"></span> CONVERTISSEUR INDICATIF</div>
-          <h2>L'ariary comme<br><span class="text-red">point de repère.</span></h2>
-          <p>Convertissez vos ariary en cryptomonnaies à partir du dernier prix observé sur leur paire Binance Spot. Les équivalents en ariary utilisent le taux de référence USDT/USDC et le cours de change USD/MGA daté.</p>
-          <div class="converter-note"><span>✦</span> Aucun ordre d'achat ou de vente n'est transmis.</div>
-        </div>
-        <div class="panel converter-card">
-          <div class="converter-topline"><span>CONVERTIR</span><span class="demo-chip">SIMULATION</span></div>
-          <label class="field-label" for="mgaAmount">Montant de référence (MGA)</label>
-          <div class="converter-input-wrap">
-            <input id="mgaAmount" type="number" min="0" step="any" value="100000" inputmode="decimal">
-            <span class="currency-select"><span class="flag-mg">▰</span> MGA <span>⌄</span></span>
-          </div>
-          <div class="conversion-divider"><span>↓</span></div>
-          <label class="field-label converter-select-label" for="cryptoSelect">
-            <span>Équivalent indicatif</span>
-            <span class="converter-source-chip" id="converterAssetCaption">BINANCE SPOT · CHARGEMENT</span>
-          </label>
-          <div class="converter-input-wrap">
-            <output id="cryptoAmount" class="conversion-output">—</output>
-            <div class="converter-asset-picker">
-              <span class="converter-asset-icon">
-                <img id="cryptoSelectIcon" alt="" hidden>
-                <span id="cryptoSelectFallback" aria-hidden="true">₮</span>
-              </span>
-              <select id="cryptoSelect" class="currency-select" aria-label="Choisir une cryptomonnaie Binance Spot">
-                <option value="USDT" selected>USDT — Tether</option>
-                <option value="BTC">BTC — Bitcoin</option>
-                <option value="ETH">ETH — Ethereum</option>
-              </select>
-            </div>
-          </div>
-          <div class="conversion-rate" id="conversionRate">Chargement des cours Binance Spot…</div>
-          <p class="fx-source-note" id="converterSourceStatus">Prix des cryptomonnaies : Binance Spot. Référence USDT/USDC : CoinMarketCap. Taux USD/MGA : BFM via Frankfurter, daté.</p>
-          <p class="fx-source-note">Référence officielle malagasy : <a href="https://www.banky-foibe.mg/politique-monetaire-de-change" target="_blank" rel="noopener noreferrer">Banky Foiben’i Madagasikara</a>. Comparaison externe : <a href="https://www.google.com/finance/quote/USD-MGA?hl=fr" target="_blank" rel="noopener noreferrer">Google Finance · USD/MGA</a> (consultation uniquement).</p>
-          <a class="button button-primary conversion-button" href="#assistant">Interroger OMNIA <span>↗</span></a>
-          <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
-        </div>
       </div>
     </section>
 
@@ -342,9 +310,9 @@
     <div class="shell footer-main">
       <a class="brand" href="#top" aria-label="OMNIA EXCHANGE, accueil"><span class="brand-mark"><span>O</span><i></i></span><span class="brand-name">OMNIA<span>EXCHANGE</span></span></a>
       <p>Les marchés numériques, avec l'ariary au premier plan.</p>
-      <div class="footer-links"><a href="#spot-markets">Marchés Spot</a><a href="#history">Historique</a><a href="#assistant">OMNIA</a><a href="/chat">OMNIA</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+      <div class="footer-links"><a href="/account">Mon compte</a><a href="#spot-markets">Marchés Spot</a><a href="#history">Historique</a><a href="#assistant">OMNIA</a><a href="/chat">OMNIA</a><a href="#about">À propos</a><a href="https://wa.me/261385528349?text=Bonjour%20OMNIA%20EXCHANGE%2C%20je%20souhaite%20poser%20une%20question%20%C3%A0%20votre%20guide." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
     </div>
-    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Prototype d'interface — aucune opération financière réelle.</span></div>
+    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> OMNIA EXCHANGE · Madagascar</span><span id="cmcAttribution" class="footer-attribution" hidden>Data provided by CoinMarketCap</span><span>Simulations indicatives — aucune opération financière réelle.</span></div>
   </footer>
 
 </body>
