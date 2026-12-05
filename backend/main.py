@@ -5,7 +5,7 @@ This API is intentionally read-only in this stage:
 - public market quotes from CoinMarketCap + USD/MGA reference rate
 - sample editorial cards
 
-It does not provide accounts, orders, deposits, withdrawals, wallets, or custody.
+Member authentication and role profiles are handled by Supabase Auth. This API does not execute orders, deposits, withdrawals, wallets, or custody.
 """
 from __future__ import annotations
 

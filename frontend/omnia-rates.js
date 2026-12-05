@@ -30,6 +30,7 @@
       });
       if (!items.length) throw new Error("Aucun cours disponible");
       const content = items.join("");
+      track.style.animationDuration = Math.max(90, items.length * 0.7) + "s";
       track.innerHTML = '<div class="ticker-group">' + content + '</div><div class="ticker-group" aria-hidden="true">' + content + '</div>';
       if (status) status.textContent = items.length + " références · actualisation ~15 s · " + new Date(payload.updated_at || Date.now()).toLocaleTimeString("fr-FR");
     } catch (_) {

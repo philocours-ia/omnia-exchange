@@ -21,9 +21,11 @@ FX_URL = "https://api.frankfurter.dev/v2/rate/USD/MGA"
 PLATFORM_SELL_MARGIN = 0.06
 OMNIA_RATES_CACHE_TTL = 15
 OMNIA_FX_CACHE_TTL = 6 * 60 * 60
+OMNIA_STABLECOIN_CACHE_TTL = 90
 _omnia_rates_cache: tuple[float, dict[str, Any]] | None = None
 _omnia_rates_lock = asyncio.Lock()
 _omnia_fx_cache: tuple[float, dict[str, Any]] | None = None
+_omnia_stablecoin_cache: tuple[float, dict[str, float]] | None = None
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9]{2,12}$")
 
 
@@ -62,6 +64,37 @@ async def _cached_omnia_fx_reference(client: httpx.AsyncClient) -> dict[str, Any
     reference = await _usd_mga_reference(client)
     _omnia_fx_cache = (now + OMNIA_FX_CACHE_TTL, reference)
     return reference
+
+
+async def _cached_omnia_stablecoin_prices(
+    client: httpx.AsyncClient,
+    config: Any,
+    fx_rate: float,
+) -> dict[str, float]:
+    """Cache the CMC stablecoin-to-MGA references separately from live Binance prices."""
+    global _omnia_stablecoin_cache
+    now = time.monotonic()
+    if _omnia_stablecoin_cache and now < _omnia_stablecoin_cache[0]:
+        return _omnia_stablecoin_cache[1]
+
+    rows = await fetch_quotes(client, config, symbols=["USDT", "USDC"])
+    stablecoin_mga: dict[str, float] = {}
+    for row in rows:
+        normalized = normalize_cmc_asset(row, fx_rate)
+        if not normalized:
+            continue
+        symbol = str(normalized.get("symbol") or "").upper()
+        value = normalized.get("price_mga")
+        if symbol in {"USDT", "USDC"} and value is not None and float(value) > 0:
+            stablecoin_mga[symbol] = float(value)
+
+    if "USDT" not in stablecoin_mga:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "USDT_REFERENCE_UNAVAILABLE", "message": "Le cours de référence USDT/MGA n'a pas été retourné."},
+        )
+    _omnia_stablecoin_cache = (time.monotonic() + OMNIA_STABLECOIN_CACHE_TTL, stablecoin_mga)
+    return stablecoin_mga
 
 
 def build_omnia_rate_rows(
@@ -152,7 +185,7 @@ async def build_omnia_rates_payload() -> dict[str, Any]:
                 follow_redirects=False,
             ) as client:
                 fx = await _cached_omnia_fx_reference(client)
-                stable_rows = await fetch_quotes(client, config, symbols=["USDT", "USDC"])
+                stablecoin_mga = await _cached_omnia_stablecoin_prices(client, config, float(fx["rate"]))
         except HTTPException:
             raise
         except CmcError as exc:
@@ -166,22 +199,6 @@ async def build_omnia_rates_payload() -> dict[str, Any]:
                 status_code=503,
                 detail={"code": "OMNIA_RATE_REFERENCE_UNAVAILABLE", "message": "Les références de change OMNIA sont momentanément indisponibles."},
             ) from None
-
-        stablecoin_mga: dict[str, float] = {}
-        for row in stable_rows:
-            normalized = normalize_cmc_asset(row, float(fx["rate"]))
-            if not normalized:
-                continue
-            symbol = str(normalized.get("symbol") or "").upper()
-            value = normalized.get("price_mga")
-            if symbol in {"USDT", "USDC"} and value is not None and float(value) > 0:
-                stablecoin_mga[symbol] = float(value)
-
-        if "USDT" not in stablecoin_mga:
-            raise HTTPException(
-                status_code=503,
-                detail={"code": "USDT_REFERENCE_UNAVAILABLE", "message": "Le cours de référence USDT/MGA n'a pas été retourné."},
-            )
 
         assets = build_converter_assets(usdt_rows, usdc_rows)
         rate_rows = build_omnia_rate_rows(assets, stablecoin_mga)
