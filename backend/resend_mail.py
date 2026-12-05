@@ -117,9 +117,9 @@ def _local_operation_date(value: datetime) -> datetime:
 
 
 def _format_amount(value: Decimal) -> str:
-    rendered = format(value, ",f").rstrip("0").rstrip(".")
-    if not rendered:
-        rendered = "0"
+    rendered = format(value, ",f")
+    if "." in rendered:
+        rendered = rendered.rstrip("0").rstrip(".")
     return rendered.replace(",", "\u00a0").replace(".", ",")
 
 
