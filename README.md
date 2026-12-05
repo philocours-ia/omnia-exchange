@@ -261,3 +261,18 @@ Variables Vercel à portée **Preview / branche preproduction** :
 Le contexte Core est injecté dans le prompt système de Gemini, sans transmettre la clé CMC, la clé Gemini ou les données FX au Core. Les appels CMC et FX, le streaming et le contenu de l'interface restent gérés par Exchange. Le Core ne fait qu'apporter ses instructions validées; il n'exécute aucun outil métier ni opération financière. Les compétences de trading ajoutées récemment restent en `review` jusqu'à validation.
 
 La production conserve le chemin historique tant que ses variables Production ne sont pas activées séparément.
+
+
+## Espace membre — carnets et demandes
+
+L'espace Client distingue désormais deux carnets personnels :
+- **Mes plateformes externes** : liens HTTPS vers des services comme Litepick ou Binance. OMNIA n'enregistre aucun mot de passe, identifiant, cookie ni clé API et ne se connecte pas à ces comptes.
+- **Mes adresses de réception crypto** : adresses blockchain publiques, enregistrées par actif et par réseau. Elles peuvent être sélectionnées pour une demande d'achat.
+
+Les adhérents dont le statut est activé par l'Administrateur peuvent transmettre une demande d'achat ou de vente. Les demandes sont examinées et suivies par l'Administrateur ; leur création ou leur approbation n'est pas une exécution de transaction, un paiement, un transfert ou une livraison d'actifs.
+
+## Garde réelle des crypto-actifs
+
+La garde de crypto-actifs par OMNIA reste **désactivée**. Aucun portefeuille de garde, aucune clé privée, aucune adresse de dépôt OMNIA et aucun solde détenu ne sont configurés. Les membres ne doivent envoyer aucun actif à OMNIA.
+
+Avant toute ouverture, il faudra choisir et auditer une architecture de conservation (prestataire de garde spécialisé, MPC/HSM ou multisignature), la gouvernance des clés, le grand livre de soldes à double entrée, la surveillance et la réconciliation on-chain des dépôts/retraits, les contrôles de conformité et les procédures de gestion des incidents. Le cadre malgache applicable aux prestataires de services sur actifs virtuels et l'autorité de supervision compétente devront être validés avec un conseil juridique avant lancement.
