@@ -39,6 +39,11 @@
 .converter-grid { display:grid; grid-template-columns:1fr .86fr; gap:18px; }
 .converter-controls { display:grid; align-content:start; gap:14px; }
 .converter-controls select { appearance:auto; cursor:pointer; }
+.converter-pair-grid { display:grid; grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr); align-items:end; gap:8px; }
+.converter-pair-grid label { min-width:0; }
+.converter-pair-grid select { min-width:0; padding-inline:8px; font-size:10px; }
+.swap-conversion { min-width:42px; min-height:46px; border:1px solid rgba(255,90,80,.28); border-radius:8px; color:#ff9289; background:rgba(190,27,35,.10); font-size:20px; font-weight:800; }
+.swap-conversion:hover { border-color:rgba(255,90,80,.65); background:rgba(190,27,35,.18); }
 .converter-price-reference { padding:12px 13px; border:1px solid rgba(255,255,255,.07); border-radius:8px; color:#c8baba; background:rgba(0,0,0,.2); font-size:10px; line-height:1.8; }
 .converter-source { color:#706868; font-size:9px; line-height:1.7; }
 .conversion-result-card { display:flex; flex-direction:column; justify-content:center; min-height:270px; padding:22px; border:1px solid rgba(255,80,70,.22); border-radius:13px; background:radial-gradient(ellipse at 90% 10%,rgba(168,25,33,.22),transparent 55%),linear-gradient(145deg,#1b1112,#100e0e); }
@@ -48,7 +53,14 @@
 .conversion-result-meta { margin-top:20px; padding-top:13px; border-top:1px solid rgba(255,255,255,.07); color:#847979; font-size:9px; line-height:1.7; }
 .member-rates .account-section-heading { align-items:flex-end; }
 .member-rates .account-section-heading > span { color:#776e6e; font-size:9px; }
-.member-rates-table-wrap { overflow-x:auto; }
+.member-rates-toolbar { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:-5px 0 14px; }
+.member-rates-search { display:grid; gap:6px; width:min(100%,340px); color:#a99d9d; font-size:9px; font-weight:750; }
+.member-rates-search input { width:100%; min-height:39px; padding:0 12px; border:1px solid rgba(255,255,255,.12); border-radius:7px; color:#f4eeee; background:#111010; font-size:11px; }
+.member-rates-search input::placeholder { color:#6d6565; }
+.member-rates-toolbar > span { padding-bottom:10px; color:#817777; font-size:9px; }
+.member-rates-table-wrap { max-height:720px; overflow:auto; border:1px solid rgba(255,255,255,.055); border-radius:9px; }
+.member-rates-table thead { position:sticky; top:0; z-index:2; }
+.member-rates-table tbody tr { height:48px; }
 .member-rates-table { min-width:520px; }
 .member-rates-table th { text-align:right; }
 .member-rates-table th:first-child,.member-rates-table td:first-child { text-align:left; }
@@ -70,6 +82,8 @@
   .account-converter,.member-rates { padding:18px; }
   .account-section-heading { flex-direction:column; }
   .converter-grid { grid-template-columns:1fr; }
+  .member-rates-toolbar { align-items:stretch; flex-direction:column; gap:8px; }
+  .member-rates-toolbar > span { padding-bottom:0; }
   .conversion-result-card { min-height:215px; }
 }
 @media(max-width:420px) {

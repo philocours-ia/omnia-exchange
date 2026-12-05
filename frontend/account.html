@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090909">
-  <meta name="description" content="Espace sécurisé OMNIA EXCHANGE — compte Client et Administrateur, convertisseur indicatif MGA/crypto.">
+  <meta name="description" content="Espace sécurisé OMNIA EXCHANGE — compte Client et Administrateur, convertisseur indicatif crypto/crypto.">
   <title>Mon espace — OMNIA EXCHANGE</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/account.css">
@@ -81,38 +81,34 @@
         <div class="account-section-heading">
           <div>
             <span class="panel-kicker">OUTIL DE CONVERSION OMNIA</span>
-            <h2 id="converterTitle">Convertisseur <span class="text-red">MGA ⇄ Crypto.</span></h2>
-            <p>Simulez un achat de crypto avec des ariary ou une vente de crypto contre des ariary, aux cours indicatifs OMNIA.</p>
+            <h2 id="converterTitle">Convertisseur <span class="text-red">Crypto ⇄ Crypto.</span></h2>
+            <p>Convertissez une quantité d'une cryptomonnaie vers une autre à partir des références de marché, sans passer par les ariary.</p>
           </div>
           <span class="rate-live-badge"><i></i> Cours actualisés</span>
         </div>
-
         <div class="converter-grid">
           <div class="converter-controls">
-            <label>Type d'opération
-              <select id="conversionDirection">
-                <option value="buy">Acheter une crypto avec des MGA</option>
-                <option value="sell">Vendre une crypto contre des MGA</option>
-              </select>
+            <label for="conversionAmount">Quantité à convertir
+              <input id="conversionAmount" type="number" min="0" step="any" inputmode="decimal" value="1" placeholder="Ex. 0,25">
             </label>
-            <label id="conversionAmountLabel" for="conversionAmount">Montant en MGA
-              <input id="conversionAmount" type="number" min="0" step="any" inputmode="decimal" value="100000" placeholder="Ex. 100000">
-            </label>
-            <label>Cryptomonnaie
-              <select id="conversionAsset" required>
-                <option value="">Chargement des actifs Binance Spot…</option>
-              </select>
-            </label>
-            <div class="converter-price-reference" id="converterPriceReference">Chargement des cours OMNIA…</div>
-            <div class="converter-source" id="converterSource">Source : Binance Spot · Référence stablecoin : CoinMarketCap · USD/MGA : BFM.</div>
+            <div class="converter-pair-grid">
+              <label for="conversionFromAsset">Crypto de départ
+                <select id="conversionFromAsset" required><option value="">Chargement des cryptos…</option></select>
+              </label>
+              <button class="swap-conversion" id="swapConversionAssets" type="button" aria-label="Inverser les cryptomonnaies" title="Inverser les cryptomonnaies">⇄</button>
+              <label for="conversionToAsset">Crypto de destination
+                <select id="conversionToAsset" required><option value="">Chargement des cryptos…</option></select>
+              </label>
+            </div>
+            <div class="converter-price-reference" id="converterPriceReference">Chargement des cours de référence…</div>
+            <div class="converter-source" id="converterSource">Source : Binance Spot · références USDT/USDC CoinMarketCap. Calcul croisé indicatif, sans opération d'achat ou de vente.</div>
           </div>
-
           <div class="conversion-result-card">
             <span class="panel-kicker">RÉSULTAT INDICATIF</span>
-            <div class="conversion-result-label" id="conversionResultLabel">Quantité crypto estimée</div>
+            <div class="conversion-result-label" id="conversionResultLabel">Quantité estimée en crypto de destination</div>
             <output id="conversionResult">—</output>
-            <small id="conversionResultUnit">Sélectionnez une crypto et saisissez un montant.</small>
-            <div class="conversion-result-meta" id="conversionResultMeta">Aucun ordre n'est créé par ce convertisseur.</div>
+            <small id="conversionResultUnit">Saisissez une quantité et sélectionnez les deux cryptomonnaies.</small>
+            <div class="conversion-result-meta" id="conversionResultMeta">Aucun ordre ni transfert n'est créé par ce convertisseur.</div>
           </div>
         </div>
       </section>
@@ -121,6 +117,13 @@
         <div class="account-section-heading">
           <div><span class="panel-kicker">RÉFÉRENTIEL OMNIA</span><h2>Cours d'achat et de vente</h2><p>Les cours sont indicatifs et évoluent avec les marchés de référence.</p></div>
           <span id="memberRatesUpdated">En attente…</span>
+        </div>
+        <div class="member-rates-toolbar">
+          <label class="member-rates-search" for="memberRatesSearch">
+            <span>Rechercher une crypto</span>
+            <input id="memberRatesSearch" type="search" placeholder="Nom ou symbole (BTC, ETH…)" autocomplete="off">
+          </label>
+          <span id="memberRatesCount">Chargement des cryptos…</span>
         </div>
         <div class="member-rates-table-wrap">
           <table class="member-rates-table">

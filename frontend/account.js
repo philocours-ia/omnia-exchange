@@ -77,77 +77,103 @@ async function fetchRates() {
     calculateConversion();
     const updated = payload.updated_at ? new Date(payload.updated_at).toLocaleTimeString("fr-FR") : "maintenant";
     $("memberRatesUpdated").textContent = "Mise à jour : " + updated + " · " + state.rates.length + " actifs";
-    $("converterSource").textContent = "Binance Spot · Référence USDT/USDC CoinMarketCap · USD/MGA " +
-      ((payload.fx_reference && payload.fx_reference.provider) || "BFM") + " (" +
-      ((payload.fx_reference && payload.fx_reference.date) || "date non communiquée") + ").";
+    $("converterSource").textContent = "Binance Spot · références des marchés USDT/USDC CoinMarketCap. Conversion crypto/crypto sans devise fiat intermédiaire.";
   } catch (error) {
     $("memberRatesRows").innerHTML = '<tr><td colspan="3">Les cours sont temporairement indisponibles. Veuillez réessayer.</td></tr>';
     $("memberRatesUpdated").textContent = "Indisponible";
     $("converterPriceReference").textContent = error.message;
+    $("conversionResult").textContent = "—";
+    $("conversionResultUnit").textContent = "Conversion indisponible pour le moment.";
   } finally {
     state.loadingRates = false;
   }
 }
 function renderAssetOptions() {
-  const select = $("conversionAsset");
-  const previous = select.value;
-  select.innerHTML = state.rates.map((row) =>
+  const sourceSelect = $("conversionFromAsset");
+  const targetSelect = $("conversionToAsset");
+  if (!sourceSelect || !targetSelect) return;
+  const options = state.rates.map((row) =>
     '<option value="' + escapeHtml(row.symbol) + '">' +
     escapeHtml(row.symbol + " — " + row.name) + "</option>"
   ).join("");
-  if (state.rates.some((row) => row.symbol === previous)) select.value = previous;
-  else if (state.rates.some((row) => row.symbol === "BTC")) select.value = "BTC";
+  const previousSource = sourceSelect.value;
+  const previousTarget = targetSelect.value;
+  sourceSelect.innerHTML = options;
+  targetSelect.innerHTML = options;
+  if (state.rates.some((row) => row.symbol === previousSource)) sourceSelect.value = previousSource;
+  else if (state.rates.some((row) => row.symbol === "BTC")) sourceSelect.value = "BTC";
+  else if (state.rates.length) sourceSelect.value = state.rates[0].symbol;
+  if (state.rates.some((row) => row.symbol === previousTarget)) targetSelect.value = previousTarget;
+  else if (state.rates.some((row) => row.symbol === "USDT")) targetSelect.value = "USDT";
+  else if (state.rates.some((row) => row.symbol === "USDC")) targetSelect.value = "USDC";
+  else if (state.rates.length > 1) targetSelect.value = state.rates[1].symbol;
   calculateConversion();
 }
 function renderMemberRates() {
   const body = $("memberRatesRows");
-  body.innerHTML = state.rates.slice(0, 15).map((row) =>
-    '<tr><td><div class="member-asset"><img src="' + escapeHtml(row.icon_url || "") +
-    '" alt="" loading="lazy" onerror="this.hidden=true"><span><strong>' + escapeHtml(row.symbol) +
-    '</strong><small>' + escapeHtml(row.name) + '</small></span></div></td>' +
-    '<td class="rate-buy">' + fmtAr(row.buy_price_mga) + '</td>' +
-    '<td class="rate-sell">' + fmtAr(row.sell_price_mga) + '</td></tr>'
-  ).join("");
+  const query = ($("memberRatesSearch").value || "").trim().toLowerCase();
+  const rows = query ? state.rates.filter(row => (row.symbol + " " + row.name).toLowerCase().includes(query)) : state.rates;
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="3">Aucune cryptomonnaie ne correspond à cette recherche.</td></tr>';
+  } else {
+    body.innerHTML = rows.map((row) =>
+      '<tr><td><div class="member-asset"><img src="' + escapeHtml(row.icon_url || "") +
+      '" alt="" loading="lazy" onerror="this.hidden=true"><span><strong>' + escapeHtml(row.symbol) +
+      '</strong><small>' + escapeHtml(row.name) + '</small></span></div></td>' +
+      '<td class="rate-buy">' + fmtAr(row.buy_price_mga) + '</td>' +
+      '<td class="rate-sell">' + fmtAr(row.sell_price_mga) + '</td></tr>'
+    ).join("");
+  }
+  $("memberRatesCount").textContent = query
+    ? rows.length + " / " + state.rates.length + " cryptos affichées"
+    : state.rates.length + " cryptos affichées";
 }
 function calculateConversion() {
-  const direction = $("conversionDirection").value;
-  const symbol = $("conversionAsset").value;
+  const fromSymbol = $("conversionFromAsset").value;
+  const toSymbol = $("conversionToAsset").value;
   const amountInput = $("conversionAmount");
   const rawAmount = amountInput.value.trim();
   const amount = Number(rawAmount);
   const validAmount = rawAmount !== "" && Number.isFinite(amount) && amount > 0;
-  const row = state.rates.find((item) => item.symbol === symbol);
-  $("conversionAmountLabel").childNodes[0].nodeValue = direction === "buy"
-    ? "Montant en MGA "
-    : "Quantité en " + (symbol || "crypto") + " ";
-  amountInput.placeholder = direction === "buy" ? "Ex. 100000" : "Ex. 0,01";
-  if (!row) {
-    $("converterPriceReference").textContent = "Sélectionnez un actif disponible.";
+  const from = state.rates.find(item => item.symbol === fromSymbol);
+  const to = state.rates.find(item => item.symbol === toSymbol);
+  if (!from || !to) {
+    $("converterPriceReference").textContent = "Sélectionnez deux cryptomonnaies disponibles.";
+    $("conversionResultLabel").textContent = "Résultat indicatif";
     $("conversionResult").textContent = "—";
-    $("conversionResultUnit").textContent = "Aucun actif sélectionné.";
+    $("conversionResultUnit").textContent = "Les cours des actifs sont nécessaires au calcul.";
     return;
   }
-  $("converterPriceReference").textContent =
-    "OMNIA achète : " + fmtAr(row.buy_price_mga) + " · OMNIA vend : " + fmtAr(row.sell_price_mga);
-  if (!validAmount || Number(row.buy_price_mga) <= 0 || Number(row.sell_price_mga) <= 0) {
+  const fromPrice = Number(from.market_price_mga);
+  const toPrice = Number(to.market_price_mga);
+  if (!Number.isFinite(fromPrice) || fromPrice <= 0 || !Number.isFinite(toPrice) || toPrice <= 0) {
+    $("converterPriceReference").textContent = "Le cours de référence d'un des actifs est indisponible.";
     $("conversionResult").textContent = "—";
-    $("conversionResultUnit").textContent = "Saisissez un montant supérieur à zéro.";
+    $("conversionResultUnit").textContent = "Choisissez une autre paire de cryptomonnaies.";
     return;
   }
-  if (direction === "buy") {
-    const quantity = amount / Number(row.sell_price_mga);
-    $("conversionResultLabel").textContent = "Quantité crypto estimée";
-    $("conversionResult").textContent = fmt(quantity, 10) + " " + row.symbol;
-    $("conversionResultUnit").textContent = fmtAr(amount) + " / cours OMNIA vente de " + fmtAr(row.sell_price_mga);
-    $("conversionResultMeta").textContent = "OMNIA vend " + row.symbol + " au cours indicatif affiché ci-dessus.";
-  } else {
-    const total = amount * Number(row.buy_price_mga);
-    $("conversionResultLabel").textContent = "Montant indicatif à recevoir";
-    $("conversionResult").textContent = fmtAr(total);
-    $("conversionResultUnit").textContent = fmt(amount, 10) + " " + row.symbol + " × cours OMNIA achat de " + fmtAr(row.buy_price_mga);
-    $("conversionResultMeta").textContent = "OMNIA rachète " + row.symbol + " au cours indicatif affiché ci-dessus.";
+  const exchangeRate = fromPrice / toPrice;
+  $("converterPriceReference").textContent = "1 " + from.symbol + " ≈ " + fmt(exchangeRate,12) + " " + to.symbol +
+    " · calculé à partir des références de marché.";
+  $("conversionResultLabel").textContent = "Quantité estimée en " + to.symbol;
+  if (!validAmount) {
+    $("conversionResult").textContent = "—";
+    $("conversionResultUnit").textContent = "Saisissez une quantité supérieure à zéro.";
+    $("conversionResultMeta").textContent = "Aucune transaction n'est créée.";
+    return;
   }
+  const result = amount * exchangeRate;
+  if (!Number.isFinite(result)) {
+    $("conversionResult").textContent = "—";
+    $("conversionResultUnit").textContent = "Montant trop élevé pour être calculé.";
+    return;
+  }
+  $("conversionResult").textContent = fmt(result,12) + " " + to.symbol;
+  $("conversionResultUnit").textContent = fmt(amount,12) + " " + from.symbol + " ≈ " + fmt(result,12) + " " + to.symbol;
+  $("conversionResultMeta").textContent = "Conversion théorique fondée sur les prix de marché de " + from.symbol +
+    " et " + to.symbol + ". Les cours OMNIA d'achat et de vente ne sont pas utilisés ici.";
 }
+
 async function getProfile(user) {
   const { data, error } = await supabase.from("profiles").select("id,email,display_name,role").eq("id", user.id).single();
   if (error) throw error;
@@ -235,9 +261,18 @@ $("signOutButton").addEventListener("click", async () => {
 });
 setRoleView(state.roleView);
 setMode("login");
-$("conversionDirection").addEventListener("change", calculateConversion);
-$("conversionAsset").addEventListener("change", calculateConversion);
+$("conversionFromAsset").addEventListener("change", calculateConversion);
+$("conversionToAsset").addEventListener("change", calculateConversion);
 $("conversionAmount").addEventListener("input", calculateConversion);
+$("memberRatesSearch").addEventListener("input", renderMemberRates);
+$("swapConversionAssets").addEventListener("click", () => {
+  const source = $("conversionFromAsset");
+  const target = $("conversionToAsset");
+  const previousSource = source.value;
+  source.value = target.value;
+  target.value = previousSource;
+  calculateConversion();
+});
 supabase.auth.getSession().then(({ data, error }) => {
   if (error) setMessage(error.message, "error");
   else handleSession(data.session);
