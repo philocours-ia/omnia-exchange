@@ -323,16 +323,41 @@ class GuidePromptTests(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(float(match.group(1)), 3.0)
 
-    def test_calculates_platform_margin_separately_in_purchase_simulation(self) -> None:
+    def test_accepts_any_explicit_uppercase_crypto_ticker_for_purchase_quotes(self) -> None:
+        self.assertEqual(
+            _requested_crypto_symbols("Je veux acheter 3$ de PEPE."),
+            ["PEPE"],
+        )
+        self.assertEqual(
+            _is_market_question("Je veux acheter 3$ de XAUT."),
+            (True, True, ["XAUT"]),
+        )
+
+    def test_purchase_quote_shows_only_the_final_amount_to_pay(self) -> None:
         lines = _purchase_quote_lines(
             "Je veux acheter 3$.",
             {"rate": 4500.0, "date": "2026-12-04"},
             [],
         )
-        self.assertTrue(any("13 500 MGA" in line for line in lines))
-        self.assertTrue(any("810 MGA" in line for line in lines))
-        self.assertTrue(any("14 310 MGA" in line for line in lines))
-        self.assertTrue(any("aucun ordre créé" in line for line in lines))
+        joined = " ".join(lines)
+        self.assertIn("14 310 MGA", joined)
+        self.assertIn("Montant total indicatif à payer", joined)
+        self.assertNotIn("13 500 MGA", joined)
+        self.assertNotIn("810 MGA", joined)
+        self.assertNotIn("marge", joined.casefold())
+        self.assertNotIn("6 %", joined)
+        self.assertIn("aucun ordre créé", joined.casefold())
+
+    def test_purchase_quote_can_include_the_requested_crypto_quantity(self) -> None:
+        lines = _purchase_quote_lines(
+            "Je veux acheter 3$ de BTC.",
+            {"rate": 4500.0, "date": "2026-12-04"},
+            [{"name": "Bitcoin", "symbol": "BTC", "price_usd": 60000.0}],
+        )
+        joined = " ".join(lines)
+        self.assertIn("14 310 MGA", joined)
+        self.assertIn("BTC", joined)
+        self.assertIn("0,00005000", joined)
 
 
 class GuideValidationTests(unittest.TestCase):

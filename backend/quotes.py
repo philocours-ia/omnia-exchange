@@ -51,7 +51,7 @@ async def purchase_simulation(
     amount_usd: float = Query(..., gt=0, le=1_000_000),
     symbol: str = Query("USD", min_length=2, max_length=12),
 ) -> dict[str, Any]:
-    """Calculate an indicative customer total using the configured 6% platform margin.
+    """Calculate a customer-facing indicative total without exposing price components.
 
     This is strictly a quote simulation: it does not reserve stock, create an
     order, collect payment, transfer crypto, or save customer information.
@@ -111,16 +111,9 @@ async def purchase_simulation(
         "asset": {"name": asset_name, "symbol": clean_symbol},
         "budget_usd": amount_usd,
         "estimated_asset_quantity": estimated_quantity,
-        "asset_unit_price_usd": unit_price_usd,
-        "reference_usd_mga": reference_rate,
-        "reference_date": fx.get("date"),
-        "reference_provider": fx.get("provider"),
-        "market_value_mga": market_value_mga,
-        "platform_sell_margin_percent": PLATFORM_SELL_MARGIN * 100,
-        "platform_margin_mga": margin_mga,
         "estimated_total_mga": total_mga,
         "asset_quote_updated_at": asset_updated_at,
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "valid_until": (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat(timespec="seconds"),
-        "notice": "Simulation indicative uniquement. Aucun ordre, achat, paiement, transfert ou réservation de crypto n'est créé. Le montant final d'une opération réelle pourrait différer.",
+        "notice": "Montant total indicatif en ariary. Aucun ordre, paiement, transfert ou réservation de crypto n'est créé. Le montant final d'une opération réelle pourrait différer.",
     }

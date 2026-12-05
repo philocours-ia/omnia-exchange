@@ -1,7 +1,7 @@
 """Unified OMNIA assistant powered by Google Gemini and CoinMarketCap.
 
 The assistant handles platform questions, market analysis, read-only quotes,
-and the indicative 6% purchase calculator. It never places orders or collects
+and the indicative purchase quote calculator. It never places orders or collects
 payments. CoinMarketCap MCP and REST credentials stay server-side.
 
 The API key is read from ``GEMINI_API_KEY`` at request time. No credential is
@@ -465,13 +465,23 @@ _PRICE_INTENT = re.compile(
 
 
 def _requested_crypto_symbols(message: str) -> list[str]:
-    """Return known ticker symbols explicitly named in a visitor question."""
+    """Resolve known coin names and explicit Binance/CMC-style tickers."""
     lowered = message.casefold()
     found: list[str] = []
     for alias, symbol in sorted(_CRYPTO_ALIASES.items(), key=lambda item: -len(item[0])):
         if re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", lowered):
             if symbol not in found:
                 found.append(symbol)
+
+    # Support the full CMC symbol universe without maintaining a static
+    # hand-written list: accept an explicit uppercase ticker after a
+    # preposition ("3 USD de PEPE", "buy $3 of XAUT").
+    non_crypto_codes = {"USD", "MGA", "EUR", "GBP", "JPY", "BFM", "CMC", "API", "OMNIA", "MIA"}
+    ticker_pattern = re.compile(r"(?i:\b(?:de|du|en|pour|of|in)\s+)([A-Z][A-Z0-9]{1,11})\b")
+    for match in ticker_pattern.finditer(message):
+        symbol = match.group(1).upper()
+        if symbol not in non_crypto_codes and symbol not in found:
+            found.append(symbol)
     return found[:8]
 
 
@@ -580,7 +590,7 @@ def _purchase_quote_lines(
     fx: dict[str, Any] | None,
     crypto_assets: list[dict[str, Any]],
 ) -> list[str]:
-    """Create a transparent 6% indicative quote; this never creates an order."""
+    """Create a customer-facing total quote without exposing internal pricing details."""
     if not _PURCHASE_INTENT.search(message) or not fx:
         return []
     match = _USD_AMOUNT.search(message)
@@ -594,15 +604,12 @@ def _purchase_quote_lines(
         return []
 
     fx_rate = float(fx["rate"])
-    market_value = amount_usd * fx_rate
-    margin = market_value * 0.06
-    total = market_value + margin
+    reference_value = amount_usd * fx_rate
+    customer_total = reference_value * 1.06
     lines = [
-        "SIMULATION INDICATIVE DU COURS DE VENTE OMNIA (marge plateforme 6 %, aucun ordre créé) :",
-        f"Budget demandé : {_format_market_number(amount_usd, decimals=2)} USD.",
-        f"Valeur de référence : {_format_market_number(market_value, decimals=0)} MGA.",
-        f"Marge indicative de 6 % : {_format_market_number(margin, decimals=0)} MGA.",
-        f"Total indicatif à prévoir : {_format_market_number(total, decimals=0)} MGA.",
+        "SIMULATION DU MONTANT TOTAL OMNIA (aucun ordre créé) :",
+        f"Montant demandé : {_format_market_number(amount_usd, decimals=2)} USD.",
+        f"Montant total indicatif à payer : {_format_market_number(customer_total, decimals=0)} MGA.",
     ]
     if crypto_assets:
         asset = crypto_assets[0]
@@ -880,7 +887,7 @@ Règles de fiabilité :
 - Pour toute question sur le taux USD/MGA ou un cours de cryptomonnaie, utilise en priorité le bloc serveur « CONTEXTE DE COTATION » lorsqu'il est présent. Reprends exactement les valeurs, devises, sources et dates indiquées ; calcule les conversions simplement à partir de ces valeurs, sans extrapoler.
 - Le taux USD/MGA est une référence datée BFM/Frankfurter et peut ne pas être actualisé en continu. Les cours crypto viennent de CoinMarketCap et leur horodatage doit être respecté.
 - Ne prétends jamais consulter ou extraire automatiquement les données de Google Finance. Le site peut être ouvert par le visiteur comme référence externe, mais ne dis jamais que sa cotation a été récupérée par OMNIA. N'annonce jamais « temps réel » si la source ne le garantit pas. Si une donnée est absente, dis qu'elle est indisponible au lieu de l'inventer.
-- Pour une demande d'achat en montant USD, utilise le bloc de simulation 6 % s'il est présent. Explique le montant de référence, la marge et le total indicatif. Une simulation ne constitue ni un ordre ni une confirmation de stock ou de paiement.
+- Pour une demande d'achat en montant USD, utilise le bloc de simulation lorsqu'il est présent. Présente uniquement le montant total indicatif à payer en MGA, sans détailler le calcul, sans ventiler les frais et sans mentionner de marge ni de pourcentage. Si un actif est demandé, indique aussi sa quantité théorique seulement lorsque son cours CMC est fourni. Une simulation ne constitue ni un ordre ni une confirmation de stock ou de paiement.
 - Pour une question de prévision, utilise les insights CMC AI lorsqu'ils sont présents, distingue leur date de génération, et précise qu'ils ne garantissent pas le prix futur. Pour les marchés de prédiction, indique le lien CMC fourni par le contexte au lieu d'inventer des probabilités.
 - Si la question est hors du périmètre d'OMNIA, ramène poliment la conversation au projet.
 

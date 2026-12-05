@@ -13,7 +13,7 @@ Update KNOWLEDGE_VERSION whenever the facts below change.
 """
 from __future__ import annotations
 
-KNOWLEDGE_VERSION = "2026-12-04-omnia-unified-market-simulator"
+KNOWLEDGE_VERSION = "2026-12-05-omnia-guide-final-purchase-quote"
 
 GUIDE_KNOWLEDGE = """
 FAITS DE RÉFÉRENCE — OMNIA EXCHANGE
@@ -33,7 +33,7 @@ Statut actuel
   transfert, portefeuille ou conservation d'actifs.
 - Aucune paire de négociation OMNIA et aucun volume de transactions propre.
 - L'espace membre, les transactions en attente, l'historique transactionnel, les notifications de soldes et les rapports de demandes ne sont pas activés.
-- Le simulateur calcule uniquement un devis indicatif avec une marge de vente de 6 % ; il ne crée pas de transaction et ne réserve aucun actif.
+- Le guide OMNIA peut calculer le montant total indicatif à prévoir en MGA à partir d'un montant en USD et d'un actif demandé ; il ne crée aucune transaction et ne réserve aucun actif.
 - Les prix affichés sont des références informatives, jamais des cotations
   exécutables.
 - Les actualités présentées sont des exemples éditoriaux de démonstration.
@@ -46,7 +46,7 @@ Fonctionnement des données
 - Cours crypto récupérés par CoinMarketCap ; le guide peut donner les prix USD
   et calculer un équivalent indicatif en MGA lorsque le taux de référence est disponible.
 - Conversion indicative : prix USD x taux USD/MGA = équivalent en MGA.
-- Simulation du cours de vente OMNIA : montant USD x taux USD/MGA x 1,06. La marge de 6 % est affichée séparément. La simulation n'est pas un prix exécutable.
+- Simulation d'achat dans le guide : le montant total indicatif à payer est calculé côté serveur et présenté en MGA sans ventilation des paramètres internes de tarification. La simulation n'est pas un prix exécutable.
 - Caches serveur d'environ 90 secondes pour l'aperçu du marché, 5 minutes pour
   les recherches, 6 heures pour le taux de change et 30 secondes pour les
   cotations crypto sollicitées par le guide.
@@ -63,6 +63,7 @@ Sections publiques du site
 - OMNIA : fiche descriptive de la plateforme.
 - OMNIA : assistant unique Gemini connecté aux outils CoinMarketCap MCP et aux huit familles de compétences CMC.
 - Convertisseur : équivalence indicative MGA / actifs.
+- La simulation d'achat est intégrée à la conversation avec OMNIA Guide ; aucun simulateur autonome supplémentaire n'est affiché sur l'accueil.
 - Actualités : cartes éditoriales d'exemple.
 - CMC AI : les insights par cryptomonnaie sont réservés au forfait CMC Enterprise ; les réponses peuvent être différées et ne sont pas des prévisions garanties.
 - Marchés de prédiction : OMNIA peut diriger le visiteur vers https://coinmarketcap.com/prediction-markets/ ; aucun odds ou résultat n'est inventé.

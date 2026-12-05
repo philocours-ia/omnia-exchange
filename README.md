@@ -33,7 +33,7 @@ Routes disponibles :
 - `GET /api/platform/profile` — fiche descriptive d'OMNIA (lecture seule).
 - `GET /api/guide/status` — état d’OMNIA, du routage Gemini et des compétences CMC, sans secrets.
 - `POST /api/guide/chat` — assistant unique OMNIA en streaming Gemini (FR/MG/EN), avec CoinMarketCap MCP et le contexte de cotations serveur.
-- `GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` — simulation de prix avec marge de vente de 6 %, en lecture seule.
+- `GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` — montant total indicatif à prévoir en MGA et quantité théorique, en lecture seule.
 - `GET /api/cmc-ai/coins/latest?slug=bitcoin&sources_limit=0` — insights CMC AI, si le forfait CMC Enterprise est activé.
 - `GET /chat` — page dédiée d’OMNIA.
 - `GET /docs` — documentation interactive de l'API.
@@ -163,13 +163,9 @@ OMNIA récupère le taux USD/MGA de référence par Frankfurter, en demandant BF
 
 Google Finance peut être ouvert comme site de référence externe. OMNIA ne scrape pas, ne copie pas et ne redistribue pas automatiquement ses données : les conditions de Google Finance interdisent notamment leur retraitement ou leur redistribution commerciale sans accord écrit préalable.
 
-`GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` calcule une simulation indicative :
-- valeur de référence en MGA ;
-- marge de vente OMNIA de 6 % ;
-- total indicatif à prévoir ;
-- quantité théorique de l'actif sélectionné, lorsque son cours CMC est disponible.
+`GET /api/quotes/purchase-simulation?amount_usd=3&symbol=USDT` calcule un devis indicatif côté serveur. La réponse expose uniquement le montant total à prévoir en MGA, le budget saisi et, lorsque le cours CMC est disponible, la quantité théorique de l'actif sélectionné. Les composantes internes de tarification ne sont pas ventilées.
 
-Cette simulation ne crée aucun ordre, ne réserve aucun stock, ne recueille aucune preuve de paiement et ne déclenche aucun transfert.
+La simulation d'achat est également intégrée à OMNIA Guide et ne nécessite donc pas de calculateur autonome sur la page d'accueil. Elle ne crée aucun ordre, ne réserve aucun stock, ne recueille aucune preuve de paiement et ne déclenche aucun transfert.
 
 ### Limites transactionnelles actuelles
 

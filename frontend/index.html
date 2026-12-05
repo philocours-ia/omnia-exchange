@@ -12,7 +12,6 @@
   <script src="./app.js" defer></script>
   <script src="./history.js" defer></script>
   <script src="./exchanges.js" defer></script>
-  <script src="./purchase-quote.js" defer></script>
   <script src="./guide-widget.js" defer></script>
 </head>
 <body>
@@ -322,39 +321,6 @@
           <a class="button button-primary conversion-button" href="#assistant">Interroger OMNIA <span>↗</span></a>
           <p class="fine-print">Simulation informative uniquement. Ce convertisseur ne constitue pas une offre de prix.</p>
         </div>
-      </div>
-    </section>
-
-    <section class="section shell" id="exchange-simulator">
-      <div class="section-heading">
-        <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> COURS DE VENTE OMNIA</div>
-          <h2>Simuler un <span class="text-red">achat indicatif.</span></h2>
-          <p class="section-subtitle">Le calcul applique la marge de vente de 6 % au taux USD/MGA de référence. Il ne crée aucun ordre et ne déclenche aucun paiement.</p>
-        </div>
-        <span class="exchange-badge">MARGE INDICATIVE · 6 %</span>
-      </div>
-      <div class="panel history-panel purchase-simulator-panel">
-        <form id="purchaseSimulationForm" class="history-controls">
-          <label class="history-field">Budget en USD
-            <input id="purchaseUsdAmount" type="number" min="0.01" max="1000000" step="0.01" value="3" required>
-          </label>
-          <label class="history-field">Actif souhaité
-            <select id="purchaseAssetSymbol"><option value="USD">Équivalent USD</option><option value="USDT">Tether (USDT)</option><option value="BTC">Bitcoin (BTC)</option><option value="ETH">Ethereum (ETH)</option><option value="SOL">Solana (SOL)</option><option value="BNB">BNB</option></select>
-          </label>
-          <button class="button button-primary history-submit" type="submit">Calculer le montant <span>↗</span></button>
-        </form>
-        <p class="history-message" id="purchaseSimulationMessage" role="status" aria-live="polite">Exemple : pour un budget de 3 USD, OMNIA calcule l'équivalent en ariary avec la marge indicative de 6 %.</p>
-        <div id="purchaseSimulationResults" class="history-results" hidden>
-          <div class="history-result-heading"><div><strong id="purchaseAssetResult">—</strong><small id="purchaseQuantityResult">—</small></div><span id="purchaseQuoteExpiry">—</span></div>
-          <div class="history-metrics">
-            <article><span>TAUX DE RÉFÉRENCE</span><strong id="purchaseBaseMGA">—</strong><small id="purchaseFxDate">—</small></article>
-            <article><span>MARGE OMNIA · 6 %</span><strong id="purchaseMarginMGA">—</strong><small>Ajoutée à la valeur de référence</small></article>
-            <article><span>TOTAL INDICATIF À PRÉVOIR</span><strong id="purchaseTotalMGA">—</strong><small id="purchaseTotalUSD">—</small></article>
-          </div>
-          <p class="history-disclaimer" id="purchaseQuoteNotice"></p>
-        </div>
-        <p class="history-disclaimer">Aucun achat, paiement Mvola, transfert de cryptomonnaie ou réservation de stock n'est activé. N'envoyez aucun paiement sur la base de cette simulation.</p>
       </div>
     </section>
 

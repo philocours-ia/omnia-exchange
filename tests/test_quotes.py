@@ -12,7 +12,7 @@ from backend.quotes import purchase_simulation
 
 
 class PurchaseSimulationTests(unittest.TestCase):
-    def test_three_usd_quote_adds_six_percent_margin_without_order_creation(self) -> None:
+    def test_three_usd_quote_returns_only_final_customer_total(self) -> None:
         async def run():
             with patch(
                 "backend.quotes._usd_mga_reference",
@@ -24,11 +24,12 @@ class PurchaseSimulationTests(unittest.TestCase):
                 return await purchase_simulation(Response(), amount_usd=3.0, symbol="USD")
 
         result = asyncio.run(run())
-        self.assertEqual(result["market_value_mga"], 13500.0)
-        self.assertEqual(result["platform_margin_mga"], 810.0)
         self.assertEqual(result["estimated_total_mga"], 14310.0)
-        self.assertEqual(result["platform_sell_margin_percent"], 6.0)
         self.assertEqual(result["mode"], "simulation_only")
+        self.assertNotIn("market_value_mga", result)
+        self.assertNotIn("platform_margin_mga", result)
+        self.assertNotIn("platform_sell_margin_percent", result)
+        self.assertNotIn("reference_usd_mga", result)
         self.assertIn("Aucun ordre", result["notice"])
 
     def test_crypto_simulation_uses_the_coinmarketcap_unit_price(self) -> None:
