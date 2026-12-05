@@ -1,4 +1,5 @@
 .account-page { min-height:100vh; }
+[hidden] { display:none !important; }
 .account-header { position:sticky; top:0; }
 .account-nav { display:flex; align-items:center; gap:24px; margin-left:auto; }
 .account-nav a { color:#aaa; font-size:10px; font-weight:700; }
