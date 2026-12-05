@@ -62,3 +62,31 @@ def test_converter_assets_prefers_usdt_pairs_and_adds_quote_reference():
     assert by_symbol["SOL"]["quote_asset"] == "USDC"
     assert by_symbol["USDT"]["is_quote_reference"] is True
     assert by_symbol["USDT"]["price_quote"] == 1.0
+
+
+
+def test_converter_assets_rank_live_binance_markets_by_volume():
+    usdt_rows = [
+        {
+            "base_asset": "ETH", "symbol": "ETHUSDT", "name": "Ethereum",
+            "quote_asset": "USDT", "last_price": 3000.0,
+            "quote_volume": 200.0, "close_time": 10,
+        },
+        {
+            "base_asset": "BTC", "symbol": "BTCUSDT", "name": "Bitcoin",
+            "quote_asset": "USDT", "last_price": 60000.0,
+            "quote_volume": 900.0, "close_time": 11,
+        },
+    ]
+    usdc_rows = [
+        {
+            "base_asset": "SOL", "symbol": "SOLUSDC", "name": "Solana",
+            "quote_asset": "USDC", "last_price": 150.0,
+            "quote_volume": 500.0, "close_time": 12,
+        },
+    ]
+
+    assets = build_converter_assets(usdt_rows, usdc_rows)
+    assert [item["symbol"] for item in assets] == ["USDT", "BTC", "SOL", "ETH"]
+    assert assets[0]["is_quote_reference"] is True
+    assert all(item["pair_symbol"] in {"USDT", "BTCUSDT", "SOLUSDC", "ETHUSDT"} for item in assets)

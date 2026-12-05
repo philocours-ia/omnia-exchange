@@ -23,6 +23,7 @@ BINANCE_DATA_BASE = "https://data-api.binance.vision"
 REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 MARKET_CACHE_TTL = 15
 DETAIL_CACHE_TTL = 5
+CONVERTER_ASSET_LIMIT = 40
 ALLOWED_QUOTE_ASSETS = {"USDT", "USDC", "FDUSD", "BTC", "BNB", "EUR", "TRY"}
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9]{5,25}$")
 INTERVALS = {"1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"}
@@ -200,7 +201,7 @@ def build_converter_assets(
     usdt_rows: list[dict[str, Any]],
     usdc_rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Build unique Binance assets, preferring USDT pairs over USDC pairs."""
+    """Build unique assets from live Binance Spot USDT/USDC markets."""
     by_asset: dict[str, dict[str, Any]] = {}
     for row in usdc_rows:
         base = str(row.get("base_asset") or "").upper()
@@ -235,15 +236,20 @@ def build_converter_assets(
             "price_change_percent": _number(row.get("price_change_percent")),
             "quote_volume": _number(row.get("quote_volume")),
             "last_trade_time": int(row.get("close_time") or 0),
-            "is_quote_reference": bool(row.get("is_quote_reference", False)),
+            "is_quote_reference": base == "USDT" or bool(row.get("is_quote_reference", False)),
         })
-    assets.sort(key=lambda item: item["symbol"])
+    # Keep the conversion reference first, then rank actual Binance assets by 24 h volume.
+    assets.sort(key=lambda item: (
+        not item["is_quote_reference"],
+        -(item.get("quote_volume") or 0),
+        item["symbol"],
+    ))
     return assets
 
 
 @router.get("/converter-assets")
 async def get_converter_assets(response: Response) -> dict[str, Any]:
-    """Return all unique base assets with a Binance USDT or USDC Spot pair."""
+    """Return the 40 most active unique Binance Spot assets, plus the USDT reference."""
     response.headers["Cache-Control"] = "public, s-maxage=15, stale-while-revalidate=30"
     results = await asyncio.gather(
         _market_rows("USDT"),
@@ -259,16 +265,20 @@ async def get_converter_assets(response: Response) -> dict[str, Any]:
         )
         raise _provider_http_error(error) from None
 
-    assets = build_converter_assets(usdt_rows, usdc_rows)
+    all_assets = build_converter_assets(usdt_rows, usdc_rows)
+    assets = all_assets[:CONVERTER_ASSET_LIMIT]
     return {
         "provider": "Binance Spot",
         "market_type": "SPOT",
         "count": len(assets),
+        "available_count": len(all_assets),
+        "selection_limit": CONVERTER_ASSET_LIMIT,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "assets": assets,
         "read_only": True,
         "notice": (
-            "Les derniers prix des cryptomonnaies proviennent de Binance Spot. "
+            "Les actifs affichés sont issus des paires Spot USDT/USDC réellement retournées par Binance, "
+            "classées par volume 24 h et limitées aux 40 choix les plus actifs. "
             "Les équivalents en ariary utilisent séparément les références USDT/USDC "
             "de CoinMarketCap et le taux USD/MGA officiel daté."
         ),

@@ -443,7 +443,7 @@
 
   // The converter uses Binance last-traded prices for the asset itself.
   // CoinMarketCap is queried only for the USDT/USDC-to-MGA reference values.
-  const converterState = { assets: [], quoteMga: {}, fxDate: null, fxProvider: null, updatedAt: null };
+  const converterState = { assets: [], availableCount: 0, quoteMga: {}, fxDate: null, fxProvider: null, updatedAt: null };
   const iconBase = "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color";
 
   function converterNumber(value) {
@@ -513,15 +513,24 @@
     updateConverterIcon(asset);
   }
 
-  function populateConverterAssets(assets) {
+  function populateConverterAssets(assets, availableCount) {
     const select = $("cryptoSelect");
     if (!select || !assets.length) return;
     const current = select.value;
     converterState.assets = assets;
-    select.innerHTML = assets.map((asset) =>
-      '<option value="' + escape(asset.symbol) + '">' +
-      escape(asset.symbol) + " — " + escape(asset.name || asset.symbol) + "</option>"
-    ).join("");
+    const available = Number(availableCount);
+    converterState.availableCount = Number.isFinite(available) && available > 0 ? available : assets.length;
+    select.innerHTML = assets.map((asset) => {
+      const name = String(asset.name || asset.symbol);
+      const shortName = name.length > 22 ? name.slice(0, 19) + "…" : name;
+      return '<option value="' + escape(asset.symbol) + '">' +
+        escape(asset.symbol) + " — " + escape(shortName) + "</option>";
+    }).join("");
+    const caption = $("converterAssetCaption");
+    if (caption) {
+      caption.textContent = "TOP " + assets.length.toLocaleString("fr-FR") + " · BINANCE SPOT";
+      caption.title = assets.length + " actifs affichés sur " + converterState.availableCount + " actifs Binance Spot disponibles.";
+    }
     const preferred = assets.some((asset) => asset.symbol === current)
       ? current
       : (assets.some((asset) => asset.symbol === "USDT") ? "USDT" : assets[0].symbol);
@@ -531,11 +540,11 @@
 
   async function refreshConverterPrices() {
     const payload = await getJson("/api/binance/converter-assets");
-    if (payload.provider !== "Binance Spot" || !Array.isArray(payload.assets) || !payload.assets.length) {
+    if (payload.provider !== "Binance Spot" || payload.market_type !== "SPOT" || !Array.isArray(payload.assets) || !payload.assets.length) {
       throw new Error("La liste des actifs Binance Spot est indisponible.");
     }
     converterState.updatedAt = payload.updated_at || null;
-    populateConverterAssets(payload.assets);
+    populateConverterAssets(payload.assets, payload.available_count);
   }
 
   async function refreshConverterFx() {
