@@ -62,7 +62,7 @@
       track.innerHTML = '<div class="ticker-group">' + markup + '</div><div class="ticker-group" aria-hidden="true">' + markup + '</div>';
       const firstGroup = track.querySelector(".ticker-group");
       const distance = firstGroup ? firstGroup.scrollWidth : 0;
-      const durationSeconds = Math.max(180, distance / 40);
+      const durationSeconds = Math.max(210, distance / 32);
       track.style.animationDuration = durationSeconds + "s";
       const nextAnimation = track.getAnimations ? track.getAnimations()[0] : null;
       if (nextAnimation) nextAnimation.currentTime = progress * durationSeconds * 1000;

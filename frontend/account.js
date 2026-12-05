@@ -11,7 +11,13 @@ const state = {
   rates: [],
   ratePayload: null,
   loadingRates: false,
-  refreshTimer: null
+  refreshTimer: null,
+  profile: null,
+  user: null,
+  walletAddresses: [],
+  myTradeRequests: [],
+  adminMembers: [],
+  adminTradeRequests: []
 };
 const fmt = (value, digits) => {
   const n = Number(value);
@@ -75,6 +81,9 @@ async function fetchRates() {
     renderAssetOptions();
     renderMemberRates();
     calculateConversion();
+    renderWalletAssetOptions();
+    renderTradeAssetOptions();
+    updateTradeEstimate();
     const updated = payload.updated_at ? new Date(payload.updated_at).toLocaleTimeString("fr-FR") : "maintenant";
     $("memberRatesUpdated").textContent = "Mise à jour : " + updated + " · " + state.rates.length + " actifs";
     $("converterSource").textContent = "Binance Spot · références des marchés USDT/USDC CoinMarketCap. Conversion crypto/crypto sans devise fiat intermédiaire.";
@@ -174,8 +183,330 @@ function calculateConversion() {
     " et " + to.symbol + ". Les cours OMNIA d'achat et de vente ne sont pas utilisés ici.";
 }
 
+
+function setFeedback(id, message, kind = "") {
+  const node = $(id);
+  if (!node) return;
+  node.textContent = message || "";
+  node.className = "form-feedback" + (kind ? " " + kind : "");
+}
+function updateMembershipGate(status) {
+  const isActive = status === "active";
+  const pill = $("membershipStatusPill");
+  pill.textContent = status === "active" ? "ADHÉSION ACTIVE" : status === "suspended" ? "ADHÉSION SUSPENDUE" : "ADHÉSION INACTIVE";
+  pill.classList.toggle("active", isActive);
+  pill.classList.toggle("suspended", status === "suspended");
+  $("membershipGate").hidden = isActive;
+  $("memberTradeForm").hidden = !isActive;
+}
+function renderWalletAssetOptions() {
+  const select = $("walletAsset");
+  if (!select) return;
+  const old = select.value;
+  select.innerHTML = state.rates.map(row =>
+    '<option value="' + escapeHtml(row.symbol) + '">' + escapeHtml(row.symbol + " — " + row.name) + "</option>"
+  ).join("");
+  if (state.rates.some(row => row.symbol === old)) select.value = old;
+  else if (state.rates.some(row => row.symbol === "USDT")) select.value = "USDT";
+  else if (state.rates.length) select.value = state.rates[0].symbol;
+}
+function renderTradeAssetOptions() {
+  const select = $("tradeAsset");
+  if (!select) return;
+  const old = select.value;
+  select.innerHTML = state.rates.map(row =>
+    '<option value="' + escapeHtml(row.symbol) + '">' + escapeHtml(row.symbol + " — " + row.name) + "</option>"
+  ).join("");
+  if (state.rates.some(row => row.symbol === old)) select.value = old;
+  else if (state.rates.some(row => row.symbol === "BTC")) select.value = "BTC";
+  else if (state.rates.length) select.value = state.rates[0].symbol;
+  renderTradeWalletOptions();
+}
+function renderWalletAddresses() {
+  const list = $("walletAddressList");
+  if (!list) return;
+  $("walletAddressCount").textContent = state.walletAddresses.length + (state.walletAddresses.length > 1 ? " adresses" : " adresse");
+  if (!state.walletAddresses.length) {
+    list.innerHTML = '<div class="table-empty">Aucune adresse enregistrée. Ajoutez votre première adresse publique de réception.</div>';
+  } else {
+    list.innerHTML = state.walletAddresses.map(row =>
+      '<article class="wallet-address-card">' +
+        '<div class="wallet-address-heading"><div><strong>' + escapeHtml(row.platform) + '</strong>' +
+        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + '</span></div>' +
+        '<button type="button" class="text-action danger" data-delete-wallet="' + escapeHtml(row.id) + '">Supprimer</button></div>' +
+        (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
+        '<code>' + escapeHtml(row.address) + '</code>' +
+        (row.memo_tag ? '<small class="wallet-memo">Mémo / Tag : ' + escapeHtml(row.memo_tag) + '</small>' : '') +
+      '</article>'
+    ).join("");
+  }
+  renderTradeWalletOptions();
+}
+function renderTradeWalletOptions() {
+  const select = $("tradeReceiveWallet");
+  if (!select) return;
+  const symbol = $("tradeAsset").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
+  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+    '<option value="' + escapeHtml(row.id) + '">' +
+    escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
+  ).join("");
+  const field = $("tradeReceiveWalletField");
+  const isBuy = $("tradeSide").value === "buy";
+  field.hidden = !isBuy;
+  select.required = isBuy;
+  if (!isBuy) select.value = "";
+  updateTradeEstimate();
+}
+async function loadWalletAddresses() {
+  const { data, error } = await supabase.from("member_wallet_addresses")
+    .select("id,platform,asset_symbol,network,address,memo_tag,label,created_at")
+    .order("created_at", { ascending: false });
+  if (error) {
+    $("walletAddressList").innerHTML = '<div class="table-empty error">Impossible de charger vos adresses. Réessayez.</div>';
+    console.error("Wallet address load failed:", error);
+    return;
+  }
+  state.walletAddresses = data || [];
+  renderWalletAddresses();
+}
+async function loadMyTradeRequests() {
+  const { data, error } = await supabase.from("member_trade_requests")
+    .select("id,side,asset_symbol,quantity,indicative_unit_price_mga,indicative_total_mga,status,admin_note,created_at")
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) {
+    $("myTradeRequests").innerHTML = '<div class="table-empty">Impossible de charger les demandes.</div>';
+    console.error("Member trade request load failed:", error);
+    return;
+  }
+  state.myTradeRequests = data || [];
+  const labels = {
+    pending:"En attente de l'administrateur",
+    under_review:"En cours d'examen",
+    approved_for_manual_followup:"À finaliser manuellement avec OMNIA",
+    rejected:"Refusée",
+    cancelled:"Annulée"
+  };
+  $("myTradeRequests").innerHTML = state.myTradeRequests.length ? state.myTradeRequests.map(row =>
+    '<article class="request-card"><div class="request-card-heading"><strong>' +
+    (row.side === "buy" ? "Achat " : "Vente ") + escapeHtml(row.asset_symbol) + '</strong><span class="request-status">' +
+    escapeHtml(labels[row.status] || row.status) + '</span></div><p>' + fmt(row.quantity, 10) + " " + escapeHtml(row.asset_symbol) +
+    ' · Valeur indicative : ' + fmtAr(row.indicative_total_mga) + '</p><small>' +
+    new Date(row.created_at).toLocaleString("fr-FR") + '</small>' +
+    (row.admin_note ? '<div class="request-admin-note">' + escapeHtml(row.admin_note) + '</div>' : '') +
+    '</article>'
+  ).join("") : '<div class="table-empty">Aucune demande transmise pour le moment.</div>';
+}
+function updateTradeEstimate() {
+  const asset = state.rates.find(row => row.symbol === $("tradeAsset")?.value);
+  if (!asset) {
+    $("tradeUnitQuote").textContent = "—";
+    $("tradeTotalQuote").textContent = "—";
+    return;
+  }
+  const side = $("tradeSide").value;
+  const unit = Number(side === "buy" ? asset.sell_price_mga : asset.buy_price_mga);
+  const quantity = Number($("tradeQuantity").value);
+  $("tradeUnitQuote").textContent = fmtAr(unit) + " / " + asset.symbol;
+  $("tradeTotalQuote").textContent = Number.isFinite(quantity) && quantity > 0 && unit > 0
+    ? fmtAr(quantity * unit) : "—";
+  renderTradeWalletOptionsIfAvailable();
+}
+function renderTradeWalletOptionsIfAvailable() {
+  const select = $("tradeReceiveWallet");
+  if (!select) return;
+  const current = select.value;
+  const symbol = $("tradeAsset").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
+  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+    '<option value="' + escapeHtml(row.id) + '">' +
+    escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
+  ).join("");
+  if (options.some(row => row.id === current)) select.value = current;
+  const isBuy = $("tradeSide").value === "buy";
+  $("tradeReceiveWalletField").hidden = !isBuy;
+  select.required = isBuy;
+  if (!isBuy) select.value = "";
+}
+async function handleWalletSubmit(event) {
+  event.preventDefault();
+  const button = $("saveWalletButton");
+  button.disabled = true;
+  setFeedback("walletFormMessage", "Enregistrement de l'adresse…");
+  try {
+    const row = {
+      user_id: state.user.id,
+      platform: $("walletPlatform").value.trim(),
+      asset_symbol: $("walletAsset").value,
+      network: $("walletNetwork").value.trim(),
+      label: $("walletLabel").value.trim() || null,
+      address: $("walletAddress").value.trim(),
+      memo_tag: $("walletMemoTag").value.trim() || null
+    };
+    const { error } = await supabase.from("member_wallet_addresses").insert(row);
+    if (error) throw error;
+    $("memberWalletForm").reset();
+    renderWalletAssetOptions();
+    setFeedback("walletFormMessage", "Adresse enregistrée.", "success");
+    await loadWalletAddresses();
+  } catch (error) {
+    setFeedback("walletFormMessage", error.message || "L'adresse n'a pas pu être enregistrée.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+async function handleWalletDelete(id) {
+  const row = state.walletAddresses.find(item => item.id === id);
+  if (!row) return;
+  const { error } = await supabase.from("member_wallet_addresses").delete().eq("id", id);
+  if (error) {
+    setFeedback("walletFormMessage", "Suppression impossible. Cette adresse est peut-être liée à une demande d'opération.", "error");
+    return;
+  }
+  await loadWalletAddresses();
+}
+async function handleTradeSubmit(event) {
+  event.preventDefault();
+  if (!state.profile || state.profile.membership_status !== "active") {
+    setFeedback("tradeFormMessage", "Adhésion OMNIA active requise.", "error");
+    return;
+  }
+  const button = $("submitTradeButton");
+  button.disabled = true;
+  setFeedback("tradeFormMessage", "Transmission de la demande…");
+  try {
+    const side = $("tradeSide").value;
+    const symbol = $("tradeAsset").value;
+    const quantity = Number($("tradeQuantity").value);
+    const asset = state.rates.find(row => row.symbol === symbol);
+    const unit = asset ? Number(side === "buy" ? asset.sell_price_mga : asset.buy_price_mga) : 0;
+    if (!asset || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unit) || unit <= 0) {
+      throw new Error("Vérifiez l'actif, la quantité et le cours indicatif.");
+    }
+    const destinationId = side === "buy" ? $("tradeReceiveWallet").value : null;
+    if (side === "buy" && !destinationId) throw new Error("Pour un achat, choisissez une adresse de réception enregistrée.");
+    if (side === "buy" && !state.walletAddresses.some(row => row.id === destinationId && row.asset_symbol === symbol)) {
+      throw new Error("L'adresse de réception ne correspond pas à la cryptomonnaie sélectionnée.");
+    }
+    const total = quantity * unit;
+    if (!Number.isFinite(total) || total <= 0) throw new Error("Le montant demandé est trop élevé.");
+    const { error } = await supabase.from("member_trade_requests").insert({
+      user_id: state.user.id,
+      side,
+      asset_symbol: symbol,
+      quantity,
+      destination_wallet_address_id: destinationId,
+      indicative_unit_price_mga: unit,
+      indicative_total_mga: total
+    });
+    if (error) throw error;
+    $("tradeQuantity").value = "";
+    updateTradeEstimate();
+    setFeedback("tradeFormMessage", "Demande transmise. L'administrateur OMNIA doit encore l'examiner et vous confirmer les modalités.", "success");
+    await loadMyTradeRequests();
+  } catch (error) {
+    setFeedback("tradeFormMessage", error.message || "La demande n'a pas pu être transmise.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+async function loadAdminConsole() {
+  const [membersResult, requestsResult, addressesResult] = await Promise.all([
+    supabase.from("profiles").select("id,email,display_name,role,membership_status,created_at").order("created_at", { ascending: false }).limit(200),
+    supabase.from("member_trade_requests").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label")
+  ]);
+  if (membersResult.error || requestsResult.error || addressesResult.error) {
+    $("adminMembersRows").innerHTML = '<tr><td colspan="4">Chargement impossible. Vérifiez les droits Administrateur.</td></tr>';
+    $("adminTradeRequests").innerHTML = '<div class="table-empty">Les données administrateur n'ont pas pu être chargées.</div>';
+    console.error("Admin console load failed:", membersResult.error || requestsResult.error || addressesResult.error);
+    return;
+  }
+  state.adminMembers = membersResult.data || [];
+  state.adminTradeRequests = requestsResult.data || [];
+  const addresses = addressesResult.data || [];
+  renderAdminMembers();
+  renderAdminTradeRequests(addresses);
+}
+function renderAdminMembers() {
+  $("adminMemberCount").textContent = state.adminMembers.length + " comptes";
+  $("adminMembersRows").innerHTML = state.adminMembers.length ? state.adminMembers.map(row => {
+    const status = row.membership_status || "inactive";
+    const role = row.role === "admin" ? "Administrateur" : "Client";
+    const action = row.role === "admin" ? "—" : status === "active" ? "Suspendre" : "Activer";
+    return '<tr><td><strong>' + escapeHtml(row.display_name || row.email) + '</strong><small class="admin-email">' +
+      escapeHtml(row.email) + '</small></td><td>' + role + '</td><td><span class="membership-status-pill compact ' +
+      escapeHtml(status) + '">' + (status === "active" ? "Active" : status === "suspended" ? "Suspendue" : "Inactive") +
+      '</span></td><td>' + (row.role === "admin" ? "—" :
+      '<button class="button button-outline button-small" type="button" data-toggle-membership="' + escapeHtml(row.id) + '">' + action + '</button>') +
+      '</td></tr>';
+  }).join("") : '<tr><td colspan="4">Aucun compte trouvé.</td></tr>';
+}
+function renderAdminTradeRequests(addresses) {
+  $("adminTradeCount").textContent = state.adminTradeRequests.length + " demandes";
+  if (!state.adminTradeRequests.length) {
+    $("adminTradeRequests").innerHTML = '<div class="table-empty">Aucune demande d'achat ou de vente pour le moment.</div>';
+    return;
+  }
+  const memberById = new Map(state.adminMembers.map(row => [row.id, row]));
+  const addressById = new Map(addresses.map(row => [row.id, row]));
+  const labels = {
+    pending:"En attente", under_review:"En cours d'examen",
+    approved_for_manual_followup:"À finaliser manuellement", rejected:"Refusée", cancelled:"Annulée"
+  };
+  const statuses = ["pending","under_review","approved_for_manual_followup","rejected","cancelled"];
+  $("adminTradeRequests").innerHTML = state.adminTradeRequests.map(row => {
+    const member = memberById.get(row.user_id) || {};
+    const address = row.destination_wallet_address_id ? addressById.get(row.destination_wallet_address_id) : null;
+    return '<article class="admin-request-card" data-request-id="' + escapeHtml(row.id) + '">' +
+      '<div class="request-card-heading"><div><strong>' + (row.side === "buy" ? "ACHAT " : "VENTE ") +
+      escapeHtml(row.asset_symbol) + '</strong><small>' + escapeHtml(member.display_name || member.email || row.user_id) +
+      ' · ' + escapeHtml(member.email || "") + '</small></div><span class="request-status">' +
+      escapeHtml(labels[row.status] || row.status) + '</span></div>' +
+      '<p>Quantité : <strong>' + fmt(row.quantity,10) + ' ' + escapeHtml(row.asset_symbol) +
+      '</strong> · Total indicatif : <strong>' + fmtAr(row.indicative_total_mga) + '</strong></p>' +
+      (address ? '<div class="admin-wallet-destination"><small>Adresse de réception client · ' +
+        escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small><code>' +
+        escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code></div>' :
+        (row.side === "sell" ? '<small class="admin-pending-instruction">Vente : adresse de dépôt OMNIA non configurée; communiquer les consignes uniquement après contrôle.</small>' : '')) +
+      '<div class="admin-request-controls"><label>État de traitement<select data-request-status="' + escapeHtml(row.id) + '">' +
+      statuses.map(status => '<option value="' + status + '"' + (row.status === status ? " selected" : "") + '>' +
+        labels[status] + '</option>').join("") + '</select></label>' +
+      '<label>Note de l'administrateur<textarea data-request-note="' + escapeHtml(row.id) + '" maxlength="1000" rows="2" placeholder="Note visible dans le suivi du client…">' +
+      escapeHtml(row.admin_note || "") + '</textarea></label>' +
+      '<button class="button button-primary button-small" type="button" data-save-request="' + escapeHtml(row.id) + '">Enregistrer l'état</button></div>' +
+      '<small class="request-date">Reçue le ' + new Date(row.created_at).toLocaleString("fr-FR") + '</small>' +
+      '</article>';
+  }).join("");
+}
+async function toggleMemberStatus(id) {
+  const member = state.adminMembers.find(row => row.id === id);
+  if (!member || member.role === "admin") return;
+  const next = member.membership_status === "active" ? "suspended" : "active";
+  const { error } = await supabase.from("profiles").update({membership_status:next,updated_at:new Date().toISOString()}).eq("id",id);
+  if (error) {
+    console.error("Membership update failed:", error);
+    alert("Impossible de modifier l'adhésion. Vérifiez les droits Administrateur.");
+    return;
+  }
+  await loadAdminConsole();
+}
+async function saveAdminRequest(id) {
+  const status = document.querySelector('[data-request-status="' + id + '"]')?.value;
+  const note = document.querySelector('[data-request-note="' + id + '"]')?.value || "";
+  if (!status) return;
+  const { error } = await supabase.from("member_trade_requests").update({
+    status, admin_note:note.trim() || null, updated_at:new Date().toISOString()
+  }).eq("id",id);
+  if (error) {
+    console.error("Trade request update failed:", error);
+    alert("Impossible de modifier cette demande.");
+    return;
+  }
+  await loadAdminConsole();
+}
 async function getProfile(user) {
-  const { data, error } = await supabase.from("profiles").select("id,email,display_name,role").eq("id", user.id).single();
+  const { data, error } = await supabase.from("profiles").select("id,email,display_name,role,membership_status").eq("id", user.id).single();
   if (error) throw error;
   return data;
 }
@@ -193,11 +524,24 @@ function showDashboard(profile, user) {
   $("accountDashboard").hidden = false;
   $("signOutButton").hidden = false;
   $("accountTitle").innerHTML = role === "admin" ? 'Espace <span class="text-red">Administrateur.</span>' : 'Espace <span class="text-red">Client.</span>';
-  $("accountSubtitle").textContent = "Cours et simulations indicatifs — aucune transaction exécutée.";
+  state.profile = profile;
+  state.user = user;
+  $("accountSubtitle").textContent = role === "admin"
+    ? "Console de gestion : adhésions, demandes et cours indicatifs. Les transactions et la garde d'actifs ne sont pas encore activées."
+    : "Gérez vos adresses de plateformes, convertissez vos cryptos et suivez les demandes réservées aux adhérents.";
+  $("clientWorkspace").hidden = role !== "client";
+  $("adminConsole").hidden = role !== "admin";
   $("roleLabel").textContent = role === "admin" ? "ESPACE ADMINISTRATEUR" : "ESPACE CLIENT";
   $("roleBadge").textContent = role.toUpperCase();
   $("memberName").textContent = profile.display_name || user.email || "membre OMNIA";
   $("memberEmail").textContent = user.email || profile.email || "";
+  updateMembershipGate(profile.membership_status || "inactive");
+  if (role === "client") {
+    loadWalletAddresses();
+    loadMyTradeRequests();
+  } else {
+    loadAdminConsole();
+  }
   fetchRates();
   if (state.refreshTimer) window.clearInterval(state.refreshTimer);
   state.refreshTimer = window.setInterval(fetchRates, 15000);
@@ -273,6 +617,25 @@ $("swapConversionAssets").addEventListener("click", () => {
   target.value = previousSource;
   calculateConversion();
 });
+
+$("memberWalletForm").addEventListener("submit", handleWalletSubmit);
+$("walletAddressList").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-delete-wallet]");
+  if (button) handleWalletDelete(button.dataset.deleteWallet);
+});
+$("memberTradeForm").addEventListener("submit", handleTradeSubmit);
+$("tradeSide").addEventListener("change", () => { renderTradeWalletOptions(); updateTradeEstimate(); });
+$("tradeAsset").addEventListener("change", () => { renderTradeWalletOptions(); updateTradeEstimate(); });
+$("tradeQuantity").addEventListener("input", updateTradeEstimate);
+$("adminMembersRows").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-toggle-membership]");
+  if (button) toggleMemberStatus(button.dataset.toggleMembership);
+});
+$("adminTradeRequests").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-save-request]");
+  if (button) saveAdminRequest(button.dataset.saveRequest);
+});
+$("refreshAdminConsole").addEventListener("click", loadAdminConsole);
 supabase.auth.getSession().then(({ data, error }) => {
   if (error) setMessage(error.message, "error");
   else handleSession(data.session);

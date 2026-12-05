@@ -77,6 +77,119 @@
         <span class="account-role-pill" id="roleBadge">CLIENT</span>
       </div>
 
+      <section class="member-workspace" id="clientWorkspace">
+        <section class="panel member-wallets" aria-labelledby="walletsTitle">
+          <div class="account-section-heading">
+            <div>
+              <span class="panel-kicker">CARNET PERSONNEL</span>
+              <h2 id="walletsTitle">Mes adresses de plateformes</h2>
+              <p>Enregistrez vos adresses publiques de réception sur Litepick, Binance, Trust Wallet ou d'autres plateformes.</p>
+            </div>
+            <span class="workspace-count" id="walletAddressCount">0 adresse</span>
+          </div>
+          <form id="memberWalletForm" class="member-form-grid">
+            <label>Plateforme / portefeuille
+              <input id="walletPlatform" type="text" maxlength="80" required placeholder="Ex. Litepick, Binance, Trust Wallet">
+            </label>
+            <label>Cryptomonnaie
+              <select id="walletAsset" required><option value="">Chargement des actifs…</option></select>
+            </label>
+            <label>Réseau blockchain
+              <input id="walletNetwork" type="text" maxlength="80" required placeholder="Ex. BTC, Ethereum (ERC-20), TRON (TRC-20)">
+            </label>
+            <label>Nom de repérage (facultatif)
+              <input id="walletLabel" type="text" maxlength="80" placeholder="Ex. Mon portefeuille principal">
+            </label>
+            <label class="member-form-wide">Adresse publique
+              <input id="walletAddress" type="text" maxlength="256" required autocomplete="off" placeholder="Collez l'adresse publique de réception">
+            </label>
+            <label class="member-form-wide">Mémo / Tag (facultatif)
+              <input id="walletMemoTag" type="text" maxlength="120" autocomplete="off" placeholder="Memo, Tag ou destination tag si la plateforme en exige un">
+            </label>
+            <div class="member-form-wide member-form-actions">
+              <button class="button button-primary" type="submit" id="saveWalletButton">Enregistrer l'adresse</button>
+              <span id="walletFormMessage" class="form-feedback" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="member-safety-note">Adresse publique uniquement. Ne saisissez jamais de clé privée, phrase de récupération, mot de passe ou code 2FA. Vérifiez toujours le réseau exact avant tout transfert.</div>
+          <div class="wallet-address-list" id="walletAddressList"><div class="table-empty">Chargement de vos adresses…</div></div>
+        </section>
+
+        <section class="panel member-trading" aria-labelledby="memberTradingTitle">
+          <div class="account-section-heading">
+            <div>
+              <span class="panel-kicker">SERVICE RÉSERVÉ AUX ADHÉRENTS</span>
+              <h2 id="memberTradingTitle">Achat et vente crypto</h2>
+              <p>Les demandes sont examinées individuellement par l'administrateur OMNIA. Aucune transaction n'est exécutée automatiquement.</p>
+            </div>
+            <span class="membership-status-pill" id="membershipStatusPill">ADHÉSION INACTIVE</span>
+          </div>
+          <div class="membership-gate" id="membershipGate">
+            <strong>Accès réservé aux adhérents OMNIA.</strong>
+            <p>Votre adhésion doit être activée par l'administrateur pour déposer une demande d'achat ou de vente. Vous pouvez déjà enregistrer vos adresses de plateformes ci-dessus.</p>
+            <a href="https://wa.me/261385528349" target="_blank" rel="noopener noreferrer" class="button button-outline button-small">Contacter OMNIA ↗</a>
+          </div>
+          <form id="memberTradeForm" class="member-form-grid" hidden>
+            <label>Opération
+              <select id="tradeSide" required>
+                <option value="buy">Acheter une crypto auprès d'OMNIA</option>
+                <option value="sell">Vendre une crypto à OMNIA</option>
+              </select>
+            </label>
+            <label>Cryptomonnaie
+              <select id="tradeAsset" required><option value="">Chargement des actifs…</option></select>
+            </label>
+            <label>Quantité
+              <input id="tradeQuantity" type="number" min="0" step="any" required inputmode="decimal" placeholder="Ex. 0,01">
+            </label>
+            <label id="tradeReceiveWalletField">Adresse de réception (pour un achat)
+              <select id="tradeReceiveWallet" required><option value="">Enregistrez d'abord une adresse de réception</option></select>
+            </label>
+            <div class="trade-quote-card member-form-wide">
+              <div><small>COURS INDICATIF UNITAIRE</small><strong id="tradeUnitQuote">—</strong></div>
+              <div><small>TOTAL INDICATIF</small><strong id="tradeTotalQuote">—</strong></div>
+            </div>
+            <div class="member-form-wide member-form-actions">
+              <button class="button button-primary" type="submit" id="submitTradeButton">Envoyer ma demande</button>
+              <span id="tradeFormMessage" class="form-feedback" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="member-safety-note">Une demande n'est pas un ordre exécuté. L'administrateur confirmera les conditions, les moyens de paiement et les instructions de transfert séparément.</div>
+        </section>
+
+        <section class="panel member-my-requests" aria-labelledby="myRequestsTitle">
+          <div class="account-section-heading">
+            <div><span class="panel-kicker">SUIVI PERSONNEL</span><h2 id="myRequestsTitle">Mes demandes d'opération</h2><p>Consultez l'état des demandes transmises à l'administrateur.</p></div>
+          </div>
+          <div id="myTradeRequests" class="request-list"><div class="table-empty">Aucune demande chargée.</div></div>
+        </section>
+      </section>
+
+      <section class="panel admin-console" id="adminConsole" hidden>
+        <div class="account-section-heading">
+          <div><span class="panel-kicker">PILOTAGE RÉSERVÉ À L'ADMINISTRATEUR</span><h2>Gestion des adhérents et des demandes</h2><p>Activez les adhésions et traitez les demandes des clients. Les changements de statut sont protégés par Supabase RLS.</p></div>
+          <button class="button button-outline button-small" type="button" id="refreshAdminConsole">Actualiser ↻</button>
+        </div>
+        <section class="admin-subsection">
+          <div class="admin-subheading"><h3>Adhérents OMNIA</h3><span id="adminMemberCount">Chargement…</span></div>
+          <div class="member-rates-table-wrap">
+            <table class="member-rates-table admin-data-table">
+              <thead><tr><th>Compte</th><th>Rôle</th><th>Adhésion</th><th>Action</th></tr></thead>
+              <tbody id="adminMembersRows"><tr><td colspan="4">Chargement des comptes…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="admin-subsection">
+          <div class="admin-subheading"><h3>Demandes d'achat et de vente</h3><span id="adminTradeCount">Chargement…</span></div>
+          <div id="adminTradeRequests" class="admin-request-list"><div class="table-empty">Chargement des demandes…</div></div>
+        </section>
+        <section class="custody-status-card">
+          <span class="panel-kicker">CONSERVATION D'ACTIFS NUMÉRIQUES</span>
+          <strong>Garde crypto réelle : non configurée</strong>
+          <p>OMNIA ne détient actuellement aucun portefeuille de garde, aucune clé privée et aucun solde client. L'activation nécessitera un dispositif de conservation sécurisé, une gouvernance des clés, des contrôles de conformité et une validation réglementaire préalable.</p>
+        </section>
+      </section>
+
       <section class="panel account-converter" aria-labelledby="converterTitle">
         <div class="account-section-heading">
           <div>
