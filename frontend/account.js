@@ -418,7 +418,7 @@ async function loadAdminConsole() {
   ]);
   if (membersResult.error || requestsResult.error || addressesResult.error) {
     $("adminMembersRows").innerHTML = '<tr><td colspan="4">Chargement impossible. Vérifiez les droits Administrateur.</td></tr>';
-    $("adminTradeRequests").innerHTML = '<div class="table-empty">Les données administrateur n'ont pas pu être chargées.</div>';
+    $("adminTradeRequests").innerHTML = '<div class="table-empty">Les données administrateur n\'ont pas pu être chargées.</div>';
     console.error("Admin console load failed:", membersResult.error || requestsResult.error || addressesResult.error);
     return;
   }
@@ -445,7 +445,7 @@ function renderAdminMembers() {
 function renderAdminTradeRequests(addresses) {
   $("adminTradeCount").textContent = state.adminTradeRequests.length + " demandes";
   if (!state.adminTradeRequests.length) {
-    $("adminTradeRequests").innerHTML = '<div class="table-empty">Aucune demande d'achat ou de vente pour le moment.</div>';
+    $("adminTradeRequests").innerHTML = '<div class="table-empty">Aucune demande d\'achat ou de vente pour le moment.</div>';
     return;
   }
   const memberById = new Map(state.adminMembers.map(row => [row.id, row]));
@@ -472,9 +472,9 @@ function renderAdminTradeRequests(addresses) {
       '<div class="admin-request-controls"><label>État de traitement<select data-request-status="' + escapeHtml(row.id) + '">' +
       statuses.map(status => '<option value="' + status + '"' + (row.status === status ? " selected" : "") + '>' +
         labels[status] + '</option>').join("") + '</select></label>' +
-      '<label>Note de l'administrateur<textarea data-request-note="' + escapeHtml(row.id) + '" maxlength="1000" rows="2" placeholder="Note visible dans le suivi du client…">' +
+      '<label>Note de l\'administrateur<textarea data-request-note="' + escapeHtml(row.id) + '" maxlength="1000" rows="2" placeholder="Note visible dans le suivi du client…">' +
       escapeHtml(row.admin_note || "") + '</textarea></label>' +
-      '<button class="button button-primary button-small" type="button" data-save-request="' + escapeHtml(row.id) + '">Enregistrer l'état</button></div>' +
+      '<button class="button button-primary button-small" type="button" data-save-request="' + escapeHtml(row.id) + '">Enregistrer l\'état</button></div>' +
       '<small class="request-date">Reçue le ' + new Date(row.created_at).toLocaleString("fr-FR") + '</small>' +
       '</article>';
   }).join("");
