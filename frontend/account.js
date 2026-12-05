@@ -201,7 +201,7 @@ function renderExternalPlatforms() {
   $("externalPlatformsCount").textContent = state.externalPlatforms.length +
     (state.externalPlatforms.length > 1 ? " plateformes" : " plateforme");
   if (!state.externalPlatforms.length) {
-    list.innerHTML = '<div class="table-empty">Aucune plateforme enregistrée. Ajoutez le lien HTTPS d'un service que vous utilisez.</div>';
+    list.innerHTML = "<div class='table-empty'>Aucune plateforme enregistrée. Ajoutez le lien HTTPS d'un service que vous utilisez.</div>";
     return;
   }
   list.innerHTML = state.externalPlatforms.map(row => {
