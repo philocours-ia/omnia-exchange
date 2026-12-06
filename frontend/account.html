@@ -204,6 +204,14 @@
             <label>Réseau blockchain
               <input id="walletNetwork" type="text" maxlength="80" required placeholder="Ex. BTC, Ethereum (ERC-20), TRON (TRC-20)">
             </label>
+            <label>Utilisation de l'adresse
+              <select id="walletPurpose" required>
+                <option value="both" selected>Dépôt et retrait</option>
+                <option value="receive">Réception / retrait — OMNIA m'envoie des cryptos</option>
+                <option value="source">Provenance / dépôt — j'envoie des cryptos à OMNIA</option>
+              </select>
+            </label>
+
             <label>Nom de repérage (facultatif)
               <input id="walletLabel" type="text" maxlength="80" placeholder="Ex. Mon portefeuille principal">
             </label>
@@ -265,8 +273,9 @@
             <label>Quantité
               <input id="tradeQuantity" type="number" min="0" step="any" required inputmode="decimal" placeholder="Ex. 0,01">
             </label>
-            <label id="tradeReceiveWalletField">Adresse de réception (pour un achat)
-              <select id="tradeReceiveWallet" required><option value="">Enregistrez d'abord une adresse de réception</option></select>
+            <label id="tradeReceiveWalletField">
+              <span id="tradeWalletFieldLabel">Adresse de réception (retrait OMNIA vers ma plateforme)</span>
+              <select id="tradeReceiveWallet" required><option value="">Enregistrez d'abord une adresse externe</option></select>
             </label>
             <div class="trade-quote-card member-form-wide">
               <div><small>COURS INDICATIF UNITAIRE</small><strong id="tradeUnitQuote">—</strong></div>
