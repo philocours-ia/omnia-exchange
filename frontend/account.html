@@ -117,25 +117,75 @@
           </div>
           <form id="memberWalletForm" class="member-form-grid">
             <label>Plateforme / portefeuille
-              <input id="walletPlatform" type="text" list="cryptoPlatformCatalog" maxlength="80" required placeholder="Choisissez ou saisissez une plateforme">
-              <datalist id="cryptoPlatformCatalog">
-                <option value="Litepick.io"><option value="Tronpick.io"><option value="Dogepick.io">
-                <option value="Bnbpick.io"><option value="Bchpick.io"><option value="Polpick.io">
-                <option value="Solpick.io"><option value="Tonpick.game"><option value="Suipick.io">
-                <option value="Binance"><option value="OKX"><option value="Bybit">
-                <option value="KuCoin"><option value="Kraken"><option value="Coinbase"><option value="Crypto.com">
-                <option value="Bitget"><option value="Gate.io"><option value="MEXC"><option value="HTX">
-                <option value="BitMart"><option value="BingX"><option value="WhiteBIT"><option value="Bitpanda">
-                <option value="LBank"><option value="CoinEx"><option value="Phemex"><option value="Gemini">
-                <option value="Trust Wallet"><option value="MetaMask"><option value="Exodus"><option value="Ledger Live">
-                <option value="Trezor Suite"><option value="Phantom"><option value="Rabby"><option value="Atomic Wallet">
-                <option value="Guarda"><option value="SafePal"><option value="Binance Web3 Wallet">
-                <option value="FaucetPay"><option value="FreeBitco.in"><option value="Cointiply"><option value="Faucet Crypto">
-                <option value="Fire Faucet"><option value="RollerCoin"><option value="CoinPayU"><option value="AdBTC">
-                <option value="Bitcoinker"><option value="CoinPayments"><option value="Payeer"><option value="NOWPayments">
-                <option value="MoonPay"><option value="Transak"><option value="Autre">
-              </datalist>
-              <small class="wallet-proof-help">Réseau de faucets associé à Litepick : Litepick.io, Tronpick.io, Dogepick.io, Bnbpick.io, Bchpick.io, Polpick.io, Solpick.io, Tonpick.game et Suipick.io. Vous pouvez aussi saisir toute autre plateforme.</small>
+              <select id="walletPlatform" required>
+                <option value="" selected disabled>Choisissez une plateforme</option>
+                <option value="AdBTC">AdBTC</option>
+                <option value="Atomic Wallet">Atomic Wallet</option>
+                <option value="BCHpick.io">BCHpick.io</option>
+                <option value="BingX">BingX</option>
+                <option value="Binance">Binance</option>
+                <option value="Binance Web3 Wallet">Binance Web3 Wallet</option>
+                <option value="Bitcoinker">Bitcoinker</option>
+                <option value="Bitget">Bitget</option>
+                <option value="BitMart">BitMart</option>
+                <option value="Bitpanda">Bitpanda</option>
+                <option value="BNBpick.io">BNBpick.io</option>
+                <option value="Bybit">Bybit</option>
+                <option value="Coinbase">Coinbase</option>
+                <option value="CoinEx">CoinEx</option>
+                <option value="CoinPayments">CoinPayments</option>
+                <option value="CoinPayU">CoinPayU</option>
+                <option value="Cointiply">Cointiply</option>
+                <option value="Crypto.com">Crypto.com</option>
+                <option value="Dogepick.io">Dogepick.io</option>
+                <option value="Exodus">Exodus</option>
+                <option value="Faucet Crypto">Faucet Crypto</option>
+                <option value="FaucetPay">FaucetPay</option>
+                <option value="Fire Faucet">Fire Faucet</option>
+                <option value="FreeARB.in">FreeARB.in</option>
+                <option value="FreeBCH.in">FreeBCH.in</option>
+                <option value="FreeBNB.in">FreeBNB.in</option>
+                <option value="FreeBtcco.in">FreeBtcco.in</option>
+                <option value="FreeETH.in">FreeETH.in</option>
+                <option value="FreeShib.in">FreeShib.in</option>
+                <option value="FreeSUI.in">FreeSUI.in</option>
+                <option value="FreeTonCoin.in">FreeTonCoin.in</option>
+                <option value="FreeTRON.in">FreeTRON.in</option>
+                <option value="FreeTrump.in">FreeTrump.in</option>
+                <option value="FreeXRP.in">FreeXRP.in</option>
+                <option value="Gate.io">Gate.io</option>
+                <option value="Gemini">Gemini</option>
+                <option value="Guarda">Guarda</option>
+                <option value="HTX">HTX</option>
+                <option value="Kraken">Kraken</option>
+                <option value="KuCoin">KuCoin</option>
+                <option value="LBank">LBank</option>
+                <option value="Ledger Live">Ledger Live</option>
+                <option value="Litepick.io">Litepick.io</option>
+                <option value="MetaMask">MetaMask</option>
+                <option value="MEXC">MEXC</option>
+                <option value="MoonPay">MoonPay</option>
+                <option value="NOWPayments">NOWPayments</option>
+                <option value="OKX">OKX</option>
+                <option value="Payeer">Payeer</option>
+                <option value="Phantom">Phantom</option>
+                <option value="Phemex">Phemex</option>
+                <option value="Polpick.io">Polpick.io</option>
+                <option value="Rabby">Rabby</option>
+                <option value="RollerCoin">RollerCoin</option>
+                <option value="SafePal">SafePal</option>
+                <option value="Solpick.io">Solpick.io</option>
+                <option value="Suipick.io">Suipick.io</option>
+                <option value="Tonpick.game">Tonpick.game</option>
+                <option value="Transak">Transak</option>
+                <option value="Tronpick.io">Tronpick.io</option>
+                <option value="Trust Wallet">Trust Wallet</option>
+                <option value="Trezor Suite">Trezor Suite</option>
+                <option value="UsdPick.io">UsdPick.io</option>
+                <option value="WhiteBIT">WhiteBIT</option>
+                <option value="__other__">Autre plateforme…</option>
+              </select>
+              <input id="walletPlatformCustom" type="text" maxlength="80" autocomplete="off" placeholder="Saisissez le nom de la plateforme" hidden>
             </label>
             <label>Cryptomonnaie
               <select id="walletAsset" required><option value="">Chargement des actifs…</option></select>
