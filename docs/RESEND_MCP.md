@@ -8,11 +8,11 @@ The remote server is operated by Resend at:
 
 OMNIA does not need to deploy or self-host the MCP server. This change deploys only a protected diagnostic client in the OMNIA Exchange FastAPI backend.
 
-For an interactive MCP client that can open a browser, Resend supports OAuth. For a server-to-server/headless client, Resend documents a Resend API key passed as a Bearer token. See the official [Resend MCP repository](https://github.com/resend/resend-mcp).
+For an interactive MCP client that can open a browser, Resend supports OAuth and requires no API key in the configuration. For a server-to-server/headless client, Resend documents a Resend API key passed as a Bearer token. See the official [Resend MCP repository](https://github.com/resend/resend-mcp).
 
 ## Client configuration
 
-The official remote configuration uses the `url` property:
+The official remote configuration uses `url` (not `httpUrl`):
 
 ```json
 {
@@ -71,11 +71,7 @@ Required header:
 X-Omnia-Internal-Key: <OMNIA_INTERNAL_API_KEY>
 ```
 
-The backend uses `RESEND_MCP_API_KEY` to perform the MCP Streamable HTTP sequence:
-
-1. `initialize`
-2. `notifications/initialized`
-3. `tools/list`
+The backend uses `RESEND_MCP_API_KEY` to issue a stateless MCP Streamable HTTP `tools/list` request using protocol version `2026-07-28`. Resend announced support for this stateless protocol and backward compatibility with older clients.
 
 The response reports the negotiated protocol, server identity, and available tool names. It does **not** call any Resend tool, send an email, read mailbox content, change domains, or modify account settings.
 
@@ -83,6 +79,6 @@ The probe is restricted to server-to-server callers by `OMNIA_INTERNAL_API_KEY`.
 
 ## What a successful test proves
 
-A successful probe proves that the Preview deployment can authenticate to Resend's hosted MCP server, initialize an MCP session, and retrieve its tool catalogue. It does not prove email deliverability or domain verification, and it does not yet connect Resend tools to OMNIA Guide.
+A successful probe proves that the Preview deployment can authenticate to Resend's hosted MCP server and retrieve its tool catalogue. It does not prove email deliverability or domain verification, and it does not yet connect Resend tools to OMNIA Guide.
 
 OMNIA's existing PDF invoice sender remains a separate integration that calls the Resend Emails REST API. A completed financial transaction and a real settlement ledger are still required before invoice sending can be triggered by a business workflow.
