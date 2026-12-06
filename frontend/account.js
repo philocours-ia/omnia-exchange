@@ -335,15 +335,17 @@ function renderTradeWalletOptions() {
   const side = $("tradeSide").value;
   const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
     (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
-  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+  select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
     escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   const field = $("tradeReceiveWalletField");
   const isBuy = $("tradeSide").value === "buy";
-  field.hidden = !isBuy;
-  select.required = isBuy;
-  if (!isBuy) select.value = "";
+  $("tradeWalletFieldLabel").firstChild.textContent = isBuy
+    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
+    : "Adresse de provenance (dépôt depuis ma plateforme)";
+  field.hidden = false;
+  select.required = true;
   updateTradeEstimate();
 }
 async function signWalletProofs(rows) {
@@ -417,13 +419,16 @@ function renderTradeWalletOptionsIfAvailable() {
   if (!select) return;
   const current = select.value;
   const symbol = $("tradeAsset").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
-  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+  const side = $("tradeSide").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
+    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
+  select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
     escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   if (options.some(row => row.id === current)) select.value = current;
-  const isBuy = $("tradeSide").value === "buy";
+  else select.value = "";
+  const isBuy = side === "buy";
   $("tradeWalletFieldLabel").firstChild.textContent = isBuy
     ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
     : "Adresse de provenance (dépôt depuis ma plateforme)";
@@ -480,6 +485,10 @@ async function handleWalletDelete(id) {
   if (error) {
     setFeedback("walletFormMessage", "Suppression impossible. Cette adresse est peut-être liée à une demande d'opération.", "error");
     return;
+  }
+  if (row.screenshot_path) {
+    const { error: storageError } = await supabase.storage.from(WALLET_PROOF_BUCKET).remove([row.screenshot_path]);
+    if (storageError) console.warn("Wallet proof cleanup failed:", storageError.message);
   }
   await loadWalletAddresses();
 }
