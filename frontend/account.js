@@ -4,6 +4,8 @@ const SUPABASE_URL = "https://keevfhaznngvvqvxflim.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gDh_BBbUGtwXMRqqMyRX8w_mDcpr6fC";
 const WALLET_PROOF_BUCKET = "member-wallet-proofs";
 const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024;
+const GENERIC_WALLET_ASSET_SYMBOL = "GENERIC";
+const GENERIC_WALLET_NETWORK = "MULTI";
 const PLATFORM_ICON_DOMAINS = Object.freeze({
   "AdBTC": "adbtc.top",
   "Atomic Wallet": "atomicwallet.io",
@@ -83,7 +85,6 @@ const state = {
   profile: null,
   user: null,
   walletAddresses: [],
-  externalPlatforms: [],
   myTradeRequests: [],
   adminMembers: [],
   adminTradeRequests: []
@@ -250,7 +251,6 @@ async function fetchRates() {
     renderAssetOptions();
     renderMemberRates();
     calculateConversion();
-    renderWalletAssetOptions();
     renderTradeAssetOptions();
     updateTradeEstimate();
     const updated = payload.updated_at ? new Date(payload.updated_at).toLocaleTimeString("fr-FR") : "maintenant";
@@ -353,89 +353,6 @@ function calculateConversion() {
 }
 
 
-function safeHttpsUrl(value) {
-  let parsed;
-  try { parsed = new URL(String(value || "").trim()); } catch (_) {
-    throw new Error("Saisissez une adresse web complète, par exemple https://litepick.io.");
-  }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
-    throw new Error("Seules les adresses HTTPS sans identifiants intégrés sont acceptées.");
-  }
-  return parsed.toString();
-}
-function renderExternalPlatforms() {
-  const list = $("externalPlatformsList");
-  if (!list) return;
-  $("externalPlatformsCount").textContent = state.externalPlatforms.length +
-    (state.externalPlatforms.length > 1 ? " plateformes" : " plateforme");
-  if (!state.externalPlatforms.length) {
-    list.innerHTML = "<div class='table-empty'>Aucune plateforme enregistrée. Ajoutez le lien HTTPS d'un service que vous utilisez.</div>";
-    return;
-  }
-  list.innerHTML = state.externalPlatforms.map(row => {
-    let host = "";
-    try { host = new URL(row.platform_url).hostname; } catch (_) {}
-    return '<article class="external-platform-card">' +
-      '<div class="external-platform-main"><div class="external-platform-identity">' +
-      platformIconMarkup(row.platform_name, host) +
-      '<div><strong>' + escapeHtml(row.platform_name) + '</strong>' +
-      '<small>' + escapeHtml(row.label || host) + '</small></div></div>' +
-      '<a class="button button-outline button-small" href="' + escapeHtml(row.platform_url) +
-      '" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a></div>' +
-      '<code>' + escapeHtml(row.platform_url) + '</code>' +
-      '<button type="button" class="text-action danger" data-delete-external-platform="' + escapeHtml(row.id) + '">Supprimer</button>' +
-    '</article>';
-  }).join("");
-}
-async function loadExternalPlatforms() {
-  const { data, error } = await supabase.from("member_external_platforms")
-    .select("id,platform_name,platform_url,label,created_at")
-    .order("created_at", { ascending: false }).limit(100);
-  if (error) {
-    $("externalPlatformsList").innerHTML = '<div class="table-empty error">Impossible de charger vos plateformes. Réessayez.</div>';
-    console.error("External platform load failed:", error);
-    return;
-  }
-  state.externalPlatforms = data || [];
-  renderExternalPlatforms();
-}
-async function handleExternalPlatformSubmit(event) {
-  event.preventDefault();
-  const button = $("saveExternalPlatformButton");
-  button.disabled = true;
-  setFeedback("externalPlatformFormMessage", "Enregistrement du lien…");
-  try {
-    const platformName = $("externalPlatformName").value.trim();
-    const platformUrl = safeHttpsUrl($("externalPlatformUrl").value);
-    const label = $("externalPlatformLabel").value.trim() || null;
-    if (!platformName) throw new Error("Indiquez le nom de la plateforme.");
-    const { error } = await supabase.from("member_external_platforms").insert({
-      user_id: state.user.id,
-      platform_name: platformName,
-      platform_url: platformUrl,
-      label
-    });
-    if (error) throw error;
-    $("externalPlatformForm").reset();
-    setFeedback("externalPlatformFormMessage", "Plateforme ajoutée à votre carnet.", "success");
-    await loadExternalPlatforms();
-  } catch (error) {
-    setFeedback("externalPlatformFormMessage", error.message || "Le lien n'a pas pu être enregistré.", "error");
-  } finally {
-    button.disabled = false;
-  }
-}
-async function handleExternalPlatformDelete(id) {
-  const row = state.externalPlatforms.find(item => item.id === id);
-  if (!row) return;
-  const { error } = await supabase.from("member_external_platforms").delete().eq("id", id);
-  if (error) {
-    setFeedback("externalPlatformFormMessage", "Suppression impossible. Réessayez.", "error");
-    console.error("External platform delete failed:", error);
-    return;
-  }
-  await loadExternalPlatforms();
-}
 function setFeedback(id, message, kind = "") {
   const node = $(id);
   if (!node) return;
@@ -450,17 +367,6 @@ function updateMembershipGate(status) {
   pill.classList.toggle("suspended", status === "suspended");
   $("membershipGate").hidden = isActive;
   $("memberTradeForm").hidden = !isActive;
-}
-function renderWalletAssetOptions() {
-  const select = $("walletAsset");
-  if (!select) return;
-  const old = select.value;
-  select.innerHTML = state.rates.map(row =>
-    '<option value="' + escapeHtml(row.symbol) + '">' + escapeHtml(row.symbol + " — " + row.name) + "</option>"
-  ).join("");
-  if (state.rates.some(row => row.symbol === old)) select.value = old;
-  else if (state.rates.some(row => row.symbol === "USDT")) select.value = "USDT";
-  else if (state.rates.length) select.value = state.rates[0].symbol;
 }
 function renderTradeAssetOptions() {
   const select = $("tradeAsset");
@@ -485,8 +391,7 @@ function renderWalletAddresses() {
       '<article class="wallet-address-card">' +
         '<div class="wallet-address-heading"><div class="wallet-address-identity">' + platformIconMarkup(row.platform) +
         '<div><strong>' + escapeHtml(row.platform) + '</strong>' +
-        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + ' · ' +
-        escapeHtml(row.purpose === "source" ? "Provenance / dépôt" : row.purpose === "receive" ? "Réception / retrait" : "Dépôt et retrait") + '</span></div></div>' +
+        '<span>' + escapeHtml(row.purpose === "source" ? "Provenance / dépôt" : row.purpose === "receive" ? "Réception / retrait" : "Dépôt et retrait") + '</span></div></div>' +
         '<button type="button" class="text-action danger" data-delete-wallet="' + escapeHtml(row.id) + '">Supprimer</button></div>' +
         (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
         '<code>' + escapeHtml(row.address) + '</code>' +
@@ -500,13 +405,14 @@ function renderWalletAddresses() {
 function renderTradeWalletOptions() {
   const select = $("tradeReceiveWallet");
   if (!select) return;
-  const symbol = $("tradeAsset").value;
   const side = $("tradeSide").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
-    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
+  const expectedPurpose = side === "buy" ? "receive" : "source";
+  const options = state.walletAddresses.filter(row =>
+    row.purpose === "both" || row.purpose === expectedPurpose
+  );
   select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
-    escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
+    escapeHtml(row.platform + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   const field = $("tradeReceiveWalletField");
   const isBuy = $("tradeSide").value === "buy";
@@ -531,7 +437,7 @@ async function signWalletProofs(rows) {
 }
 async function loadWalletAddresses() {
   const { data, error } = await supabase.from("member_wallet_addresses")
-    .select("id,platform,asset_symbol,network,address,memo_tag,label,purpose,screenshot_path,created_at")
+    .select("id,platform,address,memo_tag,label,purpose,screenshot_path,created_at")
     .order("created_at", { ascending: false });
   if (error) {
     $("walletAddressList").innerHTML = '<div class="table-empty error">Impossible de charger vos adresses. Réessayez.</div>';
@@ -587,13 +493,14 @@ function renderTradeWalletOptionsIfAvailable() {
   const select = $("tradeReceiveWallet");
   if (!select) return;
   const current = select.value;
-  const symbol = $("tradeAsset").value;
   const side = $("tradeSide").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
-    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
+  const expectedPurpose = side === "buy" ? "receive" : "source";
+  const options = state.walletAddresses.filter(row =>
+    row.purpose === "both" || row.purpose === expectedPurpose
+  );
   select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
-    escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
+    escapeHtml(row.platform + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   if (options.some(row => row.id === current)) select.value = current;
   else select.value = "";
@@ -628,8 +535,8 @@ async function handleWalletSubmit(event) {
     const row = {
       user_id: state.user.id,
       platform: platformName,
-      asset_symbol: $("walletAsset").value,
-      network: $("walletNetwork").value.trim(),
+      asset_symbol: GENERIC_WALLET_ASSET_SYMBOL,
+      network: GENERIC_WALLET_NETWORK,
       purpose: $("walletPurpose").value,
       label: $("walletLabel").value.trim() || null,
       address: $("walletAddress").value.trim(),
@@ -641,7 +548,6 @@ async function handleWalletSubmit(event) {
     uploadedPath = null;
     $("memberWalletForm").reset();
     toggleCustomWalletPlatform();
-    renderWalletAssetOptions();
     setFeedback("walletFormMessage", "Adresse et capture de provenance enregistrées dans votre espace privé.", "success");
     await loadWalletAddresses();
   } catch (error) {
@@ -687,10 +593,10 @@ async function handleTradeSubmit(event) {
     }
     const selectedWalletId = $("tradeReceiveWallet").value;
     if (!selectedWalletId) throw new Error("Choisissez une adresse externe enregistrée pour cette opération.");
-    const selectedWallet = state.walletAddresses.find(row => row.id === selectedWalletId && row.asset_symbol === symbol);
+    const selectedWallet = state.walletAddresses.find(row => row.id === selectedWalletId);
     const expectedPurpose = side === "buy" ? "receive" : "source";
     if (!selectedWallet || (selectedWallet.purpose !== "both" && selectedWallet.purpose !== expectedPurpose)) {
-      throw new Error("L'adresse choisie ne correspond pas à l'actif ou à l'utilisation demandée.");
+      throw new Error("L'adresse choisie ne correspond pas à l'utilisation demandée.");
     }
     const destinationId = side === "buy" ? selectedWalletId : null;
     const sourceId = side === "sell" ? selectedWalletId : null;
@@ -721,7 +627,7 @@ async function loadAdminConsole() {
   const [membersResult, requestsResult, addressesResult] = await Promise.all([
     supabase.from("profiles").select("id,email,display_name,role,membership_status,created_at").order("created_at", { ascending: false }).limit(200),
     supabase.from("member_trade_requests").select("*").order("created_at", { ascending: false }).limit(200),
-    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label,screenshot_path")
+    supabase.from("member_wallet_addresses").select("id,user_id,platform,address,memo_tag,label,screenshot_path")
   ]);
   if (membersResult.error || requestsResult.error || addressesResult.error) {
     $("adminMembersRows").innerHTML = '<tr><td colspan="4">Chargement impossible. Vérifiez les droits Administrateur.</td></tr>';
@@ -776,7 +682,7 @@ function renderAdminTradeRequests(addresses) {
       (address ? '<div class="admin-wallet-destination"><div class="admin-wallet-platform">' +
         platformIconMarkup(address.platform) + '<small>' +
         (row.side === "buy" ? "Adresse de réception client" : "Plateforme de provenance du client") + ' · ' +
-        escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small></div><code>' +
+        escapeHtml(address.platform) + '</small></div><code>' +
         escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code>' +
         (address.screenshot_url ? '<a class="admin-proof-link" href="' + escapeHtml(address.screenshot_url) + '" target="_blank" rel="noopener noreferrer">Consulter la capture de provenance ↗</a>' : '') +
         '</div>' :
@@ -851,7 +757,6 @@ function showDashboard(profile, user) {
   $("memberEmail").textContent = user.email || profile.email || "";
   updateMembershipGate(profile.membership_status || "inactive");
   if (role === "client") {
-    loadExternalPlatforms();
     loadWalletAddresses();
     loadMyTradeRequests();
   } else {
@@ -933,19 +838,6 @@ $("swapConversionAssets").addEventListener("click", () => {
   calculateConversion();
 });
 
-$("externalPlatformForm").addEventListener("submit", handleExternalPlatformSubmit);
-$("externalPlatformsList").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-delete-external-platform]");
-  if (button) handleExternalPlatformDelete(button.dataset.deleteExternalPlatform);
-});
-function toggleCustomWalletPlatform() {
-  const isOther = $("walletPlatform").value === "__other__";
-  $("walletPlatformCustom").hidden = !isOther;
-  $("walletPlatformCustom").required = isOther;
-  if (!isOther) $("walletPlatformCustom").value = "";
-}
-initializeWalletPlatformPicker();
-$("walletPlatform").addEventListener("change", toggleCustomWalletPlatform);
 $("memberWalletForm").addEventListener("submit", handleWalletSubmit);
 $("walletAddressList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-wallet]");
