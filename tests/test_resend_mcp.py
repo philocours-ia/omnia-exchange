@@ -45,33 +45,14 @@ class _FakeAsyncClient:
         type(self).calls.append({"url": url, **kwargs})
         headers = kwargs.get("headers", {})
         if type(self).reject_auth and headers.get("Authorization") == "Bearer resend-test-secret":
-            return _FakeResponse(status_code=401, headers={"content-type": "application/json"})
+            return _FakeResponse(status_code=401)
 
         request = kwargs.get("json", {})
-        method = request.get("method")
-        if method == "initialize":
+        if request.get("method") == "tools/list":
             return _FakeResponse(
                 {
                     "jsonrpc": "2.0",
                     "id": 1,
-                    "result": {
-                        "protocolVersion": "2025-03-26",
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "resend-mcp", "version": "test"},
-                    },
-                },
-                headers={
-                    "content-type": "application/json",
-                    "Mcp-Session-Id": "test-session",
-                },
-            )
-        if method == "notifications/initialized":
-            return _FakeResponse(status_code=202, headers={"content-type": "application/json"})
-        if method == "tools/list":
-            return _FakeResponse(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 2,
                     "result": {
                         "tools": [
                             {"name": "send-email", "description": "Send an email."},
@@ -109,6 +90,7 @@ class ResendMcpProbeTests(unittest.TestCase):
         body = response.json()
         self.assertTrue(body["credential_configured"])
         self.assertEqual(body["transport"], "MCP Streamable HTTP")
+        self.assertEqual(body["protocol_version"], "2026-07-28")
         self.assertNotIn("resend-test-secret", response.text)
 
     def test_probe_requires_internal_authentication(self) -> None:
@@ -116,7 +98,7 @@ class ResendMcpProbeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(_FakeAsyncClient.calls, [])
 
-    def test_probe_initializes_session_and_only_lists_tools(self) -> None:
+    def test_probe_uses_stateless_tools_list_only(self) -> None:
         response = self.client.post(
             "/api/notifications/resend-mcp/probe",
             headers={"X-Omnia-Internal-Key": "omnia-internal-test"},
@@ -125,18 +107,15 @@ class ResendMcpProbeTests(unittest.TestCase):
         body = response.json()
         self.assertTrue(body["connected"])
         self.assertTrue(body["authenticated"])
-        self.assertEqual(body["server"]["name"], "resend-mcp")
         self.assertEqual(body["tool_names"], ["list-emails", "send-email"])
+        self.assertEqual(body["protocol_version"], "2026-07-28")
         self.assertFalse(body["actions_executed"])
-        self.assertEqual(
-            [call["json"]["method"] for call in _FakeAsyncClient.calls],
-            ["initialize", "notifications/initialized", "tools/list"],
-        )
-        for call in _FakeAsyncClient.calls:
-            self.assertEqual(
-                call["headers"]["Authorization"],
-                "Bearer resend-test-secret",
-            )
+        self.assertEqual(len(_FakeAsyncClient.calls), 1)
+        call = _FakeAsyncClient.calls[0]
+        self.assertEqual(call["url"], "https://mcp.resend.com/mcp")
+        self.assertEqual(call["json"]["method"], "tools/list")
+        self.assertEqual(call["headers"]["MCP-Protocol-Version"], "2026-07-28")
+        self.assertEqual(call["headers"]["Authorization"], "Bearer resend-test-secret")
 
     def test_probe_requires_a_dedicated_mcp_api_key(self) -> None:
         with patch.dict(os.environ, {"RESEND_MCP_API_KEY": ""}):
@@ -154,7 +133,7 @@ class ResendMcpProbeTests(unittest.TestCase):
             headers={"X-Omnia-Internal-Key": "omnia-internal-test"},
         )
         self.assertEqual(response.status_code, 502)
-        self.assertIn("RESEND_MCP_PROBE_FAILED", response.text)
+        self.assertIn("RESEND_MCP_AUTH_FAILED", response.text)
         self.assertNotIn("resend-test-secret", response.text)
 
 
