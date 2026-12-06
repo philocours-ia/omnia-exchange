@@ -1,7 +1,7 @@
 """Server-side connectivity probe for Resend's hosted remote MCP server.
 
-This module only performs the MCP initialize + tools/list handshake. It never
-executes a Resend tool, sends an email, reads account data, or changes settings.
+Uses MCP's 2026-07-28 stateless protocol to authenticate and list tools only.
+It never invokes a Resend tool, sends an email, reads account data, or changes settings.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fastapi import APIRouter, Header, HTTPException
 router = APIRouter(prefix="/api/notifications/resend-mcp", tags=["resend-mcp"])
 
 RESEND_MCP_ENDPOINT = "https://mcp.resend.com/mcp"
-MCP_PROTOCOL_VERSION = "2025-03-26"
+MCP_PROTOCOL_VERSION = "2026-07-28"
 MCP_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 
 
@@ -61,58 +61,6 @@ def _parse_rpc_payload(response: httpx.Response) -> dict[str, Any]:
     return payload
 
 
-async def _post_rpc(
-    client: httpx.AsyncClient,
-    *,
-    api_key: str,
-    payload: dict[str, Any],
-    session_id: str | None = None,
-    protocol_version: str | None = None,
-    expect_response: bool = True,
-) -> tuple[dict[str, Any] | None, str | None]:
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Accept": "application/json, text/event-stream",
-        "Content-Type": "application/json",
-    }
-    if session_id:
-        headers["Mcp-Session-Id"] = session_id
-    if protocol_version:
-        headers["MCP-Protocol-Version"] = protocol_version
-
-    try:
-        response = await client.post(RESEND_MCP_ENDPOINT, headers=headers, json=payload)
-    except httpx.TimeoutException:
-        raise ResendMcpProbeError("Délai dépassé lors de la connexion à Resend MCP.") from None
-    except httpx.HTTPError:
-        raise ResendMcpProbeError("Connexion réseau à Resend MCP impossible.") from None
-
-    if response.status_code in {401, 403}:
-        raise ResendMcpProbeError(
-            "Resend MCP a refusé l'authentification. Vérifiez la clé API dédiée."
-        )
-    if response.status_code >= 400:
-        raise ResendMcpProbeError(
-            f"Resend MCP a refusé la requête (HTTP {response.status_code})."
-        )
-
-    new_session_id = response.headers.get("Mcp-Session-Id") or session_id
-    if not expect_response:
-        return None, new_session_id
-
-    rpc = _parse_rpc_payload(response)
-    if rpc.get("error"):
-        error = rpc.get("error")
-        code = error.get("code") if isinstance(error, dict) else None
-        raise ResendMcpProbeError(
-            f"Resend MCP a retourné une erreur JSON-RPC ({code or 'inconnue'})."
-        )
-    result = rpc.get("result")
-    if not isinstance(result, dict):
-        raise ResendMcpProbeError("Resend MCP n'a pas retourné de résultat JSON-RPC.")
-    return result, new_session_id
-
-
 @router.get("/status")
 async def resend_mcp_status() -> dict[str, Any]:
     """Expose safe readiness metadata; it does not claim an authenticated connection."""
@@ -121,14 +69,15 @@ async def resend_mcp_status() -> dict[str, Any]:
         "provider": "Resend",
         "endpoint": RESEND_MCP_ENDPOINT,
         "transport": "MCP Streamable HTTP",
-        "authentication": "Bearer API key (server-to-server)",
+        "protocol_version": MCP_PROTOCOL_VERSION,
+        "authentication": "OAuth for interactive clients; Bearer API key for headless server calls",
         "credential_configured": configured,
         "connection_tested": False,
         "readiness": "ready_to_probe" if configured else "awaiting_preview_secret",
         "probe_endpoint": "POST /api/notifications/resend-mcp/probe",
         "notice": (
-            "Le statut de configuration ne prouve pas la connexion. Utilisez la sonde protégée "
-            "pour effectuer l'initialisation MCP et lister les outils sans les exécuter."
+            "La sonde serveur nécessite une clé API Resend dédiée. Les clients MCP interactifs "
+            "peuvent se connecter séparément par OAuth."
         ),
     }
 
@@ -146,54 +95,75 @@ async def probe_resend_mcp(
             detail="Définissez RESEND_MCP_API_KEY comme variable Sensitive dans Vercel Preview.",
         )
 
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+    }
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {},
+    }
+
     try:
         async with httpx.AsyncClient(timeout=MCP_TIMEOUT, follow_redirects=False) as client:
-            initialized, session_id = await _post_rpc(
-                client,
-                api_key=api_key,
-                payload={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": MCP_PROTOCOL_VERSION,
-                        "capabilities": {},
-                        "clientInfo": {
-                            "name": "omnia-exchange-resend-mcp-probe",
-                            "version": "1.0.0",
-                        },
-                    },
-                },
+            response = await client.post(
+                RESEND_MCP_ENDPOINT,
+                headers=headers,
+                json=payload,
             )
-            assert initialized is not None
-            negotiated_version = str(
-                initialized.get("protocolVersion") or MCP_PROTOCOL_VERSION
-            )
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail={"code": "RESEND_MCP_TIMEOUT", "message": "Délai dépassé lors de la connexion à Resend MCP."},
+        ) from None
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "RESEND_MCP_NETWORK_ERROR", "message": "Connexion réseau à Resend MCP impossible."},
+        ) from None
 
-            await _post_rpc(
-                client,
-                api_key=api_key,
-                session_id=session_id,
-                protocol_version=negotiated_version,
-                payload={"jsonrpc": "2.0", "method": "notifications/initialized"},
-                expect_response=False,
-            )
+    if response.status_code in {401, 403}:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "RESEND_MCP_AUTH_FAILED",
+                "message": "Resend MCP a refusé l'authentification. Vérifiez la clé API dédiée.",
+            },
+        )
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "RESEND_MCP_HTTP_ERROR",
+                "message": f"Resend MCP a refusé la requête (HTTP {response.status_code}).",
+            },
+        )
 
-            listing, _session_id = await _post_rpc(
-                client,
-                api_key=api_key,
-                session_id=session_id,
-                protocol_version=negotiated_version,
-                payload={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-            )
+    try:
+        rpc = _parse_rpc_payload(response)
     except ResendMcpProbeError as exc:
         raise HTTPException(
             status_code=502,
-            detail={"code": "RESEND_MCP_PROBE_FAILED", "message": str(exc)},
+            detail={"code": "RESEND_MCP_INVALID_RESPONSE", "message": str(exc)},
         ) from None
 
-    assert listing is not None
-    raw_tools = listing.get("tools", [])
+    if rpc.get("error"):
+        error = rpc.get("error")
+        code = error.get("code") if isinstance(error, dict) else None
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "RESEND_MCP_RPC_ERROR",
+                "message": f"Resend MCP a retourné une erreur JSON-RPC ({code or 'inconnue'}).",
+            },
+        )
+
+    result = rpc.get("result")
+    raw_tools = result.get("tools", []) if isinstance(result, dict) else None
     if not isinstance(raw_tools, list):
         raise HTTPException(
             status_code=502,
@@ -208,9 +178,6 @@ async def probe_resend_mcp(
         for item in raw_tools
         if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip()
     })
-    server_info = initialized.get("serverInfo", {})
-    if not isinstance(server_info, dict):
-        server_info = {}
 
     return {
         "connected": True,
@@ -218,11 +185,7 @@ async def probe_resend_mcp(
         "provider": "Resend",
         "endpoint": RESEND_MCP_ENDPOINT,
         "transport": "MCP Streamable HTTP",
-        "protocol_version": negotiated_version,
-        "server": {
-            "name": server_info.get("name"),
-            "version": server_info.get("version"),
-        },
+        "protocol_version": MCP_PROTOCOL_VERSION,
         "tools_listed": True,
         "tool_count": len(tool_names),
         "tool_names": tool_names[:200],
