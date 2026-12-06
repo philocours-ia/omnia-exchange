@@ -1,0 +1,8 @@
+{
+  "name": "OMNIA EXCHANGE",
+  "description": "Portail public de consultation des marchés numériques pensé pour Madagascar, avec cours en Ariary (MGA), données Binance Spot et guide OMNIA.",
+  "requestFramePermissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

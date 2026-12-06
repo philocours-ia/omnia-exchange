@@ -1,21 +1,6 @@
-"""Versioned, static knowledge for the OMNIA visitor guide.
+export const KNOWLEDGE_VERSION = "2026-12-05-omnia-account-rates-live";
 
-The text is injected into every guide request, so it must stay short and
-factual. It is deliberately kept in code: Vercel functions have no durable
-filesystem and reading/parsing the whole README at runtime would add latency.
-
-Sources of truth:
-- README.md (scope, data sources, assistant, security)
-- backend/platform.py (current OMNIA platform profile)
-- frontend/index.html (public sections and wording)
-
-Update KNOWLEDGE_VERSION whenever the facts below change.
-"""
-from __future__ import annotations
-
-KNOWLEDGE_VERSION = "2026-12-05-omnia-account-rates-live"
-
-GUIDE_KNOWLEDGE = """
+export const GUIDE_KNOWLEDGE = `
 FAITS DE RÉFÉRENCE — OMNIA EXCHANGE
 
 Identité et objectif
@@ -83,4 +68,4 @@ Limites et sécurité
   de clé, mot de passe, phrase de récupération ou donnée personnelle.
 - OMNIA peut expliquer des facteurs de marché de façon générale et pédagogique, mais ne fournit pas de conseil financier personnalisé ni de recommandation d'achat ou de vente. L'assistant doit préciser qu'il n'est pas conseiller financier.
 - Ne jamais demander un numéro Mvola, un nom de titulaire ou une preuve de paiement dans la conversation. Aucun paiement Mvola ne doit être demandé ou confirmé : le parcours transactionnel n'est pas activé.
-""".strip()
+`.trim();
