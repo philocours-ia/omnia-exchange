@@ -105,7 +105,7 @@ function platformDomainFor(name, fallback = "") {
   if (!candidate) return "";
   try {
     const url = new URL(candidate.includes("://") ? candidate : "https://" + candidate);
-    return url.hostname.replace(/^www\\./i, "");
+    return url.hostname.replace(/^www\./i, "");
   } catch (_) {
     return "";
   }
@@ -113,7 +113,7 @@ function platformDomainFor(name, fallback = "") {
 function platformIconMarkup(name, fallback = "") {
   const label = String(name || "").trim();
   const domain = platformDomainFor(label, fallback);
-  const initials = label.split(/[\\s.-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "OM";
+  const initials = label.split(/[\s.-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "OM";
   const image = domain
     ? '<img src="https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&amp;sz=64" alt="" loading="lazy" referrerpolicy="no-referrer">'
     : "";
