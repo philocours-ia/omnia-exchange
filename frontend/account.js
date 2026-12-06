@@ -2,6 +2,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = "https://keevfhaznngvvqvxflim.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gDh_BBbUGtwXMRqqMyRX8w_mDcpr6fC";
+const WALLET_PROOF_BUCKET = "member-wallet-proofs";
+const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024;
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const $ = (id) => document.getElementById(id);
@@ -319,6 +321,7 @@ function renderWalletAddresses() {
         (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
         '<code>' + escapeHtml(row.address) + '</code>' +
         (row.memo_tag ? '<small class="wallet-memo">Mémo / Tag : ' + escapeHtml(row.memo_tag) + '</small>' : '') +
+        (row.screenshot_url ? '<a class="wallet-proof-link" href="' + escapeHtml(row.screenshot_url) + '" target="_blank" rel="noopener noreferrer"><img class="wallet-proof-thumb" src="' + escapeHtml(row.screenshot_url) + '" alt="Capture de provenance ' + escapeHtml(row.platform) + '" loading="lazy"><span>Voir la capture de provenance ↗</span></a>' : '<small class="wallet-proof-missing">Capture de provenance non disponible</small>') +
       '</article>'
     ).join("");
   }
@@ -340,16 +343,28 @@ function renderTradeWalletOptions() {
   if (!isBuy) select.value = "";
   updateTradeEstimate();
 }
+async function signWalletProofs(rows) {
+  return Promise.all((rows || []).map(async (row) => {
+    if (!row.screenshot_path) return { ...row, screenshot_url: null };
+    const { data, error } = await supabase.storage.from(WALLET_PROOF_BUCKET)
+      .createSignedUrl(row.screenshot_path, 3600);
+    if (error) {
+      console.warn("Wallet proof preview unavailable:", error.message);
+      return { ...row, screenshot_url: null };
+    }
+    return { ...row, screenshot_url: data?.signedUrl || null };
+  }));
+}
 async function loadWalletAddresses() {
   const { data, error } = await supabase.from("member_wallet_addresses")
-    .select("id,platform,asset_symbol,network,address,memo_tag,label,created_at")
+    .select("id,platform,asset_symbol,network,address,memo_tag,label,screenshot_path,created_at")
     .order("created_at", { ascending: false });
   if (error) {
     $("walletAddressList").innerHTML = '<div class="table-empty error">Impossible de charger vos adresses. Réessayez.</div>';
     console.error("Wallet address load failed:", error);
     return;
   }
-  state.walletAddresses = data || [];
+  state.walletAddresses = await signWalletProofs(data || []);
   renderWalletAddresses();
 }
 async function loadMyTradeRequests() {
@@ -414,8 +429,18 @@ async function handleWalletSubmit(event) {
   event.preventDefault();
   const button = $("saveWalletButton");
   button.disabled = true;
-  setFeedback("walletFormMessage", "Enregistrement de l'adresse…");
+  setFeedback("walletFormMessage", "Vérification et envoi de la capture…");
+  let uploadedPath = null;
   try {
+    const proof = $("walletProofScreenshot").files?.[0];
+    if (!proof) throw new Error("Joignez une capture d'écran de la plateforme d'origine.");
+    if (!["image/png","image/jpeg","image/webp"].includes(proof.type)) throw new Error("Format accepté : PNG, JPG ou WebP.");
+    if (proof.size > MAX_WALLET_PROOF_BYTES) throw new Error("La capture ne doit pas dépasser 5 Mo.");
+    const ext = proof.type === "image/png" ? "png" : proof.type === "image/webp" ? "webp" : "jpg";
+    uploadedPath = state.user.id + "/" + crypto.randomUUID() + "." + ext;
+    const { error: uploadError } = await supabase.storage.from(WALLET_PROOF_BUCKET)
+      .upload(uploadedPath, proof, { contentType: proof.type, upsert: false });
+    if (uploadError) throw uploadError;
     const row = {
       user_id: state.user.id,
       platform: $("walletPlatform").value.trim(),
@@ -423,16 +448,21 @@ async function handleWalletSubmit(event) {
       network: $("walletNetwork").value.trim(),
       label: $("walletLabel").value.trim() || null,
       address: $("walletAddress").value.trim(),
-      memo_tag: $("walletMemoTag").value.trim() || null
+      memo_tag: $("walletMemoTag").value.trim() || null,
+      screenshot_path: uploadedPath
     };
     const { error } = await supabase.from("member_wallet_addresses").insert(row);
     if (error) throw error;
+    uploadedPath = null;
     $("memberWalletForm").reset();
     renderWalletAssetOptions();
-    setFeedback("walletFormMessage", "Adresse enregistrée.", "success");
+    setFeedback("walletFormMessage", "Adresse et capture de provenance enregistrées dans votre espace privé.", "success");
     await loadWalletAddresses();
   } catch (error) {
-    setFeedback("walletFormMessage", error.message || "L'adresse n'a pas pu être enregistrée.", "error");
+    if (uploadedPath) {
+      await supabase.storage.from(WALLET_PROOF_BUCKET).remove([uploadedPath]);
+    }
+    setFeedback("walletFormMessage", error.message || "L'adresse et sa capture n'ont pas pu être enregistrées.", "error");
   } finally {
     button.disabled = false;
   }
@@ -496,7 +526,7 @@ async function loadAdminConsole() {
   const [membersResult, requestsResult, addressesResult] = await Promise.all([
     supabase.from("profiles").select("id,email,display_name,role,membership_status,created_at").order("created_at", { ascending: false }).limit(200),
     supabase.from("member_trade_requests").select("*").order("created_at", { ascending: false }).limit(200),
-    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label")
+    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label,screenshot_path")
   ]);
   if (membersResult.error || requestsResult.error || addressesResult.error) {
     $("adminMembersRows").innerHTML = '<tr><td colspan="4">Chargement impossible. Vérifiez les droits Administrateur.</td></tr>';
@@ -506,7 +536,7 @@ async function loadAdminConsole() {
   }
   state.adminMembers = membersResult.data || [];
   state.adminTradeRequests = requestsResult.data || [];
-  const addresses = addressesResult.data || [];
+  const addresses = await signWalletProofs(addressesResult.data || []);
   renderAdminMembers();
   renderAdminTradeRequests(addresses);
 }
@@ -549,7 +579,9 @@ function renderAdminTradeRequests(addresses) {
       '</strong> · Total indicatif : <strong>' + fmtAr(row.indicative_total_mga) + '</strong></p>' +
       (address ? '<div class="admin-wallet-destination"><small>Adresse de réception client · ' +
         escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small><code>' +
-        escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code></div>' :
+        escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code>' +
+        (address.screenshot_url ? '<a class="admin-proof-link" href="' + escapeHtml(address.screenshot_url) + '" target="_blank" rel="noopener noreferrer">Consulter la capture de provenance ↗</a>' : '') +
+        '</div>' :
         (row.side === "sell" ? '<small class="admin-pending-instruction">Vente : adresse de dépôt OMNIA non configurée; communiquer les consignes uniquement après contrôle.</small>' : '')) +
       '<div class="admin-request-controls"><label>État de traitement<select data-request-status="' + escapeHtml(row.id) + '">' +
       statuses.map(status => '<option value="' + status + '"' + (row.status === status ? " selected" : "") + '>' +
