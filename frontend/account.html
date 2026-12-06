@@ -111,13 +111,23 @@
             <div>
               <span class="panel-kicker">CARNET PERSONNEL</span>
               <h2 id="walletsTitle">Mes adresses de réception crypto</h2>
-              <p>Enregistrez vos adresses blockchain publiques pour recevoir vos cryptomonnaies lors d'une demande d'achat auprès d'OMNIA.</p>
+              <p>Enregistrez les adresses publiques de vos plateformes pour les dépôts ou retraits demandés auprès d'OMNIA. Chaque adresse doit être accompagnée d'une capture de la plateforme d'origine.</p>
             </div>
             <span class="workspace-count" id="walletAddressCount">0 adresse</span>
           </div>
           <form id="memberWalletForm" class="member-form-grid">
             <label>Plateforme / portefeuille
-              <input id="walletPlatform" type="text" maxlength="80" required placeholder="Ex. Litepick, Binance, Trust Wallet">
+              <input id="walletPlatform" type="text" list="cryptoPlatformCatalog" maxlength="80" required placeholder="Choisissez ou saisissez une plateforme">
+              <datalist id="cryptoPlatformCatalog">
+                <option value="LitePick"><option value="Binance"><option value="OKX"><option value="Bybit">
+                <option value="KuCoin"><option value="Kraken"><option value="Coinbase"><option value="Crypto.com">
+                <option value="Bitget"><option value="Gate.io"><option value="MEXC"><option value="HTX">
+                <option value="BitMart"><option value="BingX"><option value="WhiteBIT"><option value="Bitpanda">
+                <option value="LBank"><option value="CoinEx"><option value="Phemex"><option value="Gemini">
+                <option value="Trust Wallet"><option value="MetaMask"><option value="Exodus"><option value="Ledger Live">
+                <option value="Trezor Suite"><option value="Phantom"><option value="Rabby"><option value="Atomic Wallet">
+                <option value="Guarda"><option value="SafePal"><option value="Binance Web3 Wallet"><option value="Autre">
+              </datalist>
             </label>
             <label>Cryptomonnaie
               <select id="walletAsset" required><option value="">Chargement des actifs…</option></select>
@@ -134,12 +144,16 @@
             <label class="member-form-wide">Mémo / Tag (facultatif)
               <input id="walletMemoTag" type="text" maxlength="120" autocomplete="off" placeholder="Memo, Tag ou destination tag si la plateforme en exige un">
             </label>
+            <label class="member-form-wide wallet-proof-field">Capture d'écran de provenance
+              <input id="walletProofScreenshot" type="file" accept="image/png,image/jpeg,image/webp" required>
+              <small class="wallet-proof-help">Joignez une capture montrant la plateforme et l'adresse de réception. Masquez les soldes, e-mails et données privées. PNG, JPG ou WebP · 5 Mo maximum.</small>
+            </label>
             <div class="member-form-wide member-form-actions">
               <button class="button button-primary" type="submit" id="saveWalletButton">Enregistrer l'adresse</button>
               <span id="walletFormMessage" class="form-feedback" role="status" aria-live="polite"></span>
             </div>
           </form>
-          <div class="member-safety-note">Adresse publique uniquement. Ne saisissez jamais de clé privée, phrase de récupération, mot de passe ou code 2FA. Vérifiez toujours le réseau exact avant tout transfert.</div>
+          <div class="member-safety-note">Adresse publique et capture de preuve uniquement. Ne transmettez jamais de clé privée, phrase de récupération, mot de passe, code 2FA, solde ou données personnelles. Vérifiez le réseau exact avant tout transfert. La capture sera privée et visible uniquement par vous et l'administrateur OMNIA.</div>
           <div class="wallet-address-list" id="walletAddressList"><div class="table-empty">Chargement de vos adresses…</div></div>
         </section>
 
