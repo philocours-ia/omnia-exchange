@@ -117,7 +117,18 @@
           </div>
           <form id="memberWalletForm" class="member-form-grid">
             <label>Plateforme / portefeuille
-              <select id="walletPlatform" required>
+              <div class="platform-picker" id="walletPlatformPicker">
+                <button class="platform-picker-trigger" id="walletPlatformPickerButton" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="walletPlatformOptions">
+                  <span class="platform-picker-current-icon" id="walletPlatformSelectedIcon"><span class="platform-icon platform-icon-placeholder"><span>OM</span></span></span>
+                  <span class="platform-picker-current-label" id="walletPlatformSelectedLabel">Choisissez une plateforme</span>
+                  <span class="platform-picker-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <div class="platform-picker-popover" id="walletPlatformPickerPopover" hidden>
+                  <input id="walletPlatformSearch" type="search" autocomplete="off" placeholder="Rechercher une plateforme…" aria-label="Rechercher une plateforme">
+                  <div class="platform-picker-options" id="walletPlatformOptions" role="listbox" aria-label="Plateformes disponibles"></div>
+                </div>
+              </div>
+              <select id="walletPlatform" class="platform-select-native" aria-hidden="true" tabindex="-1">
                 <option value="" selected disabled>Choisissez une plateforme</option>
                 <option value="AdBTC">AdBTC</option>
                 <option value="Atomic Wallet">Atomic Wallet</option>
