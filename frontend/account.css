@@ -173,3 +173,10 @@
   .member-custody-note { padding:18px; }
   .external-platform-main { align-items:flex-start; }
 }
+
+.wallet-proof-field input[type="file"] { width:100%; padding:10px; border:1px dashed rgba(255,255,255,.2); border-radius:8px; color:#d9cccc; background:rgba(0,0,0,.2); font-size:10px; }
+.wallet-proof-help { display:block; margin-top:7px; color:#9d9090; font-size:9px; line-height:1.7; }
+.wallet-proof-link { display:flex; align-items:center; gap:10px; margin-top:12px; color:#f0aaa2; font-size:9px; text-decoration:none; }
+.wallet-proof-thumb { width:84px; height:58px; object-fit:cover; border:1px solid rgba(255,255,255,.13); border-radius:6px; }
+.wallet-proof-missing { display:block; margin-top:9px; color:#b89a78; font-size:9px; }
+.admin-proof-link { display:inline-block; margin-top:9px; color:#f0aaa2; font-size:9px; text-decoration:none; }
