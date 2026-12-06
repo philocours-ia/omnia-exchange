@@ -510,7 +510,7 @@ function renderTradeWalletOptions() {
   ).join("");
   const field = $("tradeReceiveWalletField");
   const isBuy = $("tradeSide").value === "buy";
-  $("tradeWalletFieldLabel").firstChild.textContent = isBuy
+  $("tradeWalletFieldLabel").textContent = isBuy
     ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
     : "Adresse de provenance (dépôt depuis ma plateforme)";
   field.hidden = false;
@@ -598,7 +598,7 @@ function renderTradeWalletOptionsIfAvailable() {
   if (options.some(row => row.id === current)) select.value = current;
   else select.value = "";
   const isBuy = side === "buy";
-  $("tradeWalletFieldLabel").firstChild.textContent = isBuy
+  $("tradeWalletFieldLabel").textContent = isBuy
     ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
     : "Adresse de provenance (dépôt depuis ma plateforme)";
   $("tradeReceiveWalletField").hidden = false;
