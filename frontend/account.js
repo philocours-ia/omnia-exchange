@@ -391,7 +391,7 @@ function renderWalletAddresses() {
       '<article class="wallet-address-card">' +
         '<div class="wallet-address-heading"><div class="wallet-address-identity">' + platformIconMarkup(row.platform) +
         '<div><strong>' + escapeHtml(row.platform) + '</strong>' +
-        '<span>' + escapeHtml(row.purpose === "source" ? "Provenance / dépôt" : row.purpose === "receive" ? "Réception / retrait" : "Dépôt et retrait") + '</span></div></div>' +
+        '<span>' + escapeHtml(row.purpose === "source" ? "Retrait" : row.purpose === "receive" ? "Dépôt" : "Dépôt et retrait") + '</span></div></div>' +
         '<button type="button" class="text-action danger" data-delete-wallet="' + escapeHtml(row.id) + '">Supprimer</button></div>' +
         (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
         '<code>' + escapeHtml(row.address) + '</code>' +
@@ -417,8 +417,8 @@ function renderTradeWalletOptions() {
   const field = $("tradeReceiveWalletField");
   const isBuy = $("tradeSide").value === "buy";
   $("tradeWalletFieldLabel").textContent = isBuy
-    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
-    : "Adresse de provenance (dépôt depuis ma plateforme)";
+    ? "Adresse de dépôt (OMNIA envoie les cryptos sur votre compte)"
+    : "Adresse de retrait (vous envoyez les cryptos depuis votre compte à OMNIA)";
   field.hidden = false;
   select.required = true;
   updateTradeEstimate();
@@ -506,8 +506,8 @@ function renderTradeWalletOptionsIfAvailable() {
   else select.value = "";
   const isBuy = side === "buy";
   $("tradeWalletFieldLabel").textContent = isBuy
-    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
-    : "Adresse de provenance (dépôt depuis ma plateforme)";
+    ? "Adresse de dépôt (OMNIA envoie les cryptos sur votre compte)"
+    : "Adresse de retrait (vous envoyez les cryptos depuis votre compte à OMNIA)";
   $("tradeReceiveWalletField").hidden = false;
   select.required = true;
 }
@@ -681,7 +681,7 @@ function renderAdminTradeRequests(addresses) {
       '</strong> · Total indicatif : <strong>' + fmtAr(row.indicative_total_mga) + '</strong></p>' +
       (address ? '<div class="admin-wallet-destination"><div class="admin-wallet-platform">' +
         platformIconMarkup(address.platform) + '<small>' +
-        (row.side === "buy" ? "Adresse de réception client" : "Plateforme de provenance du client") + ' · ' +
+        (row.side === "buy" ? "Dépôt vers le compte du client" : "Retrait depuis le compte du client") + ' · ' +
         escapeHtml(address.platform) + '</small></div><code>' +
         escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code>' +
         (address.screenshot_url ? '<a class="admin-proof-link" href="' + escapeHtml(address.screenshot_url) + '" target="_blank" rel="noopener noreferrer">Consulter la capture de provenance ↗</a>' : '') +
@@ -838,6 +838,15 @@ $("swapConversionAssets").addEventListener("click", () => {
   calculateConversion();
 });
 
+
+function toggleCustomWalletPlatform() {
+  const isOther = $("walletPlatform").value === "__other__";
+  $("walletPlatformCustom").hidden = !isOther;
+  $("walletPlatformCustom").required = isOther;
+  if (!isOther) $("walletPlatformCustom").value = "";
+}
+$("walletPlatform").addEventListener("change", toggleCustomWalletPlatform);
+
 $("memberWalletForm").addEventListener("submit", handleWalletSubmit);
 $("walletAddressList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-wallet]");
@@ -863,3 +872,6 @@ supabase.auth.getSession().then(({ data, error }) => {
 supabase.auth.onAuthStateChange((_event, session) => {
   window.setTimeout(() => handleSession(session), 0);
 });
+
+// Initialize the searchable platform catalog and its brand icons.
+initializeWalletPlatformPicker();
