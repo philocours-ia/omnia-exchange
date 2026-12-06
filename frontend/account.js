@@ -362,7 +362,7 @@ async function signWalletProofs(rows) {
 }
 async function loadWalletAddresses() {
   const { data, error } = await supabase.from("member_wallet_addresses")
-    .select("id,platform,asset_symbol,network,address,memo_tag,label,screenshot_path,created_at")
+    .select("id,platform,asset_symbol,network,address,memo_tag,label,purpose,screenshot_path,created_at")
     .order("created_at", { ascending: false });
   if (error) {
     $("walletAddressList").innerHTML = '<div class="table-empty error">Impossible de charger vos adresses. Réessayez.</div>';
