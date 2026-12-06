@@ -290,3 +290,8 @@ Les adhérents dont le statut est activé par l'Administrateur peuvent transmett
 La garde de crypto-actifs par OMNIA reste **désactivée**. Aucun portefeuille de garde, aucune clé privée, aucune adresse de dépôt OMNIA et aucun solde détenu ne sont configurés. Les membres ne doivent envoyer aucun actif à OMNIA.
 
 Avant toute ouverture, il faudra choisir et auditer une architecture de conservation (prestataire de garde spécialisé, MPC/HSM ou multisignature), la gouvernance des clés, le grand livre de soldes à double entrée, la surveillance et la réconciliation on-chain des dépôts/retraits, les contrôles de conformité et les procédures de gestion des incidents. Le cadre malgache applicable aux prestataires de services sur actifs virtuels et l'autorité de supervision compétente devront être validés avec un conseil juridique avant lancement.
+
+
+## Diagnostic Resend Remote MCP
+
+Le serveur MCP distant est hébergé par Resend à `https://mcp.resend.com/mcp`; il n'est pas déployé par OMNIA. Exchange ajoute une sonde Preview protégée qui authentifie une clé dédiée puis utilise le protocole MCP stateless `2026-07-28` pour appeler uniquement `tools/list`, sans exécuter les outils Resend. Configurer `RESEND_MCP_API_KEY` comme variable **Sensitive** dans Vercel Preview, puis consulter `GET /api/notifications/resend-mcp/status` et appeler `POST /api/notifications/resend-mcp/probe` avec `X-Omnia-Internal-Key`. Voir [docs/RESEND_MCP.md](docs/RESEND_MCP.md). La sonde ne connecte pas encore les outils Resend à OMNIA Guide.

@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.guide import router as guide_router
 from backend.telerivet import router as telerivet_router
 from backend.resend_mail import router as resend_router
+from backend.resend_mcp import router as resend_mcp_router
 from backend.infobip import router as infobip_router
 from backend.history import router as history_router
 from backend.platform import router as platform_router
@@ -335,6 +336,7 @@ app.include_router(binance_spot_router)
 app.include_router(guide_router)
 app.include_router(telerivet_router)
 app.include_router(resend_router)
+app.include_router(resend_mcp_router)
 app.include_router(infobip_router)
 
 
