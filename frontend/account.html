@@ -110,14 +110,93 @@
           <div class="account-section-heading">
             <div>
               <span class="panel-kicker">CARNET PERSONNEL</span>
-              <h2 id="walletsTitle">Mes adresses de réception crypto</h2>
-              <p>Enregistrez vos adresses blockchain publiques pour recevoir vos cryptomonnaies lors d'une demande d'achat auprès d'OMNIA.</p>
+              <h2 id="walletsTitle">Mes adresses de dépôt et retrait crypto</h2>
+              <p>Enregistrez les adresses publiques de vos plateformes pour les dépôts ou retraits demandés auprès d'OMNIA. Chaque adresse doit être accompagnée d'une capture de la plateforme d'origine.</p>
             </div>
             <span class="workspace-count" id="walletAddressCount">0 adresse</span>
           </div>
           <form id="memberWalletForm" class="member-form-grid">
             <label>Plateforme / portefeuille
-              <input id="walletPlatform" type="text" maxlength="80" required placeholder="Ex. Litepick, Binance, Trust Wallet">
+              <div class="platform-picker" id="walletPlatformPicker">
+                <button class="platform-picker-trigger" id="walletPlatformPickerButton" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="walletPlatformOptions">
+                  <span class="platform-picker-current-icon" id="walletPlatformSelectedIcon"><span class="platform-icon platform-icon-placeholder"><span>OM</span></span></span>
+                  <span class="platform-picker-current-label" id="walletPlatformSelectedLabel">Choisissez une plateforme</span>
+                  <span class="platform-picker-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <div class="platform-picker-popover" id="walletPlatformPickerPopover" hidden>
+                  <input id="walletPlatformSearch" type="search" autocomplete="off" placeholder="Rechercher une plateforme…" aria-label="Rechercher une plateforme">
+                  <div class="platform-picker-options" id="walletPlatformOptions" role="listbox" aria-label="Plateformes disponibles"></div>
+                </div>
+              </div>
+              <select id="walletPlatform" class="platform-select-native" aria-hidden="true" tabindex="-1">
+                <option value="" selected disabled>Choisissez une plateforme</option>
+                <option value="AdBTC">AdBTC</option>
+                <option value="Atomic Wallet">Atomic Wallet</option>
+                <option value="Bchpick.io">Bchpick.io</option>
+                <option value="BingX">BingX</option>
+                <option value="Binance">Binance</option>
+                <option value="Binance Web3 Wallet">Binance Web3 Wallet</option>
+                <option value="Bitcoinker">Bitcoinker</option>
+                <option value="Bitget">Bitget</option>
+                <option value="BitMart">BitMart</option>
+                <option value="Bitpanda">Bitpanda</option>
+                <option value="Bnbpick.io">Bnbpick.io</option>
+                <option value="Bybit">Bybit</option>
+                <option value="Coinbase">Coinbase</option>
+                <option value="CoinEx">CoinEx</option>
+                <option value="CoinPayments">CoinPayments</option>
+                <option value="CoinPayU">CoinPayU</option>
+                <option value="Cointiply">Cointiply</option>
+                <option value="Crypto.com">Crypto.com</option>
+                <option value="Dogepick.io">Dogepick.io</option>
+                <option value="Exodus">Exodus</option>
+                <option value="Faucet Crypto">Faucet Crypto</option>
+                <option value="FaucetPay">FaucetPay</option>
+                <option value="Fire Faucet">Fire Faucet</option>
+                <option value="FreeARB.in">FreeARB.in</option>
+                <option value="FreeBCH.in">FreeBCH.in</option>
+                <option value="FreeBNB.in">FreeBNB.in</option>
+                <option value="FreeBtcco.in">FreeBtcco.in</option>
+                <option value="FreeETH.in">FreeETH.in</option>
+                <option value="FreeShib.in">FreeShib.in</option>
+                <option value="FreeSUI.in">FreeSUI.in</option>
+                <option value="FreeTonCoin.in">FreeTonCoin.in</option>
+                <option value="FreeTRON.in">FreeTRON.in</option>
+                <option value="FreeTrump.in">FreeTrump.in</option>
+                <option value="FreeXRP.in">FreeXRP.in</option>
+                <option value="Gate.io">Gate.io</option>
+                <option value="Gemini">Gemini</option>
+                <option value="Guarda">Guarda</option>
+                <option value="HTX">HTX</option>
+                <option value="Kraken">Kraken</option>
+                <option value="KuCoin">KuCoin</option>
+                <option value="LBank">LBank</option>
+                <option value="Ledger Live">Ledger Live</option>
+                <option value="Litepick.io">Litepick.io</option>
+                <option value="MetaMask">MetaMask</option>
+                <option value="MEXC">MEXC</option>
+                <option value="MoonPay">MoonPay</option>
+                <option value="NOWPayments">NOWPayments</option>
+                <option value="OKX">OKX</option>
+                <option value="Payeer">Payeer</option>
+                <option value="Phantom">Phantom</option>
+                <option value="Phemex">Phemex</option>
+                <option value="Polpick.io">Polpick.io</option>
+                <option value="Rabby">Rabby</option>
+                <option value="RollerCoin">RollerCoin</option>
+                <option value="SafePal">SafePal</option>
+                <option value="Solpick.io">Solpick.io</option>
+                <option value="Suipick.io">Suipick.io</option>
+                <option value="Tonpick.game">Tonpick.game</option>
+                <option value="Transak">Transak</option>
+                <option value="Tronpick.io">Tronpick.io</option>
+                <option value="Trust Wallet">Trust Wallet</option>
+                <option value="Trezor Suite">Trezor Suite</option>
+                <option value="UsdPick.io">UsdPick.io</option>
+                <option value="WhiteBIT">WhiteBIT</option>
+                <option value="__other__">Autre plateforme…</option>
+              </select>
+              <input id="walletPlatformCustom" type="text" maxlength="80" autocomplete="off" placeholder="Saisissez le nom de la plateforme" hidden>
             </label>
             <label>Cryptomonnaie
               <select id="walletAsset" required><option value="">Chargement des actifs…</option></select>
@@ -125,6 +204,14 @@
             <label>Réseau blockchain
               <input id="walletNetwork" type="text" maxlength="80" required placeholder="Ex. BTC, Ethereum (ERC-20), TRON (TRC-20)">
             </label>
+            <label>Utilisation de l'adresse
+              <select id="walletPurpose" required>
+                <option value="both" selected>Dépôt et retrait</option>
+                <option value="receive">Réception / retrait — OMNIA m'envoie des cryptos</option>
+                <option value="source">Provenance / dépôt — j'envoie des cryptos à OMNIA</option>
+              </select>
+            </label>
+
             <label>Nom de repérage (facultatif)
               <input id="walletLabel" type="text" maxlength="80" placeholder="Ex. Mon portefeuille principal">
             </label>
@@ -134,12 +221,16 @@
             <label class="member-form-wide">Mémo / Tag (facultatif)
               <input id="walletMemoTag" type="text" maxlength="120" autocomplete="off" placeholder="Memo, Tag ou destination tag si la plateforme en exige un">
             </label>
+            <label class="member-form-wide wallet-proof-field">Capture d'écran de provenance
+              <input id="walletProofScreenshot" type="file" accept="image/png,image/jpeg,image/webp" required>
+              <small class="wallet-proof-help">Joignez une capture montrant la plateforme d'origine et l'adresse crypto concernée. Masquez les soldes, e-mails et données privées. PNG, JPG ou WebP · 5 Mo maximum.</small>
+            </label>
             <div class="member-form-wide member-form-actions">
               <button class="button button-primary" type="submit" id="saveWalletButton">Enregistrer l'adresse</button>
               <span id="walletFormMessage" class="form-feedback" role="status" aria-live="polite"></span>
             </div>
           </form>
-          <div class="member-safety-note">Adresse publique uniquement. Ne saisissez jamais de clé privée, phrase de récupération, mot de passe ou code 2FA. Vérifiez toujours le réseau exact avant tout transfert.</div>
+          <div class="member-safety-note">Adresse publique et capture de preuve uniquement. Ne transmettez jamais de clé privée, phrase de récupération, mot de passe, code 2FA, solde ou données personnelles. Vérifiez le réseau exact avant tout transfert. La capture sera privée et visible uniquement par vous et l'administrateur OMNIA.</div>
           <div class="wallet-address-list" id="walletAddressList"><div class="table-empty">Chargement de vos adresses…</div></div>
         </section>
 
@@ -182,8 +273,9 @@
             <label>Quantité
               <input id="tradeQuantity" type="number" min="0" step="any" required inputmode="decimal" placeholder="Ex. 0,01">
             </label>
-            <label id="tradeReceiveWalletField">Adresse de réception (pour un achat)
-              <select id="tradeReceiveWallet" required><option value="">Enregistrez d'abord une adresse de réception</option></select>
+            <label id="tradeReceiveWalletField">
+              <span id="tradeWalletFieldLabel">Adresse de réception (retrait OMNIA vers ma plateforme)</span>
+              <select id="tradeReceiveWallet" required><option value="">Enregistrez d'abord une adresse externe</option></select>
             </label>
             <div class="trade-quote-card member-form-wide">
               <div><small>COURS INDICATIF UNITAIRE</small><strong id="tradeUnitQuote">—</strong></div>

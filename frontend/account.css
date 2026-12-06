@@ -173,3 +173,75 @@
   .member-custody-note { padding:18px; }
   .external-platform-main { align-items:flex-start; }
 }
+
+.wallet-proof-field input[type="file"] { width:100%; padding:10px; border:1px dashed rgba(255,255,255,.2); border-radius:8px; color:#d9cccc; background:rgba(0,0,0,.2); font-size:10px; }
+.wallet-proof-help { display:block; margin-top:7px; color:#9d9090; font-size:9px; line-height:1.7; }
+.wallet-proof-link { display:flex; align-items:center; gap:10px; margin-top:12px; color:#f0aaa2; font-size:9px; text-decoration:none; }
+.wallet-proof-thumb { width:84px; height:58px; object-fit:cover; border:1px solid rgba(255,255,255,.13); border-radius:6px; }
+.wallet-proof-missing { display:block; margin-top:9px; color:#b89a78; font-size:9px; }
+.admin-proof-link { display:inline-block; margin-top:9px; color:#f0aaa2; font-size:9px; text-decoration:none; }
+
+/* Platform brand marks and searchable picker */
+.platform-select-native {
+  position:absolute !important;
+  width:1px !important;
+  height:1px !important;
+  padding:0 !important;
+  margin:-1px !important;
+  overflow:hidden !important;
+  clip:rect(0,0,0,0) !important;
+  clip-path:inset(50%) !important;
+  white-space:nowrap !important;
+  border:0 !important;
+}
+.platform-picker { position:relative; min-width:0; }
+.platform-picker-trigger {
+  display:flex; align-items:center; gap:11px; width:100%; min-height:43px; padding:7px 11px;
+  border:1px solid rgba(255,255,255,.12); border-radius:8px; color:#f4eeee; background:#111010;
+  text-align:left; font:inherit; font-size:11px; cursor:pointer;
+}
+.platform-picker-trigger:hover,.platform-picker-trigger[aria-expanded="true"] {
+  border-color:rgba(239,48,55,.55); box-shadow:0 0 0 3px rgba(239,48,55,.07);
+}
+.platform-picker-current-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.platform-picker-chevron { color:#ff9289; font-size:17px; line-height:1; }
+.platform-picker-popover {
+  position:absolute; top:calc(100% + 7px); left:0; right:0; z-index:30; padding:9px;
+  border:1px solid rgba(255,255,255,.13); border-radius:10px; background:#151212;
+  box-shadow:0 18px 45px rgba(0,0,0,.55);
+}
+.platform-picker-popover[hidden] { display:none !important; }
+.platform-picker-popover > input {
+  width:100%; min-height:39px; padding:8px 11px; border:1px solid rgba(255,255,255,.13);
+  border-radius:7px; color:#f4eeee; background:#0c0b0b; font:inherit; font-size:11px;
+}
+.platform-picker-options { display:grid; gap:3px; max-height:270px; overflow:auto; margin-top:8px; }
+.platform-picker-option {
+  display:flex; align-items:center; gap:10px; width:100%; min-height:39px; padding:6px 8px;
+  border:1px solid transparent; border-radius:7px; color:#e8dddd; background:transparent;
+  text-align:left; font:inherit; font-size:10px; cursor:pointer;
+}
+.platform-picker-option:hover,.platform-picker-option[aria-selected="true"] {
+  border-color:rgba(255,95,85,.2); color:#fff; background:rgba(160,30,38,.17);
+}
+.platform-picker-empty { margin:0; padding:14px 8px; color:#9d9090; font-size:10px; text-align:center; }
+.platform-icon {
+  position:relative; display:inline-flex; flex:0 0 30px; align-items:center; justify-content:center;
+  width:30px; height:30px; overflow:hidden; border:1px solid rgba(255,255,255,.1);
+  border-radius:8px; color:#f4c9c5; background:linear-gradient(145deg,#321719,#171112);
+  font-size:9px; font-weight:900; letter-spacing:-.04em;
+}
+.platform-icon > img { position:absolute; inset:0; z-index:1; width:100%; height:100%; padding:3px; object-fit:contain; border-radius:7px; background:#171313; }
+.platform-icon > img[hidden] { display:none; }
+.platform-icon-placeholder { flex-basis:30px; }
+.platform-picker-current-icon .platform-icon { width:32px; height:32px; }
+.external-platform-identity,.wallet-address-identity { display:flex; align-items:center; gap:10px; min-width:0; }
+.external-platform-identity > div,.wallet-address-identity > div { min-width:0; }
+.wallet-address-identity { align-items:flex-start; }
+.admin-wallet-platform { display:flex; align-items:center; gap:9px; }
+.admin-wallet-platform .platform-icon { flex-basis:26px; width:26px; height:26px; }
+.admin-wallet-platform small { min-width:0; }
+@media(max-width:760px) {
+  .platform-picker-popover { max-height:min(390px,65vh); }
+  .platform-picker-options { max-height:250px; }
+}

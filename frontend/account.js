@@ -2,6 +2,74 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = "https://keevfhaznngvvqvxflim.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gDh_BBbUGtwXMRqqMyRX8w_mDcpr6fC";
+const WALLET_PROOF_BUCKET = "member-wallet-proofs";
+const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024;
+const PLATFORM_ICON_DOMAINS = Object.freeze({
+  "AdBTC": "adbtc.top",
+  "Atomic Wallet": "atomicwallet.io",
+  "Bchpick.io": "bchpick.io",
+  "BingX": "bingx.com",
+  "Binance": "binance.com",
+  "Binance Web3 Wallet": "binance.com",
+  "Bitcoinker": "bitcoinker.com",
+  "Bitget": "bitget.com",
+  "BitMart": "bitmart.com",
+  "Bitpanda": "bitpanda.com",
+  "Bnbpick.io": "bnbpick.io",
+  "Bybit": "bybit.com",
+  "Coinbase": "coinbase.com",
+  "CoinEx": "coinex.com",
+  "CoinPayments": "coinpayments.net",
+  "CoinPayU": "coinpayu.com",
+  "Cointiply": "cointiply.com",
+  "Crypto.com": "crypto.com",
+  "Dogepick.io": "dogepick.io",
+  "Exodus": "exodus.com",
+  "Faucet Crypto": "faucetcrypto.com",
+  "FaucetPay": "faucetpay.io",
+  "Fire Faucet": "firefaucet.win",
+  "FreeARB.in": "freearb.in",
+  "FreeBCH.in": "freebch.in",
+  "FreeBNB.in": "freebnb.in",
+  "FreeBtcco.in": "freebtcco.in",
+  "FreeETH.in": "freeeth.in",
+  "FreeShib.in": "freeshib.in",
+  "FreeSUI.in": "freesui.in",
+  "FreeTonCoin.in": "freetoncoin.in",
+  "FreeTRON.in": "freetron.in",
+  "FreeTrump.in": "freetrump.in",
+  "FreeXRP.in": "freexrp.in",
+  "Gate.io": "gate.io",
+  "Gemini": "gemini.com",
+  "Guarda": "guarda.com",
+  "HTX": "htx.com",
+  "Kraken": "kraken.com",
+  "KuCoin": "kucoin.com",
+  "LBank": "lbank.com",
+  "Ledger Live": "ledger.com",
+  "Litepick.io": "litepick.io",
+  "MetaMask": "metamask.io",
+  "MEXC": "mexc.com",
+  "MoonPay": "moonpay.com",
+  "NOWPayments": "nowpayments.io",
+  "OKX": "okx.com",
+  "Payeer": "payeer.com",
+  "Phantom": "phantom.com",
+  "Phemex": "phemex.com",
+  "Polpick.io": "polpick.io",
+  "Rabby": "rabby.io",
+  "RollerCoin": "rollercoin.com",
+  "SafePal": "safepal.com",
+  "Solpick.io": "solpick.io",
+  "Suipick.io": "suipick.io",
+  "Tonpick.game": "tonpick.game",
+  "Transak": "transak.com",
+  "Tronpick.io": "tronpick.io",
+  "Trust Wallet": "trustwallet.com",
+  "Trezor Suite": "trezor.io",
+  "UsdPick.io": "usdpick.io",
+  "WhiteBIT": "whitebit.com"
+});
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +96,106 @@ const fmt = (value, digits) => {
 const fmtAr = (value) => fmt(value, Number(value) >= 1000 ? 0 : 2) + " Ar";
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
+function platformDomainFor(name, fallback = "") {
+  const mapped = PLATFORM_ICON_DOMAINS[String(name || "").trim()];
+  if (mapped) return mapped;
+  const candidate = String(fallback || "").trim();
+  if (!candidate) return "";
+  try {
+    const url = new URL(candidate.includes("://") ? candidate : "https://" + candidate);
+    return url.hostname.replace(/^www\./i, "");
+  } catch (_) {
+    return "";
+  }
+}
+function platformIconMarkup(name, fallback = "") {
+  const label = String(name || "").trim();
+  const domain = platformDomainFor(label, fallback);
+  const initials = label.split(/[\s.-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "OM";
+  const image = domain
+    ? '<img src="https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&amp;sz=64" alt="" loading="lazy" referrerpolicy="no-referrer">'
+    : "";
+  return '<span class="platform-icon" aria-hidden="true">' + image + '<span>' + escapeHtml(initials) + '</span></span>';
+}
+function bindPlatformIconFallbacks(root = document) {
+  root.querySelectorAll(".platform-icon img").forEach(img => {
+    if (img.dataset.fallbackBound) return;
+    img.dataset.fallbackBound = "true";
+    img.addEventListener("error", () => { img.hidden = true; });
+  });
+}
+function initializeWalletPlatformPicker() {
+  const select = $("walletPlatform");
+  const picker = $("walletPlatformPicker");
+  const trigger = $("walletPlatformPickerButton");
+  const popover = $("walletPlatformPickerPopover");
+  const search = $("walletPlatformSearch");
+  const options = $("walletPlatformOptions");
+  const selectedIcon = $("walletPlatformSelectedIcon");
+  const selectedLabel = $("walletPlatformSelectedLabel");
+  if (!select || !picker || !trigger || !popover || !search || !options) return;
+
+  const entries = Array.from(select.options).filter(option => option.value);
+  const close = () => {
+    popover.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+  };
+  const syncSelected = () => {
+    const selected = select.selectedOptions[0];
+    const value = select.value;
+    const label = selected && value !== "__other__" ? selected.textContent.trim()
+      : value === "__other__" ? "Autre plateforme…" : "Choisissez une plateforme";
+    selectedLabel.textContent = label;
+    selectedIcon.innerHTML = platformIconMarkup(value === "__other__" ? "Autre plateforme" : (value || "OMNIA"));
+    bindPlatformIconFallbacks(selectedIcon);
+    options.querySelectorAll("[role=option]").forEach(button => {
+      button.setAttribute("aria-selected", String(button.dataset.platformValue === value));
+    });
+  };
+  const renderOptions = (query = "") => {
+    const needle = query.trim().toLocaleLowerCase("fr");
+    const filtered = entries.filter(option => option.textContent.toLocaleLowerCase("fr").includes(needle));
+    options.innerHTML = filtered.length ? filtered.map(option =>
+      '<button type="button" class="platform-picker-option" role="option" aria-selected="' + String(option.value === select.value) +
+      '" data-platform-value="' + escapeHtml(option.value) + '">' +
+      platformIconMarkup(option.value === "__other__" ? "Autre plateforme" : option.value) +
+      '<span>' + escapeHtml(option.textContent.trim()) + '</span></button>'
+    ).join("") : '<p class="platform-picker-empty">Aucune plateforme trouvée.</p>';
+    bindPlatformIconFallbacks(options);
+  };
+  const open = () => {
+    popover.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    search.value = "";
+    renderOptions();
+    search.focus();
+  };
+
+  renderOptions();
+  syncSelected();
+  trigger.addEventListener("click", () => popover.hidden ? open() : close());
+  options.addEventListener("click", event => {
+    const optionButton = event.target.closest("[data-platform-value]");
+    if (!optionButton) return;
+    select.value = optionButton.dataset.platformValue;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    syncSelected();
+    close();
+    trigger.focus();
+  });
+  search.addEventListener("input", () => renderOptions(search.value));
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      close();
+      trigger.focus();
+    }
+  });
+  select.addEventListener("change", syncSelected);
+  document.addEventListener("click", event => {
+    if (!picker.contains(event.target)) close();
+  });
 }
 function setMessage(message, kind = "") {
   const node = $("authMessage");
@@ -208,8 +376,10 @@ function renderExternalPlatforms() {
     let host = "";
     try { host = new URL(row.platform_url).hostname; } catch (_) {}
     return '<article class="external-platform-card">' +
-      '<div class="external-platform-main"><div><strong>' + escapeHtml(row.platform_name) + '</strong>' +
-      '<small>' + escapeHtml(row.label || host) + '</small></div>' +
+      '<div class="external-platform-main"><div class="external-platform-identity">' +
+      platformIconMarkup(row.platform_name, host) +
+      '<div><strong>' + escapeHtml(row.platform_name) + '</strong>' +
+      '<small>' + escapeHtml(row.label || host) + '</small></div></div>' +
       '<a class="button button-outline button-small" href="' + escapeHtml(row.platform_url) +
       '" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a></div>' +
       '<code>' + escapeHtml(row.platform_url) + '</code>' +
@@ -313,12 +483,15 @@ function renderWalletAddresses() {
   } else {
     list.innerHTML = state.walletAddresses.map(row =>
       '<article class="wallet-address-card">' +
-        '<div class="wallet-address-heading"><div><strong>' + escapeHtml(row.platform) + '</strong>' +
-        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + '</span></div>' +
+        '<div class="wallet-address-heading"><div class="wallet-address-identity">' + platformIconMarkup(row.platform) +
+        '<div><strong>' + escapeHtml(row.platform) + '</strong>' +
+        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + ' · ' +
+        escapeHtml(row.purpose === "source" ? "Provenance / dépôt" : row.purpose === "receive" ? "Réception / retrait" : "Dépôt et retrait") + '</span></div></div>' +
         '<button type="button" class="text-action danger" data-delete-wallet="' + escapeHtml(row.id) + '">Supprimer</button></div>' +
         (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
         '<code>' + escapeHtml(row.address) + '</code>' +
         (row.memo_tag ? '<small class="wallet-memo">Mémo / Tag : ' + escapeHtml(row.memo_tag) + '</small>' : '') +
+        (row.screenshot_url ? '<a class="wallet-proof-link" href="' + escapeHtml(row.screenshot_url) + '" target="_blank" rel="noopener noreferrer"><img class="wallet-proof-thumb" src="' + escapeHtml(row.screenshot_url) + '" alt="Capture de provenance ' + escapeHtml(row.platform) + '" loading="lazy"><span>Voir la capture de provenance ↗</span></a>' : '<small class="wallet-proof-missing">Capture de provenance non disponible</small>') +
       '</article>'
     ).join("");
   }
@@ -328,28 +501,44 @@ function renderTradeWalletOptions() {
   const select = $("tradeReceiveWallet");
   if (!select) return;
   const symbol = $("tradeAsset").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
-  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+  const side = $("tradeSide").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
+    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
+  select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
     escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   const field = $("tradeReceiveWalletField");
   const isBuy = $("tradeSide").value === "buy";
-  field.hidden = !isBuy;
-  select.required = isBuy;
-  if (!isBuy) select.value = "";
+  $("tradeWalletFieldLabel").textContent = isBuy
+    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
+    : "Adresse de provenance (dépôt depuis ma plateforme)";
+  field.hidden = false;
+  select.required = true;
   updateTradeEstimate();
+}
+async function signWalletProofs(rows) {
+  return Promise.all((rows || []).map(async (row) => {
+    if (!row.screenshot_path) return { ...row, screenshot_url: null };
+    const { data, error } = await supabase.storage.from(WALLET_PROOF_BUCKET)
+      .createSignedUrl(row.screenshot_path, 3600);
+    if (error) {
+      console.warn("Wallet proof preview unavailable:", error.message);
+      return { ...row, screenshot_url: null };
+    }
+    return { ...row, screenshot_url: data?.signedUrl || null };
+  }));
 }
 async function loadWalletAddresses() {
   const { data, error } = await supabase.from("member_wallet_addresses")
-    .select("id,platform,asset_symbol,network,address,memo_tag,label,created_at")
+    .select("id,platform,asset_symbol,network,address,memo_tag,label,purpose,screenshot_path,created_at")
     .order("created_at", { ascending: false });
   if (error) {
     $("walletAddressList").innerHTML = '<div class="table-empty error">Impossible de charger vos adresses. Réessayez.</div>';
     console.error("Wallet address load failed:", error);
     return;
   }
-  state.walletAddresses = data || [];
+  state.walletAddresses = await signWalletProofs(data || []);
   renderWalletAddresses();
 }
 async function loadMyTradeRequests() {
@@ -399,40 +588,67 @@ function renderTradeWalletOptionsIfAvailable() {
   if (!select) return;
   const current = select.value;
   const symbol = $("tradeAsset").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
-  select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
+  const side = $("tradeSide").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
+    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
+  select.innerHTML = '<option value="">Choisissez une adresse externe enregistrée</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
     escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
   ).join("");
   if (options.some(row => row.id === current)) select.value = current;
-  const isBuy = $("tradeSide").value === "buy";
-  $("tradeReceiveWalletField").hidden = !isBuy;
-  select.required = isBuy;
-  if (!isBuy) select.value = "";
+  else select.value = "";
+  const isBuy = side === "buy";
+  $("tradeWalletFieldLabel").textContent = isBuy
+    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
+    : "Adresse de provenance (dépôt depuis ma plateforme)";
+  $("tradeReceiveWalletField").hidden = false;
+  select.required = true;
 }
 async function handleWalletSubmit(event) {
   event.preventDefault();
   const button = $("saveWalletButton");
   button.disabled = true;
-  setFeedback("walletFormMessage", "Enregistrement de l'adresse…");
+  setFeedback("walletFormMessage", "Vérification et envoi de la capture…");
+  let uploadedPath = null;
   try {
+    const proof = $("walletProofScreenshot").files?.[0];
+    if (!proof) throw new Error("Joignez une capture d'écran de la plateforme d'origine.");
+    if (!["image/png","image/jpeg","image/webp"].includes(proof.type)) throw new Error("Format accepté : PNG, JPG ou WebP.");
+    if (proof.size > MAX_WALLET_PROOF_BYTES) throw new Error("La capture ne doit pas dépasser 5 Mo.");
+    const ext = proof.type === "image/png" ? "png" : proof.type === "image/webp" ? "webp" : "jpg";
+    uploadedPath = state.user.id + "/" + crypto.randomUUID() + "." + ext;
+    const { error: uploadError } = await supabase.storage.from(WALLET_PROOF_BUCKET)
+      .upload(uploadedPath, proof, { contentType: proof.type, upsert: false });
+    if (uploadError) throw uploadError;
+    const selectedPlatform = $("walletPlatform").value;
+    const platformName = selectedPlatform === "__other__"
+      ? $("walletPlatformCustom").value.trim()
+      : selectedPlatform;
+    if (!platformName) throw new Error("Choisissez une plateforme ou saisissez son nom.");
     const row = {
       user_id: state.user.id,
-      platform: $("walletPlatform").value.trim(),
+      platform: platformName,
       asset_symbol: $("walletAsset").value,
       network: $("walletNetwork").value.trim(),
+      purpose: $("walletPurpose").value,
       label: $("walletLabel").value.trim() || null,
       address: $("walletAddress").value.trim(),
-      memo_tag: $("walletMemoTag").value.trim() || null
+      memo_tag: $("walletMemoTag").value.trim() || null,
+      screenshot_path: uploadedPath
     };
     const { error } = await supabase.from("member_wallet_addresses").insert(row);
     if (error) throw error;
+    uploadedPath = null;
     $("memberWalletForm").reset();
+    toggleCustomWalletPlatform();
     renderWalletAssetOptions();
-    setFeedback("walletFormMessage", "Adresse enregistrée.", "success");
+    setFeedback("walletFormMessage", "Adresse et capture de provenance enregistrées dans votre espace privé.", "success");
     await loadWalletAddresses();
   } catch (error) {
-    setFeedback("walletFormMessage", error.message || "L'adresse n'a pas pu être enregistrée.", "error");
+    if (uploadedPath) {
+      await supabase.storage.from(WALLET_PROOF_BUCKET).remove([uploadedPath]);
+    }
+    setFeedback("walletFormMessage", error.message || "L'adresse et sa capture n'ont pas pu être enregistrées.", "error");
   } finally {
     button.disabled = false;
   }
@@ -444,6 +660,10 @@ async function handleWalletDelete(id) {
   if (error) {
     setFeedback("walletFormMessage", "Suppression impossible. Cette adresse est peut-être liée à une demande d'opération.", "error");
     return;
+  }
+  if (row.screenshot_path) {
+    const { error: storageError } = await supabase.storage.from(WALLET_PROOF_BUCKET).remove([row.screenshot_path]);
+    if (storageError) console.warn("Wallet proof cleanup failed:", storageError.message);
   }
   await loadWalletAddresses();
 }
@@ -465,11 +685,15 @@ async function handleTradeSubmit(event) {
     if (!asset || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unit) || unit <= 0) {
       throw new Error("Vérifiez l'actif, la quantité et le cours indicatif.");
     }
-    const destinationId = side === "buy" ? $("tradeReceiveWallet").value : null;
-    if (side === "buy" && !destinationId) throw new Error("Pour un achat, choisissez une adresse de réception enregistrée.");
-    if (side === "buy" && !state.walletAddresses.some(row => row.id === destinationId && row.asset_symbol === symbol)) {
-      throw new Error("L'adresse de réception ne correspond pas à la cryptomonnaie sélectionnée.");
+    const selectedWalletId = $("tradeReceiveWallet").value;
+    if (!selectedWalletId) throw new Error("Choisissez une adresse externe enregistrée pour cette opération.");
+    const selectedWallet = state.walletAddresses.find(row => row.id === selectedWalletId && row.asset_symbol === symbol);
+    const expectedPurpose = side === "buy" ? "receive" : "source";
+    if (!selectedWallet || (selectedWallet.purpose !== "both" && selectedWallet.purpose !== expectedPurpose)) {
+      throw new Error("L'adresse choisie ne correspond pas à l'actif ou à l'utilisation demandée.");
     }
+    const destinationId = side === "buy" ? selectedWalletId : null;
+    const sourceId = side === "sell" ? selectedWalletId : null;
     const total = quantity * unit;
     if (!Number.isFinite(total) || total <= 0) throw new Error("Le montant demandé est trop élevé.");
     const { error } = await supabase.from("member_trade_requests").insert({
@@ -478,6 +702,7 @@ async function handleTradeSubmit(event) {
       asset_symbol: symbol,
       quantity,
       destination_wallet_address_id: destinationId,
+      source_wallet_address_id: sourceId,
       indicative_unit_price_mga: unit,
       indicative_total_mga: total
     });
@@ -496,7 +721,7 @@ async function loadAdminConsole() {
   const [membersResult, requestsResult, addressesResult] = await Promise.all([
     supabase.from("profiles").select("id,email,display_name,role,membership_status,created_at").order("created_at", { ascending: false }).limit(200),
     supabase.from("member_trade_requests").select("*").order("created_at", { ascending: false }).limit(200),
-    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label")
+    supabase.from("member_wallet_addresses").select("id,user_id,platform,asset_symbol,network,address,memo_tag,label,screenshot_path")
   ]);
   if (membersResult.error || requestsResult.error || addressesResult.error) {
     $("adminMembersRows").innerHTML = '<tr><td colspan="4">Chargement impossible. Vérifiez les droits Administrateur.</td></tr>';
@@ -506,7 +731,7 @@ async function loadAdminConsole() {
   }
   state.adminMembers = membersResult.data || [];
   state.adminTradeRequests = requestsResult.data || [];
-  const addresses = addressesResult.data || [];
+  const addresses = await signWalletProofs(addressesResult.data || []);
   renderAdminMembers();
   renderAdminTradeRequests(addresses);
 }
@@ -539,7 +764,8 @@ function renderAdminTradeRequests(addresses) {
   const statuses = ["pending","under_review","approved_for_manual_followup","rejected","cancelled"];
   $("adminTradeRequests").innerHTML = state.adminTradeRequests.map(row => {
     const member = memberById.get(row.user_id) || {};
-    const address = row.destination_wallet_address_id ? addressById.get(row.destination_wallet_address_id) : null;
+    const address = row.destination_wallet_address_id ? addressById.get(row.destination_wallet_address_id) :
+      row.source_wallet_address_id ? addressById.get(row.source_wallet_address_id) : null;
     return '<article class="admin-request-card" data-request-id="' + escapeHtml(row.id) + '">' +
       '<div class="request-card-heading"><div><strong>' + (row.side === "buy" ? "ACHAT " : "VENTE ") +
       escapeHtml(row.asset_symbol) + '</strong><small>' + escapeHtml(member.display_name || member.email || row.user_id) +
@@ -547,9 +773,13 @@ function renderAdminTradeRequests(addresses) {
       escapeHtml(labels[row.status] || row.status) + '</span></div>' +
       '<p>Quantité : <strong>' + fmt(row.quantity,10) + ' ' + escapeHtml(row.asset_symbol) +
       '</strong> · Total indicatif : <strong>' + fmtAr(row.indicative_total_mga) + '</strong></p>' +
-      (address ? '<div class="admin-wallet-destination"><small>Adresse de réception client · ' +
-        escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small><code>' +
-        escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code></div>' :
+      (address ? '<div class="admin-wallet-destination"><div class="admin-wallet-platform">' +
+        platformIconMarkup(address.platform) + '<small>' +
+        (row.side === "buy" ? "Adresse de réception client" : "Plateforme de provenance du client") + ' · ' +
+        escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small></div><code>' +
+        escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code>' +
+        (address.screenshot_url ? '<a class="admin-proof-link" href="' + escapeHtml(address.screenshot_url) + '" target="_blank" rel="noopener noreferrer">Consulter la capture de provenance ↗</a>' : '') +
+        '</div>' :
         (row.side === "sell" ? '<small class="admin-pending-instruction">Vente : adresse de dépôt OMNIA non configurée; communiquer les consignes uniquement après contrôle.</small>' : '')) +
       '<div class="admin-request-controls"><label>État de traitement<select data-request-status="' + escapeHtml(row.id) + '">' +
       statuses.map(status => '<option value="' + status + '"' + (row.status === status ? " selected" : "") + '>' +
@@ -708,6 +938,14 @@ $("externalPlatformsList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-external-platform]");
   if (button) handleExternalPlatformDelete(button.dataset.deleteExternalPlatform);
 });
+function toggleCustomWalletPlatform() {
+  const isOther = $("walletPlatform").value === "__other__";
+  $("walletPlatformCustom").hidden = !isOther;
+  $("walletPlatformCustom").required = isOther;
+  if (!isOther) $("walletPlatformCustom").value = "";
+}
+initializeWalletPlatformPicker();
+$("walletPlatform").addEventListener("change", toggleCustomWalletPlatform);
 $("memberWalletForm").addEventListener("submit", handleWalletSubmit);
 $("walletAddressList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-wallet]");
