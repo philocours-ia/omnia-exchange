@@ -6,6 +6,7 @@ executes a Resend tool, sends an email, reads account data, or changes settings.
 from __future__ import annotations
 
 import hmac
+import json
 import os
 from typing import Any
 
@@ -45,7 +46,7 @@ def _parse_rpc_payload(response: httpx.Response) -> dict[str, Any]:
             if not raw or raw == "[DONE]":
                 continue
             try:
-                payload = __import__("json").loads(raw)
+                payload = json.loads(raw)
             except (ValueError, TypeError):
                 continue
             if isinstance(payload, dict):
