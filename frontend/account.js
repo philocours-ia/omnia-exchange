@@ -316,7 +316,8 @@ function renderWalletAddresses() {
     list.innerHTML = state.walletAddresses.map(row =>
       '<article class="wallet-address-card">' +
         '<div class="wallet-address-heading"><div><strong>' + escapeHtml(row.platform) + '</strong>' +
-        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + '</span></div>' +
+        '<span>' + escapeHtml(row.asset_symbol) + ' · ' + escapeHtml(row.network) + ' · ' +
+        escapeHtml(row.purpose === "source" ? "Provenance / dépôt" : row.purpose === "receive" ? "Réception / retrait" : "Dépôt et retrait") + '</span></div>' +
         '<button type="button" class="text-action danger" data-delete-wallet="' + escapeHtml(row.id) + '">Supprimer</button></div>' +
         (row.label ? '<small class="wallet-label">' + escapeHtml(row.label) + '</small>' : '') +
         '<code>' + escapeHtml(row.address) + '</code>' +
@@ -331,7 +332,9 @@ function renderTradeWalletOptions() {
   const select = $("tradeReceiveWallet");
   if (!select) return;
   const symbol = $("tradeAsset").value;
-  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol);
+  const side = $("tradeSide").value;
+  const options = state.walletAddresses.filter(row => row.asset_symbol === symbol &&
+    (row.purpose === "both" || row.purpose === (side === "buy" ? "receive" : "source")));
   select.innerHTML = '<option value="">Choisissez votre adresse de réception</option>' + options.map(row =>
     '<option value="' + escapeHtml(row.id) + '">' +
     escapeHtml(row.platform + " · " + row.network + (row.label ? " · " + row.label : "")) + "</option>"
@@ -421,9 +424,11 @@ function renderTradeWalletOptionsIfAvailable() {
   ).join("");
   if (options.some(row => row.id === current)) select.value = current;
   const isBuy = $("tradeSide").value === "buy";
-  $("tradeReceiveWalletField").hidden = !isBuy;
-  select.required = isBuy;
-  if (!isBuy) select.value = "";
+  $("tradeWalletFieldLabel").firstChild.textContent = isBuy
+    ? "Adresse de réception (retrait OMNIA vers ma plateforme)"
+    : "Adresse de provenance (dépôt depuis ma plateforme)";
+  $("tradeReceiveWalletField").hidden = false;
+  select.required = true;
 }
 async function handleWalletSubmit(event) {
   event.preventDefault();
@@ -446,6 +451,7 @@ async function handleWalletSubmit(event) {
       platform: $("walletPlatform").value.trim(),
       asset_symbol: $("walletAsset").value,
       network: $("walletNetwork").value.trim(),
+      purpose: $("walletPurpose").value,
       label: $("walletLabel").value.trim() || null,
       address: $("walletAddress").value.trim(),
       memo_tag: $("walletMemoTag").value.trim() || null,
@@ -495,11 +501,15 @@ async function handleTradeSubmit(event) {
     if (!asset || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unit) || unit <= 0) {
       throw new Error("Vérifiez l'actif, la quantité et le cours indicatif.");
     }
-    const destinationId = side === "buy" ? $("tradeReceiveWallet").value : null;
-    if (side === "buy" && !destinationId) throw new Error("Pour un achat, choisissez une adresse de réception enregistrée.");
-    if (side === "buy" && !state.walletAddresses.some(row => row.id === destinationId && row.asset_symbol === symbol)) {
-      throw new Error("L'adresse de réception ne correspond pas à la cryptomonnaie sélectionnée.");
+    const selectedWalletId = $("tradeReceiveWallet").value;
+    if (!selectedWalletId) throw new Error("Choisissez une adresse externe enregistrée pour cette opération.");
+    const selectedWallet = state.walletAddresses.find(row => row.id === selectedWalletId && row.asset_symbol === symbol);
+    const expectedPurpose = side === "buy" ? "receive" : "source";
+    if (!selectedWallet || (selectedWallet.purpose !== "both" && selectedWallet.purpose !== expectedPurpose)) {
+      throw new Error("L'adresse choisie ne correspond pas à l'actif ou à l'utilisation demandée.");
     }
+    const destinationId = side === "buy" ? selectedWalletId : null;
+    const sourceId = side === "sell" ? selectedWalletId : null;
     const total = quantity * unit;
     if (!Number.isFinite(total) || total <= 0) throw new Error("Le montant demandé est trop élevé.");
     const { error } = await supabase.from("member_trade_requests").insert({
@@ -508,6 +518,7 @@ async function handleTradeSubmit(event) {
       asset_symbol: symbol,
       quantity,
       destination_wallet_address_id: destinationId,
+      source_wallet_address_id: sourceId,
       indicative_unit_price_mga: unit,
       indicative_total_mga: total
     });
@@ -569,7 +580,8 @@ function renderAdminTradeRequests(addresses) {
   const statuses = ["pending","under_review","approved_for_manual_followup","rejected","cancelled"];
   $("adminTradeRequests").innerHTML = state.adminTradeRequests.map(row => {
     const member = memberById.get(row.user_id) || {};
-    const address = row.destination_wallet_address_id ? addressById.get(row.destination_wallet_address_id) : null;
+    const address = row.destination_wallet_address_id ? addressById.get(row.destination_wallet_address_id) :
+      row.source_wallet_address_id ? addressById.get(row.source_wallet_address_id) : null;
     return '<article class="admin-request-card" data-request-id="' + escapeHtml(row.id) + '">' +
       '<div class="request-card-heading"><div><strong>' + (row.side === "buy" ? "ACHAT " : "VENTE ") +
       escapeHtml(row.asset_symbol) + '</strong><small>' + escapeHtml(member.display_name || member.email || row.user_id) +
@@ -577,7 +589,8 @@ function renderAdminTradeRequests(addresses) {
       escapeHtml(labels[row.status] || row.status) + '</span></div>' +
       '<p>Quantité : <strong>' + fmt(row.quantity,10) + ' ' + escapeHtml(row.asset_symbol) +
       '</strong> · Total indicatif : <strong>' + fmtAr(row.indicative_total_mga) + '</strong></p>' +
-      (address ? '<div class="admin-wallet-destination"><small>Adresse de réception client · ' +
+      (address ? '<div class="admin-wallet-destination"><small>' +
+        (row.side === "buy" ? "Adresse de réception client" : "Plateforme de provenance du client") + ' · ' +
         escapeHtml(address.platform) + ' · ' + escapeHtml(address.network) + '</small><code>' +
         escapeHtml(address.address) + (address.memo_tag ? ' · Tag : ' + escapeHtml(address.memo_tag) : '') + '</code>' +
         (address.screenshot_url ? '<a class="admin-proof-link" href="' + escapeHtml(address.screenshot_url) + '" target="_blank" rel="noopener noreferrer">Consulter la capture de provenance ↗</a>' : '') +
