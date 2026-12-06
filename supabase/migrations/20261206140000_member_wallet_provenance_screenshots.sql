@@ -1,6 +1,12 @@
 -- Private proof images attached to each member's external crypto address.
 alter table public.member_wallet_addresses
-  add column if not exists screenshot_path text;
+  add column if not exists screenshot_path text,
+  add column if not exists purpose text not null default 'both'
+    check (purpose in ('source','receive','both'));
+
+alter table public.member_trade_requests
+  add column if not exists source_wallet_address_id uuid
+    references public.member_wallet_addresses(id) on delete set null;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
