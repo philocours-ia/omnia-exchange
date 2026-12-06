@@ -451,9 +451,14 @@ async function handleWalletSubmit(event) {
     const { error: uploadError } = await supabase.storage.from(WALLET_PROOF_BUCKET)
       .upload(uploadedPath, proof, { contentType: proof.type, upsert: false });
     if (uploadError) throw uploadError;
+    const selectedPlatform = $("walletPlatform").value;
+    const platformName = selectedPlatform === "__other__"
+      ? $("walletPlatformCustom").value.trim()
+      : selectedPlatform;
+    if (!platformName) throw new Error("Choisissez une plateforme ou saisissez son nom.");
     const row = {
       user_id: state.user.id,
-      platform: $("walletPlatform").value.trim(),
+      platform: platformName,
       asset_symbol: $("walletAsset").value,
       network: $("walletNetwork").value.trim(),
       purpose: $("walletPurpose").value,
@@ -466,6 +471,7 @@ async function handleWalletSubmit(event) {
     if (error) throw error;
     uploadedPath = null;
     $("memberWalletForm").reset();
+    toggleCustomWalletPlatform();
     renderWalletAssetOptions();
     setFeedback("walletFormMessage", "Adresse et capture de provenance enregistrées dans votre espace privé.", "success");
     await loadWalletAddresses();
@@ -762,6 +768,13 @@ $("externalPlatformsList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-external-platform]");
   if (button) handleExternalPlatformDelete(button.dataset.deleteExternalPlatform);
 });
+function toggleCustomWalletPlatform() {
+  const isOther = $("walletPlatform").value === "__other__";
+  $("walletPlatformCustom").hidden = !isOther;
+  $("walletPlatformCustom").required = isOther;
+  if (!isOther) $("walletPlatformCustom").value = "";
+}
+$("walletPlatform").addEventListener("change", toggleCustomWalletPlatform);
 $("memberWalletForm").addEventListener("submit", handleWalletSubmit);
 $("walletAddressList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-wallet]");
